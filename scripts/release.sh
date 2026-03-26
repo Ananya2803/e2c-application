@@ -1,0 +1,147 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+BUILD_DIR="${ROOT_DIR}/build/release"
+DIST_DIR="${ROOT_DIR}/dist"
+STAGE_ROOT="${DIST_DIR}/stage"
+PREFIX_PATH="${CMAKE_PREFIX_PATH:-}"
+JOBS=""
+CLEAN_BUILD=0
+
+usage() {
+  cat <<'EOF'
+Usage: ./scripts/release.sh [options]
+
+Options:
+  --build-dir <path>   Override the release build directory
+  --dist-dir <path>    Override the output directory for release artifacts
+  --prefix <path>      Set CMAKE_PREFIX_PATH for Qt discovery
+  --jobs <count>       Build with a specific parallel job count
+  --clean              Remove the release build directory before building
+  --help               Show this help text
+EOF
+}
+
+detect_jobs() {
+  if command -v nproc >/dev/null 2>&1; then
+    nproc
+    return
+  fi
+
+  if command -v sysctl >/dev/null 2>&1; then
+    sysctl -n hw.ncpu
+    return
+  fi
+
+  echo 4
+}
+
+project_name() {
+  sed -nE 's/^project\(([A-Za-z0-9_]+) VERSION .*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -n 1
+}
+
+project_version() {
+  sed -nE 's/^project\([A-Za-z0-9_]+ VERSION ([^ ]+) .*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -n 1
+}
+
+platform_tag() {
+  local os arch
+  os="$(uname -s | tr '[:upper:]' '[:lower:]')"
+  arch="$(uname -m | tr '[:upper:]' '[:lower:]')"
+  printf '%s-%s' "$os" "$arch"
+}
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+  --build-dir)
+    BUILD_DIR="$2"
+    shift 2
+    ;;
+  --dist-dir)
+    DIST_DIR="$2"
+    STAGE_ROOT="${DIST_DIR}/stage"
+    shift 2
+    ;;
+  --prefix)
+    PREFIX_PATH="$2"
+    shift 2
+    ;;
+  --jobs)
+    JOBS="$2"
+    shift 2
+    ;;
+  --clean)
+    CLEAN_BUILD=1
+    shift
+    ;;
+  --help | -h)
+    usage
+    exit 0
+    ;;
+  *)
+    echo "Unknown option: $1" >&2
+    usage >&2
+    exit 1
+    ;;
+  esac
+done
+
+if [[ -z "$JOBS" ]]; then
+  JOBS="$(detect_jobs)"
+fi
+
+APP_NAME="$(project_name)"
+APP_VERSION="$(project_version)"
+PLATFORM="$(platform_tag)"
+INSTALL_DIR="${STAGE_ROOT}/${APP_NAME}-${APP_VERSION}-${PLATFORM}"
+ARCHIVE_PATH="${DIST_DIR}/${APP_NAME}-${APP_VERSION}-${PLATFORM}.tar.gz"
+
+if [[ -z "$APP_NAME" || -z "$APP_VERSION" ]]; then
+  echo "Unable to determine project name/version from CMakeLists.txt" >&2
+  exit 1
+fi
+
+if [[ "$CLEAN_BUILD" -eq 1 ]]; then
+  rm -rf "$BUILD_DIR"
+fi
+
+rm -rf "$INSTALL_DIR"
+mkdir -p "$DIST_DIR" "$STAGE_ROOT"
+
+CONFIGURE_CMD=(cmake)
+if command -v qt-cmake >/dev/null 2>&1; then
+  CONFIGURE_CMD=(qt-cmake)
+fi
+
+CONFIGURE_ARGS=(
+  -S "$ROOT_DIR"
+  -B "$BUILD_DIR"
+  -DCMAKE_BUILD_TYPE=Release
+)
+
+if [[ -n "$PREFIX_PATH" ]]; then
+  CONFIGURE_ARGS+=("-DCMAKE_PREFIX_PATH=$PREFIX_PATH")
+fi
+
+echo "Configuring Release build in $BUILD_DIR"
+"${CONFIGURE_CMD[@]}" "${CONFIGURE_ARGS[@]}"
+
+echo "Building release artifact with $JOBS job(s)"
+cmake --build "$BUILD_DIR" --parallel "$JOBS"
+
+echo "Installing into $INSTALL_DIR"
+cmake --install "$BUILD_DIR" --prefix "$INSTALL_DIR"
+
+if [[ "$(uname -s)" == "Darwin" ]] && command -v macdeployqt >/dev/null 2>&1; then
+  APP_BUNDLE="${INSTALL_DIR}/${APP_NAME}.app"
+  if [[ -d "$APP_BUNDLE" ]]; then
+    echo "Bundling Qt frameworks with macdeployqt"
+    macdeployqt "$APP_BUNDLE"
+  fi
+fi
+
+rm -f "$ARCHIVE_PATH"
+tar -C "$STAGE_ROOT" -czf "$ARCHIVE_PATH" "$(basename "$INSTALL_DIR")"
+
+echo "Release archive created: $ARCHIVE_PATH"
