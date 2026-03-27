@@ -4,6 +4,9 @@ set(E2C_SOURCES
 )
 
 set(E2C_HEADERS
+    application/vehicle/VehicleCommandApi.h
+    domain/mission/MissionItem.h
+    domain/navigation/GeoPoint.h
     ui/main_window/MainWindow.h
 )
 
