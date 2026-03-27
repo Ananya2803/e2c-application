@@ -23,9 +23,9 @@ public:
   virtual CommandResult arm(bool force) = 0;
   virtual CommandResult disarm(bool force) = 0;
   virtual CommandResult takeoff(double altitudeMeters) = 0;
-  virtual CommandResult land() = 0;
-  virtual CommandResult returnToHome() = 0;
-  virtual CommandResult holdPosition() = 0;
+  virtual CommandResult setLandMode() = 0;
+  virtual CommandResult setReturnMode() = 0;
+  virtual CommandResult setholdMode() = 0;
   virtual CommandResult setMissionMode() = 0;
   virtual CommandResult setGuidedMode() = 0;
 
