@@ -1,0 +1,38 @@
+#include "ui/panels/AssetRosterPanel.h"
+
+#include <QGroupBox>
+#include <QHBoxLayout>
+#include <QListWidget>
+#include <QPushButton>
+#include <QVBoxLayout>
+
+namespace e2c::ui::panels {
+
+AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
+  setFixedWidth(300);
+
+  auto* layout = new QVBoxLayout(this);
+  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setSpacing(8);
+
+  auto* rosterBox = new QGroupBox("Asset Roster", this);
+  auto* rosterLayout = new QVBoxLayout(rosterBox);
+
+  auto* filterRow = new QHBoxLayout;
+  filterRow->addWidget(new QPushButton("All", rosterBox));
+  filterRow->addWidget(new QPushButton("UAV", rosterBox));
+  filterRow->addWidget(new QPushButton("USV", rosterBox));
+  filterRow->addWidget(new QPushButton("UUV", rosterBox));
+  rosterLayout->addLayout(filterRow);
+
+  auto* assetList = new QListWidget(rosterBox);
+  assetList->addItem("UAV-VARUNA");
+  assetList->addItem("AFIB-01");
+  assetList->addItem("AUV-BEL-01");
+  rosterLayout->addWidget(assetList, 1);
+
+  layout->addWidget(rosterBox, 1);
+  layout->addWidget(new QPushButton("Add New Asset", this));
+}
+
+}  // namespace e2c::ui::panels
