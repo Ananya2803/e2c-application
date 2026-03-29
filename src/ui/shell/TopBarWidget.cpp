@@ -2,7 +2,10 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QLabel>
 #include <QTabBar>
+#include <QTime>
+#include <QTimer>
 
 namespace e2c::ui::shell {
 
@@ -23,13 +26,29 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   views->setCurrentIndex(0);
 
   auto* linkStatus = new QLabel("Link: disconnected", this);
-  auto* clock = new QLabel("--:--:--", this);
+  clockLabel_ = new QLabel(this);
 
   layout->addWidget(title);
   layout->addWidget(views);
   layout->addStretch();
   layout->addWidget(linkStatus);
-  layout->addWidget(clock);
+  layout->addWidget(clockLabel_);
+
+  auto* timer = new QTimer(this);
+  timer->setInterval(1000);
+
+  connect(timer, &QTimer::timeout, this, [this]() { updateClock(); });
+
+  updateClock();
+  timer->start();
 }
 
-}  // namespace e2c::ui::shell
+void TopBarWidget::updateClock() {
+  if (clockLabel_ == nullptr) {
+    return;
+  }
+
+  clockLabel_->setText(QTime::currentTime().toString("hh:mm:ss"));
+}
+
+} // namespace e2c::ui::shell

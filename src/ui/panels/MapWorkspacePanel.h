@@ -5,8 +5,8 @@
 namespace e2c::ui::panels {
 
 class MapWorkspacePanel : public QWidget {
- public:
+public:
   explicit MapWorkspacePanel(QWidget* parent = nullptr);
 };
 
-}  // namespace e2c::ui::panels
+} // namespace e2c::ui::panels

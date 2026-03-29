@@ -35,4 +35,4 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(new QPushButton("Add New Asset", this));
 }
 
-}  // namespace e2c::ui::panels
+} // namespace e2c::ui::panels

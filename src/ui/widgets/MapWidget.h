@@ -5,13 +5,13 @@
 namespace e2c::ui::widgets {
 
 class MapWidget : public QWebEngineView {
- public:
-  explicit MapWidget(QWidget *parent = nullptr);
+public:
+  explicit MapWidget(QWidget* parent = nullptr);
 
   void centerOn(double latitude, double longitude);
 
- private:
+private:
   void loadMap(double latitude, double longitude);
 };
 
-}  // namespace e2c::ui::widgets
+} // namespace e2c::ui::widgets

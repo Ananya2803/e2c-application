@@ -15,4 +15,4 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(placeholder, 1);
 }
 
-}  // namespace e2c::ui::panels
+} // namespace e2c::ui::panels

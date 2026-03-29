@@ -17,4 +17,4 @@ StatusStripWidget::StatusStripWidget(QWidget* parent) : QWidget(parent) {
   layout->addWidget(new QLabel("e2c shell", this));
 }
 
-}  // namespace e2c::ui::shell
+} // namespace e2c::ui::shell

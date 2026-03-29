@@ -33,4 +33,4 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(mapWidget, 1);
 }
 
-}  // namespace e2c::ui::panels
+} // namespace e2c::ui::panels

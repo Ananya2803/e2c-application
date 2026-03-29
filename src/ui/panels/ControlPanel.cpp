@@ -66,4 +66,4 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   layout->addStretch();
 }
 
-}  // namespace e2c::ui::panels
+} // namespace e2c::ui::panels

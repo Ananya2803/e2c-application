@@ -21,4 +21,4 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
   layout->addWidget(tabs);
 }
 
-}  // namespace e2c::ui::panels
+} // namespace e2c::ui::panels

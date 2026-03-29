@@ -18,9 +18,8 @@ QUrl buildMapUrl(double latitude, double longitude) {
   const double maxLongitude = longitude + kLongitudeSpan;
   const double maxLatitude = latitude + kLatitudeSpan;
 
-  const QString url = QString(
-      "https://www.openstreetmap.org/export/embed.html"
-      "?bbox=%1,%2,%3,%4&layer=mapnik&marker=%5,%6")
+  const QString url = QString("https://www.openstreetmap.org/export/embed.html"
+                              "?bbox=%1,%2,%3,%4&layer=mapnik&marker=%5,%6")
                           .arg(minLongitude, 0, 'f', 6)
                           .arg(minLatitude, 0, 'f', 6)
                           .arg(maxLongitude, 0, 'f', 6)
@@ -31,9 +30,9 @@ QUrl buildMapUrl(double latitude, double longitude) {
   return QUrl(url);
 }
 
-}  // namespace
+} // namespace
 
-MapWidget::MapWidget(QWidget *parent) : QWebEngineView(parent) {
+MapWidget::MapWidget(QWidget* parent) : QWebEngineView(parent) {
   centerOn(kDefaultLatitude, kDefaultLongitude);
 }
 
@@ -45,4 +44,4 @@ void MapWidget::loadMap(double latitude, double longitude) {
   load(buildMapUrl(latitude, longitude));
 }
 
-}  // namespace e2c::ui::widgets
+} // namespace e2c::ui::widgets

@@ -5,8 +5,8 @@
 namespace e2c::ui::shell {
 
 class StatusStripWidget : public QWidget {
- public:
+public:
   explicit StatusStripWidget(QWidget* parent = nullptr);
 };
 
-}  // namespace e2c::ui::shell
+} // namespace e2c::ui::shell
