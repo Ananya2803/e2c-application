@@ -1,3 +1,4 @@
+#include "ui/icons/AppIcon.h"
 #include "ui/main_window/MainWindow.h"
 
 #include <QApplication>
@@ -6,8 +7,10 @@ int main(int argc, char* argv[]) {
   QApplication app(argc, argv);
   app.setApplicationName("e2c");
   app.setOrganizationName("E2C");
+  app.setWindowIcon(e2c::ui::icons::createAppIcon());
 
   e2c::ui::main_window::MainWindow window;
+  window.setWindowIcon(e2c::ui::icons::createAppIcon());
   window.show();
 
   return app.exec();

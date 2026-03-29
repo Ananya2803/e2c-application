@@ -2,7 +2,6 @@
 
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QLabel>
 #include <QTabBar>
 #include <QTime>
 #include <QTimer>
