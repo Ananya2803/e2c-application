@@ -2,7 +2,7 @@
 
 #include <QApplication>
 
-int main(int argc, char *argv[]) {
+int main(int argc, char* argv[]) {
   QApplication app(argc, argv);
   app.setApplicationName("e2c");
   app.setOrganizationName("E2C");

@@ -5,8 +5,8 @@
 namespace e2c::ui::main_window {
 
 class MainWindow : public QMainWindow {
- public:
-  explicit MainWindow(QWidget *parent = nullptr);
+public:
+  explicit MainWindow(QWidget* parent = nullptr);
 };
 
-}  // namespace e2c::ui::main_window
+} // namespace e2c::ui::main_window

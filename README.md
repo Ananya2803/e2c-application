@@ -71,6 +71,23 @@ If Qt is installed in a non-standard location:
 The release script creates a `.tar.gz` archive in `dist/`. On macOS, it will also run `macdeployqt` automatically if that tool is available.
 The build script launches the app after a successful build by default.
 
+## Linting
+
+Format all tracked C/C++ files with:
+
+```bash
+./scripts/lint.sh --all
+```
+
+Format only staged C/C++ files with:
+
+```bash
+./scripts/lint.sh --staged
+```
+
+The repository hook at `.githooks/pre-commit` is intended to run the staged
+lint automatically before commits.
+
 ## Directory Guide
 
 The top-level module folders are intentionally kept in the repo with their own

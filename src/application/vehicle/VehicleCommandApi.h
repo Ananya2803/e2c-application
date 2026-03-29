@@ -17,7 +17,7 @@ class VehicleCommandApi {
 public:
   virtual ~VehicleCommandApi() = default;
 
-  virtual CommandResult connect(const std::string &connectionString) = 0;
+  virtual CommandResult connect(const std::string& connectionString) = 0;
   virtual CommandResult disconnect() = 0;
 
   virtual CommandResult arm(bool force) = 0;
@@ -29,13 +29,11 @@ public:
   virtual CommandResult setMissionMode() = 0;
   virtual CommandResult setGuidedMode() = 0;
 
-  virtual CommandResult
-  setHome(const domain::navigation::GeoPoint &homePosition) = 0;
-  virtual CommandResult
-  gotoLocation(const domain::navigation::GeoPoint &targetLocation) = 0;
+  virtual CommandResult setHome(const domain::navigation::GeoPoint& homePosition) = 0;
+  virtual CommandResult gotoLocation(const domain::navigation::GeoPoint& targetLocation) = 0;
 
-  virtual CommandResult uploadMission(
-      const std::vector<domain::mission::MissionItem> &missionItems) = 0;
+  virtual CommandResult
+  uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) = 0;
   virtual CommandResult startMission() = 0;
   virtual CommandResult deleteMission() = 0;
 };
