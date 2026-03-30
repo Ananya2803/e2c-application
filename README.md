@@ -86,7 +86,8 @@ Format only staged C/C++ files with:
 ```
 
 The repository hook at `.githooks/pre-commit` is intended to run the staged
-lint automatically before commits.
+lint automatically before commits, followed by `./scripts/build.sh --no-run`
+so a commit is blocked if the project does not build successfully.
 
 ## Directory Guide
 
