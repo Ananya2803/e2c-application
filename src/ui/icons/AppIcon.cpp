@@ -8,4 +8,4 @@ QIcon createAppIcon() {
   return QIcon(":/resources/icons/app_icon.jpg");
 }
 
-}  // namespace e2c::ui::icons
+} // namespace e2c::ui::icons

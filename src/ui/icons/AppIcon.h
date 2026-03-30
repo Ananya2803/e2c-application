@@ -6,4 +6,4 @@ namespace e2c::ui::icons {
 
 QIcon createAppIcon();
 
-}  // namespace e2c::ui::icons
+} // namespace e2c::ui::icons
