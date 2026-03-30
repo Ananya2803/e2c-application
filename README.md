@@ -89,10 +89,10 @@ The repository hook at `.githooks/pre-commit` is intended to run the staged
 lint automatically before commits, followed by `./scripts/build.sh --no-run`
 so a commit is blocked if the project does not build successfully.
 
-GitHub Actions also runs the same repository checks on pushes to `main` and
-`master`, and on pull requests. The workflow lives at
+GitHub Actions also runs the same repository checks on pushes to `dev`,
+`main`, and `master`, and on pull requests. The workflow lives at
 `.github/workflows/build-checks.yml` and verifies formatting plus a no-launch
-build on macOS.
+build on `ubuntu-latest` for fast CI feedback.
 
 ## Directory Guide
 
