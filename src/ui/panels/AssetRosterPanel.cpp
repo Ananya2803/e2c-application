@@ -31,8 +31,13 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   assetList->addItem("AUV-BEL-01");
   rosterLayout->addWidget(assetList, 1);
 
+  auto* addAssetButton = new QPushButton("Add New Asset", this);
+  addAssetButton->setObjectName("addAssetButton");
+
+  connect(addAssetButton, &QPushButton::clicked, this, &AssetRosterPanel::addAssetRequested);
+
   layout->addWidget(rosterBox, 1);
-  layout->addWidget(new QPushButton("Add New Asset", this));
+  layout->addWidget(addAssetButton);
 }
 
 } // namespace e2c::ui::panels
