@@ -1,4 +1,4 @@
-# e2c
+# E2C
 
 ## Requirements
 
