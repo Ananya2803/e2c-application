@@ -3,7 +3,6 @@
 #include "domain/assets/AssetTypes.h"
 
 #include <QString>
-#include <string>
 #include <vector>
 #include <QGroupBox>
 #include <QHBoxLayout>

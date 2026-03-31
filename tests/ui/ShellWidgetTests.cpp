@@ -66,7 +66,7 @@ void ShellWidgetTests::statusStripShowsShellStatus() {
   QVERIFY(texts.contains("System nominal"));
   QVERIFY(texts.contains("Assets: 3"));
   QVERIFY(texts.contains("System initialization complete"));
-  QVERIFY(texts.contains("e2c shell"));
+  QVERIFY(texts.contains("E2C shell"));
 }
 
 void ShellWidgetTests::assetRosterListsSeedAssets() {

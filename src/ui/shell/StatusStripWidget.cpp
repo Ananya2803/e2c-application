@@ -14,7 +14,7 @@ StatusStripWidget::StatusStripWidget(QWidget* parent) : QWidget(parent) {
   layout->addWidget(new QLabel("Assets: 3", this));
   layout->addWidget(new QLabel("System initialization complete", this));
   layout->addStretch();
-  layout->addWidget(new QLabel("e2c shell", this));
+  layout->addWidget(new QLabel("E2C shell", this));
 }
 
 } // namespace e2c::ui::shell
