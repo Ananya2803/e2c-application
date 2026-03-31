@@ -13,7 +13,7 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   layout->setContentsMargins(0, 0, 0, 0);
   layout->setSpacing(12);
 
-  auto* title = new QLabel("e2c", this);
+  auto* title = new QLabel("E2C", this);
 
   auto* views = new QTabBar(this);
   views->addTab("Fly View");
