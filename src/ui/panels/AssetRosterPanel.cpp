@@ -1,5 +1,8 @@
 #include "ui/panels/AssetRosterPanel.h"
 
+#include "domain/assets/AssetTypes.h"
+
+#include <QString>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QListWidget>
@@ -20,9 +23,9 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 
   auto* filterRow = new QHBoxLayout;
   filterRow->addWidget(new QPushButton("All", rosterBox));
-  filterRow->addWidget(new QPushButton("UAV", rosterBox));
-  filterRow->addWidget(new QPushButton("USV", rosterBox));
-  filterRow->addWidget(new QPushButton("UUV", rosterBox));
+  for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
+    filterRow->addWidget(new QPushButton(QString::fromStdString(assetType.displayName), rosterBox));
+  }
   rosterLayout->addLayout(filterRow);
 
   auto* assetList = new QListWidget(rosterBox);

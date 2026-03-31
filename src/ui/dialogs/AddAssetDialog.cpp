@@ -1,5 +1,7 @@
 #include "ui/dialogs/AddAssetDialog.h"
 
+#include "domain/assets/AssetTypes.h"
+
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QFont>
@@ -15,6 +17,8 @@
 namespace e2c::ui::dialogs {
 
 AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
+  const auto& defaultAssetType = domain::assets::defaultAssetTypeDefinition();
+
   setWindowTitle("Add New Asset Link");
   setModal(true);
   setSizeGripEnabled(false);
@@ -53,7 +57,8 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   auto* callsignLabel = new QLabel("Asset Callsign", this);
   callsignEdit_ = new QLineEdit(this);
   callsignEdit_->setObjectName("callsignEdit");
-  callsignEdit_->setPlaceholderText("e.g. UAV-BRAVO-02");
+  callsignEdit_->setPlaceholderText(
+      QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
   callsignEdit_->setMinimumHeight(32);
   formLayout->addWidget(callsignLabel, 0, 0, 1, 2);
   formLayout->addWidget(callsignEdit_, 1, 0, 1, 2);
@@ -63,7 +68,10 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   auto* assetTypeLabel = new QLabel("Asset Type", this);
   assetTypeCombo_ = new QComboBox(this);
   assetTypeCombo_->setObjectName("assetTypeCombo");
-  assetTypeCombo_->addItems({"UAV", "USV", "UUV"});
+  for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
+    assetTypeCombo_->addItem(QString::fromStdString(assetType.displayName),
+                             QString::fromStdString(assetType.id));
+  }
   assetTypeCombo_->setMinimumHeight(32);
 
   auto* sysIdLabel = new QLabel("SysID", this);
@@ -124,8 +132,7 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   rootLayout->addSpacing(8);
   rootLayout->addStretch();
 
-  auto* buttonBox =
-      new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok, this);
+  auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok, this);
   buttonBox->setObjectName("addAssetButtonBox");
   buttonBox->button(QDialogButtonBox::Ok)->setText("Connect");
   buttonBox->button(QDialogButtonBox::Cancel)->setText("Cancel");

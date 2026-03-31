@@ -3,6 +3,7 @@ set(E2C_BUNDLE_RESOURCES
 )
 
 set(E2C_LIBRARY_SOURCES
+    domain/assets/AssetTypes.cpp
     ui/dialogs/AddAssetDialog.cpp
     ui/main_window/MainWindow.cpp
     ui/icons/AppIcon.cpp
@@ -18,6 +19,7 @@ set(E2C_LIBRARY_SOURCES
 
 set(E2C_LIBRARY_HEADERS
     application/vehicle/VehicleCommandApi.h
+    domain/assets/AssetTypes.h
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
     ui/dialogs/AddAssetDialog.h

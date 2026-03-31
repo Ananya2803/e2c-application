@@ -1,3 +1,4 @@
+#include "domain/assets/AssetTypes.h"
 #include "ui/dialogs/AddAssetDialog.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
@@ -68,6 +69,7 @@ void ShellWidgetTests::statusStripShowsShellStatus() {
 
 void ShellWidgetTests::assetRosterListsSeedAssets() {
   e2c::ui::panels::AssetRosterPanel widget;
+  const auto& assetTypes = e2c::domain::assets::assetTypeDefinitions();
 
   auto* assetList = widget.findChild<QListWidget*>();
   QVERIFY(assetList != nullptr);
@@ -81,9 +83,9 @@ void ShellWidgetTests::assetRosterListsSeedAssets() {
   }
 
   QVERIFY(buttonTexts.contains("All"));
-  QVERIFY(buttonTexts.contains("UAV"));
-  QVERIFY(buttonTexts.contains("USV"));
-  QVERIFY(buttonTexts.contains("UUV"));
+  for (const auto& assetType : assetTypes) {
+    QVERIFY(buttonTexts.contains(QString::fromStdString(assetType.displayName)));
+  }
   QVERIFY(buttonTexts.contains("Add New Asset"));
 }
 
@@ -101,6 +103,7 @@ void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
 
 void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   e2c::ui::dialogs::AddAssetDialog dialog;
+  const auto& defaultAssetType = e2c::domain::assets::defaultAssetTypeDefinition();
 
   QCOMPARE(dialog.windowTitle(), QString("Add New Asset Link"));
 
@@ -118,8 +121,9 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   QVERIFY(targetIpEdit != nullptr);
   QVERIFY(portSpinBox != nullptr);
 
-  QCOMPARE(callsignEdit->placeholderText(), QString("e.g. UAV-BRAVO-02"));
-  QCOMPARE(assetTypeCombo->currentText(), QString("UAV"));
+  QCOMPARE(callsignEdit->placeholderText(),
+           QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
+  QCOMPARE(assetTypeCombo->currentText(), QString::fromStdString(defaultAssetType.displayName));
   QCOMPARE(sysIdSpinBox->value(), 4);
   QCOMPARE(linkTypeCombo->currentText(), QString("UDP"));
   QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
