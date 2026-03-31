@@ -41,16 +41,38 @@ QString buildMapHtml(double latitude, double longitude) {
 
       .map-controls {
         position: absolute;
-        top: 12px;
-        left: 12px;
+        top: 8px;
+        left: 8px;
         z-index: 1000;
         display: flex;
         flex-direction: column;
-        gap: 8px;
+        gap: 10px;
+      }
+
+      .map-controls-group {
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
       }
 
       .map-controls button {
-        min-width: 88px;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: inherit;
+        font-size: 15px;
+        font-weight: 600;
+        line-height: 1;
+      }
+
+      .map-controls button[data-icon="target"],
+      .map-controls button[data-icon="focus"],
+      .map-controls button[data-icon="home"] {
+        font-size: 13px;
       }
 
       .asset-marker {
@@ -98,11 +120,15 @@ QString buildMapHtml(double latitude, double longitude) {
   </head>
   <body>
     <div class="map-controls">
-      <button type="button" id="zoomInButton">+</button>
-      <button type="button" id="zoomOutButton">-</button>
-      <button type="button" id="centerButton">Center</button>
-      <button type="button" id="focusButton">Focus</button>
-      <button type="button" id="homeButton">Home</button>
+      <div class="map-controls-group">
+        <button type="button" id="zoomInButton" title="Zoom in" aria-label="Zoom in">+</button>
+        <button type="button" id="zoomOutButton" title="Zoom out" aria-label="Zoom out">−</button>
+      </div>
+      <div class="map-controls-group">
+        <button type="button" id="centerButton" data-icon="target" title="Center asset" aria-label="Center asset">⌖</button>
+        <button type="button" id="focusButton" data-icon="focus" title="Focus asset" aria-label="Focus asset">◎</button>
+        <button type="button" id="homeButton" data-icon="home" title="Go home" aria-label="Go home">⌂</button>
+      </div>
     </div>
     <div id="map"></div>
 
