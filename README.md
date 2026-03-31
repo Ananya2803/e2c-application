@@ -58,6 +58,7 @@ Use the helper scripts for the common workflows:
 ./scripts/build.sh
 ./scripts/build.sh --release
 ./scripts/build.sh --no-run
+./scripts/build.sh --no-tests
 ./scripts/release.sh
 ```
 
@@ -69,7 +70,9 @@ If Qt is installed in a non-standard location:
 ```
 
 The release script creates a `.tar.gz` archive in `dist/`. On macOS, it will also run `macdeployqt` automatically if that tool is available.
-The build script launches the app after a successful build by default.
+The build script runs the test suite after a successful build by default, and
+launches the app after that unless you pass `--no-run`. Use `--no-tests` only
+when you intentionally want to skip test execution.
 
 ## Linting
 
@@ -87,12 +90,13 @@ Format only staged C/C++ files with:
 
 The repository hook at `.githooks/pre-commit` is intended to run the staged
 lint automatically before commits, followed by `./scripts/build.sh --no-run`
-so a commit is blocked if the project does not build successfully.
+so a commit is blocked if the project does not build successfully or if any
+tests fail.
 
 GitHub Actions also runs the same repository checks on pushes to `dev`,
 `main`, and `master`, and on pull requests. The workflow lives at
-`.github/workflows/build-checks.yml` and verifies formatting plus a no-launch
-build on `ubuntu-latest` for fast CI feedback.
+`.github/workflows/build-checks.yml` and verifies formatting, build success,
+and passing tests on `ubuntu-latest` for fast CI feedback.
 
 ## Directory Guide
 

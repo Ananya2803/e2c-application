@@ -1,0 +1,106 @@
+#include "ui/panels/AssetRosterPanel.h"
+#include "ui/panels/ControlPanel.h"
+#include "ui/panels/RightSidebar.h"
+#include "ui/shell/StatusStripWidget.h"
+#include "ui/shell/TopBarWidget.h"
+
+#include <QComboBox>
+#include <QLabel>
+#include <QListWidget>
+#include <QPushButton>
+#include <QRegularExpression>
+#include <QTabBar>
+#include <QTabWidget>
+#include <QtTest/QtTest>
+
+class ShellWidgetTests : public QObject {
+  Q_OBJECT
+
+private slots:
+  void topBarShowsViewsAndClock();
+  void statusStripShowsShellStatus();
+  void assetRosterListsSeedAssets();
+  void controlPanelExposesVehicleModes();
+  void rightSidebarShowsControlAndTelemetryTabs();
+};
+
+void ShellWidgetTests::topBarShowsViewsAndClock() {
+  e2c::ui::shell::TopBarWidget widget;
+
+  auto* tabBar = widget.findChild<QTabBar*>();
+  QVERIFY(tabBar != nullptr);
+  QCOMPARE(tabBar->count(), 4);
+  QCOMPARE(tabBar->tabText(0), QString("Fly View"));
+  QCOMPARE(tabBar->tabText(3), QString("Replay View"));
+
+  const QRegularExpression clockPattern("^\\d{2}:\\d{2}:\\d{2}$");
+  bool foundClockLabel = false;
+
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    if (clockPattern.match(label->text()).hasMatch()) {
+      foundClockLabel = true;
+      break;
+    }
+  }
+
+  QVERIFY(foundClockLabel);
+}
+
+void ShellWidgetTests::statusStripShowsShellStatus() {
+  e2c::ui::shell::StatusStripWidget widget;
+
+  QStringList texts;
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    texts.append(label->text());
+  }
+
+  QVERIFY(texts.contains("System nominal"));
+  QVERIFY(texts.contains("Assets: 3"));
+  QVERIFY(texts.contains("System initialization complete"));
+  QVERIFY(texts.contains("e2c shell"));
+}
+
+void ShellWidgetTests::assetRosterListsSeedAssets() {
+  e2c::ui::panels::AssetRosterPanel widget;
+
+  auto* assetList = widget.findChild<QListWidget*>();
+  QVERIFY(assetList != nullptr);
+  QCOMPARE(assetList->count(), 3);
+  QCOMPARE(assetList->item(0)->text(), QString("UAV-VARUNA"));
+  QCOMPARE(assetList->item(2)->text(), QString("AUV-BEL-01"));
+
+  QStringList buttonTexts;
+  for (auto* button : widget.findChildren<QPushButton*>()) {
+    buttonTexts.append(button->text());
+  }
+
+  QVERIFY(buttonTexts.contains("All"));
+  QVERIFY(buttonTexts.contains("UAV"));
+  QVERIFY(buttonTexts.contains("USV"));
+  QVERIFY(buttonTexts.contains("UUV"));
+  QVERIFY(buttonTexts.contains("Add New Asset"));
+}
+
+void ShellWidgetTests::controlPanelExposesVehicleModes() {
+  e2c::ui::panels::ControlPanel widget;
+
+  auto* modeSelector = widget.findChild<QComboBox*>();
+  QVERIFY(modeSelector != nullptr);
+  QCOMPARE(modeSelector->count(), 4);
+  QCOMPARE(modeSelector->itemText(0), QString("Loiter"));
+  QCOMPARE(modeSelector->itemText(3), QString("RTL"));
+}
+
+void ShellWidgetTests::rightSidebarShowsControlAndTelemetryTabs() {
+  e2c::ui::panels::RightSidebar widget;
+
+  auto* tabs = widget.findChild<QTabWidget*>();
+  QVERIFY(tabs != nullptr);
+  QCOMPARE(tabs->count(), 2);
+  QCOMPARE(tabs->tabText(0), QString("Control"));
+  QCOMPARE(tabs->tabText(1), QString("Telemetry"));
+}
+
+QTEST_MAIN(ShellWidgetTests)
+
+#include "ShellWidgetTests.moc"
