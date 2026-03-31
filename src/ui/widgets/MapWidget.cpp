@@ -75,6 +75,23 @@ QString buildMapHtml(double latitude, double longitude) {
         font-size: 13px;
       }
 
+      .map-coordinate-display {
+        position: absolute;
+        left: 8px;
+        bottom: 8px;
+        z-index: 1000;
+        padding: 8px 12px;
+        border: 1px solid rgba(15, 23, 42, 0.2);
+        border-radius: 8px;
+        background: rgba(255, 255, 255, 0.9);
+        color: #0f172a;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: 0.02em;
+        pointer-events: none;
+      }
+
       .asset-marker {
         width: 56px;
         height: 56px;
@@ -130,6 +147,7 @@ QString buildMapHtml(double latitude, double longitude) {
         <button type="button" id="homeButton" data-icon="home" title="Go home" aria-label="Go home">⌂</button>
       </div>
     </div>
+    <div class="map-coordinate-display" id="coordinateDisplay"></div>
     <div id="map"></div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
@@ -176,6 +194,15 @@ QString buildMapHtml(double latitude, double longitude) {
         keyboard: false
       }).addTo(map);
 
+      const coordinateDisplay = document.getElementById('coordinateDisplay');
+      const formatCoordinate = (value, positiveDirection, negativeDirection) =>
+          `${Math.abs(value).toFixed(4)}°${value >= 0 ? positiveDirection : negativeDirection}`;
+      let hoveredLatLng = null;
+      const updateCoordinateDisplay = (latLng = hoveredLatLng ?? map.getCenter()) => {
+        coordinateDisplay.textContent =
+            `${formatCoordinate(latLng.lat, 'N', 'S')} ${formatCoordinate(latLng.lng, 'E', 'W')}`;
+      };
+
       window.updateAssetLocation = (latitude, longitude) => {
         assetMarker.setLatLng([latitude, longitude]);
         map.setView([latitude, longitude], map.getZoom(), { animate: true });
@@ -200,6 +227,17 @@ QString buildMapHtml(double latitude, double longitude) {
                                                               window.focusAsset);
       document.getElementById('homeButton').addEventListener('click',
                                                              window.goHome);
+
+      map.on('mousemove', (event) => {
+        hoveredLatLng = event.latlng;
+        updateCoordinateDisplay();
+      });
+      map.on('mouseout', () => {
+        hoveredLatLng = null;
+        updateCoordinateDisplay();
+      });
+      map.on('move zoom', updateCoordinateDisplay);
+      updateCoordinateDisplay();
     </script>
   </body>
 </html>
