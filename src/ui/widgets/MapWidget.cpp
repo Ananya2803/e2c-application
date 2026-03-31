@@ -215,10 +215,8 @@ QString buildMapHtml(double latitude, double longitude) {
 } // namespace
 
 MapWidget::MapWidget(QWidget* parent)
-    : QWebEngineView(parent), latitude_(kDefaultLatitude),
-      longitude_(kDefaultLongitude) {
-  settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls,
-                           true);
+    : QWebEngineView(parent), latitude_(kDefaultLatitude), longitude_(kDefaultLongitude) {
+  settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
 
   connect(this, &QWebEngineView::loadFinished, this, [this](bool ok) {
     mapReady_ = ok;
