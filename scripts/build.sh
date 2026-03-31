@@ -7,6 +7,7 @@ BUILD_DIR=""
 PREFIX_PATH="${CMAKE_PREFIX_PATH:-}"
 JOBS=""
 RUN_APP=1
+RUN_TESTS=1
 
 usage() {
   cat <<'EOF'
@@ -18,6 +19,7 @@ Options:
   --build-dir <path>   Override the build directory
   --prefix <path>      Set CMAKE_PREFIX_PATH for Qt discovery
   --jobs <count>       Build with a specific parallel job count
+  --no-tests           Build without running the test suite
   --no-run             Build without launching the app
   --help               Show this help text
 EOF
@@ -118,6 +120,10 @@ while [[ $# -gt 0 ]]; do
     JOBS="$2"
     shift 2
     ;;
+  --no-tests)
+    RUN_TESTS=0
+    shift
+    ;;
   --no-run)
     RUN_APP=0
     shift
@@ -169,6 +175,11 @@ echo "Configuring $BUILD_TYPE build in $BUILD_DIR"
 
 echo "Building with $JOBS job(s)"
 cmake --build "$BUILD_DIR" --parallel "$JOBS"
+
+if [[ "$RUN_TESTS" -eq 1 ]]; then
+  echo "Running tests"
+  ctest --test-dir "$BUILD_DIR" --output-on-failure
+fi
 
 sync_compile_commands
 

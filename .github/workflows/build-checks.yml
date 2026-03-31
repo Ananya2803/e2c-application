@@ -1,4 +1,4 @@
-name: Build Checks
+name: Build And Test Checks
 
 on:
   pull_request:
@@ -10,7 +10,7 @@ on:
 
 jobs:
   build-and-verify:
-    name: Build and Verify (Ubuntu)
+    name: Build and Test (Ubuntu)
     runs-on: ubuntu-latest
 
     steps:
@@ -32,5 +32,5 @@ jobs:
           bash ./scripts/lint.sh --all
           git diff --exit-code
 
-      - name: Verify build
+      - name: Verify build and tests
         run: ./scripts/build.sh --no-run

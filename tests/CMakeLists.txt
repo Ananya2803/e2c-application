@@ -1,0 +1,27 @@
+set(E2C_TEST_SOURCES
+    unit/DomainModelTests.cpp
+    ui/ShellWidgetTests.cpp
+)
+
+foreach(test_source IN LISTS E2C_TEST_SOURCES)
+  get_filename_component(test_name "${test_source}" NAME_WE)
+
+  add_executable(${test_name} ${test_source})
+
+  target_include_directories(${test_name} PRIVATE ${PROJECT_SOURCE_DIR}/src)
+
+  target_link_libraries(${test_name} PRIVATE
+            e2c_ui
+            Qt6::Test
+            Qt6::Widgets
+  )
+
+  add_test(
+        NAME ${test_name}
+        COMMAND ${test_name}
+  )
+
+  set_tests_properties(${test_name} PROPERTIES
+        ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
+  )
+endforeach()

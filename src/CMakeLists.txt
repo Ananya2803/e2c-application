@@ -2,8 +2,7 @@ set(E2C_BUNDLE_RESOURCES
     resources/icons/app_icon.png
 )
 
-set(E2C_SOURCES
-    app/main.cpp
+set(E2C_LIBRARY_SOURCES
     ui/main_window/MainWindow.cpp
     ui/icons/AppIcon.cpp
     ui/panels/AssetRosterPanel.cpp
@@ -16,7 +15,7 @@ set(E2C_SOURCES
     ui/widgets/MapWidget.cpp
 )
 
-set(E2C_HEADERS
+set(E2C_LIBRARY_HEADERS
     application/vehicle/VehicleCommandApi.h
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
@@ -36,27 +35,36 @@ set_source_files_properties(${E2C_BUNDLE_RESOURCES} PROPERTIES
     MACOSX_PACKAGE_LOCATION "Resources"
 )
 
-qt_add_executable(${PROJECT_NAME}
-    ${E2C_SOURCES}
-    ${E2C_HEADERS}
-    ${E2C_BUNDLE_RESOURCES}
+add_library(e2c_ui STATIC
+    ${E2C_LIBRARY_SOURCES}
+    ${E2C_LIBRARY_HEADERS}
 )
 
-qt_add_resources(${PROJECT_NAME} e2c_app_resources
+qt_add_resources(e2c_ui e2c_app_resources
     PREFIX "/"
     FILES
         resources/icons/app_icon.jpg
 )
 
-target_include_directories(${PROJECT_NAME}
-    PRIVATE
+target_include_directories(e2c_ui
+    PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_link_libraries(e2c_ui
+    PUBLIC
+        Qt6::Widgets
+        Qt6::WebEngineWidgets
+)
+
+qt_add_executable(${PROJECT_NAME}
+    app/main.cpp
+    ${E2C_BUNDLE_RESOURCES}
 )
 
 target_link_libraries(${PROJECT_NAME}
     PRIVATE
-        Qt6::Widgets
-        Qt6::WebEngineWidgets
+        e2c_ui
 )
 
 set_target_properties(${PROJECT_NAME} PROPERTIES
