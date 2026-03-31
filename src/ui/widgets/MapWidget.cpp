@@ -93,16 +93,16 @@ QString buildMapHtml(double latitude, double longitude) {
       }
 
       .asset-marker {
-        width: 56px;
-        height: 56px;
+        width: 34px;
+        height: 34px;
         display: flex;
         align-items: center;
         justify-content: center;
       }
 
       .asset-marker svg {
-        width: 56px;
-        height: 56px;
+        width: 34px;
+        height: 34px;
         overflow: visible;
         filter: drop-shadow(0 8px 18px rgba(8, 15, 30, 0.45));
       }
@@ -185,8 +185,8 @@ QString buildMapHtml(double latitude, double longitude) {
               </g>
             </svg>
           </div>`,
-        iconSize: [56, 56],
-        iconAnchor: [28, 28]
+        iconSize: [34, 34],
+        iconAnchor: [17, 17]
       });
 
       const assetMarker = L.marker([initialLatitude, initialLongitude], {
