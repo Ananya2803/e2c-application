@@ -1,20 +1,50 @@
 #include "ui/shell/StatusStripWidget.h"
 
+#include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
 
 namespace e2c::ui::shell {
 
-StatusStripWidget::StatusStripWidget(QWidget* parent) : QWidget(parent) {
-  auto* layout = new QHBoxLayout(this);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(12);
+namespace {
 
-  layout->addWidget(new QLabel("System nominal", this));
-  layout->addWidget(new QLabel("Assets: 3", this));
-  layout->addWidget(new QLabel("System initialization complete", this));
+QLabel* makeSegmentLabel(const QString& text, QWidget* parent) {
+  auto* label = new QLabel(text, parent);
+  label->setAlignment(Qt::AlignVCenter | Qt::AlignLeft);
+  return label;
+}
+
+QFrame* makeSeparator(QWidget* parent) {
+  auto* separator = new QFrame(parent);
+  separator->setFrameShape(QFrame::VLine);
+  separator->setFrameShadow(QFrame::Sunken);
+  return separator;
+}
+
+} // namespace
+
+StatusStripWidget::StatusStripWidget(QWidget* parent) : QWidget(parent) {
+  setMinimumHeight(24);
+  setMaximumHeight(28);
+
+  auto* layout = new QHBoxLayout(this);
+  layout->setContentsMargins(10, 2, 10, 2);
+  layout->setSpacing(8);
+
+  auto* healthIndicator = makeSegmentLabel("•", this);
+  auto* systemLabel = makeSegmentLabel("System nominal", this);
+  auto* assetsLabel = makeSegmentLabel("Assets: 3", this);
+  auto* statusLabel = makeSegmentLabel("System initialization complete", this);
+  auto* buildLabel = makeSegmentLabel("E2C shell", this);
+
+  layout->addWidget(healthIndicator);
+  layout->addWidget(systemLabel);
+  layout->addWidget(makeSeparator(this));
+  layout->addWidget(assetsLabel);
+  layout->addWidget(makeSeparator(this));
+  layout->addWidget(statusLabel, 1);
   layout->addStretch();
-  layout->addWidget(new QLabel("E2C shell", this));
+  layout->addWidget(buildLabel);
 }
 
 } // namespace e2c::ui::shell
