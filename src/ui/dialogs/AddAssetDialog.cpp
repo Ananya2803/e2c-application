@@ -1,0 +1,150 @@
+#include "ui/dialogs/AddAssetDialog.h"
+
+#include "domain/assets/AssetTypes.h"
+
+#include <QComboBox>
+#include <QDialogButtonBox>
+#include <QFont>
+#include <QFrame>
+#include <QGridLayout>
+#include <QHBoxLayout>
+#include <QLabel>
+#include <QLineEdit>
+#include <QPushButton>
+#include <QSpinBox>
+#include <QVBoxLayout>
+
+namespace e2c::ui::dialogs {
+
+AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
+  const auto& defaultAssetType = domain::assets::defaultAssetTypeDefinition();
+
+  setWindowTitle("Add New Asset Link");
+  setModal(true);
+  setSizeGripEnabled(false);
+  setMinimumSize(600, 500);
+  resize(640, 520);
+
+  auto* rootLayout = new QVBoxLayout(this);
+  rootLayout->setContentsMargins(24, 20, 24, 20);
+  rootLayout->setSpacing(22);
+
+  auto* titleLabel = new QLabel("Add New Asset Link", this);
+  QFont titleFont = titleLabel->font();
+  titleFont.setBold(true);
+  titleFont.setPointSize(titleFont.pointSize() + 4);
+  titleLabel->setFont(titleFont);
+  rootLayout->addWidget(titleLabel);
+
+  auto* divider = new QFrame(this);
+  divider->setFrameShape(QFrame::HLine);
+  divider->setFrameShadow(QFrame::Sunken);
+  rootLayout->addWidget(divider);
+
+  auto* assetSectionLabel = new QLabel("Asset Details", this);
+  QFont sectionFont = assetSectionLabel->font();
+  sectionFont.setBold(true);
+  sectionFont.setPointSize(sectionFont.pointSize() + 2);
+  assetSectionLabel->setFont(sectionFont);
+  rootLayout->addWidget(assetSectionLabel);
+
+  auto* formLayout = new QGridLayout;
+  formLayout->setHorizontalSpacing(18);
+  formLayout->setVerticalSpacing(12);
+  formLayout->setColumnStretch(0, 1);
+  formLayout->setColumnStretch(1, 1);
+
+  auto* callsignLabel = new QLabel("Asset Callsign", this);
+  callsignEdit_ = new QLineEdit(this);
+  callsignEdit_->setObjectName("callsignEdit");
+  callsignEdit_->setPlaceholderText(
+      QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
+  callsignEdit_->setMinimumHeight(32);
+  formLayout->addWidget(callsignLabel, 0, 0, 1, 2);
+  formLayout->addWidget(callsignEdit_, 1, 0, 1, 2);
+  formLayout->setRowMinimumHeight(1, 40);
+  formLayout->setRowMinimumHeight(2, 12);
+
+  auto* assetTypeLabel = new QLabel("Asset Type", this);
+  assetTypeCombo_ = new QComboBox(this);
+  assetTypeCombo_->setObjectName("assetTypeCombo");
+  for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
+    assetTypeCombo_->addItem(QString::fromStdString(assetType.displayName),
+                             QString::fromStdString(assetType.id));
+  }
+  assetTypeCombo_->setMinimumHeight(32);
+
+  auto* sysIdLabel = new QLabel("SysID", this);
+  sysIdSpinBox_ = new QSpinBox(this);
+  sysIdSpinBox_->setObjectName("sysIdSpinBox");
+  sysIdSpinBox_->setRange(1, 255);
+  sysIdSpinBox_->setValue(4);
+  sysIdSpinBox_->setMinimumHeight(32);
+
+  formLayout->addWidget(assetTypeLabel, 2, 0);
+  formLayout->addWidget(sysIdLabel, 2, 1);
+  formLayout->addWidget(assetTypeCombo_, 3, 0);
+  formLayout->addWidget(sysIdSpinBox_, 3, 1);
+  formLayout->setRowMinimumHeight(3, 40);
+
+  auto* connectionSectionLabel = new QLabel("Connection Settings", this);
+  connectionSectionLabel->setFont(sectionFont);
+
+  auto* connectionLayout = new QGridLayout;
+  connectionLayout->setHorizontalSpacing(16);
+  connectionLayout->setVerticalSpacing(12);
+  connectionLayout->setColumnStretch(0, 1);
+  connectionLayout->setColumnStretch(1, 1);
+
+  auto* linkTypeLabel = new QLabel("Link Type", this);
+  linkTypeCombo_ = new QComboBox(this);
+  linkTypeCombo_->setObjectName("linkTypeCombo");
+  linkTypeCombo_->addItems({"UDP", "TCP", "Serial"});
+  linkTypeCombo_->setMinimumHeight(32);
+
+  auto* targetIpLabel = new QLabel("Target IP", this);
+  targetIpEdit_ = new QLineEdit(this);
+  targetIpEdit_->setObjectName("targetIpEdit");
+  targetIpEdit_->setText("127.0.0.1");
+  targetIpEdit_->setMinimumHeight(32);
+
+  auto* portLabel = new QLabel("Port", this);
+  portSpinBox_ = new QSpinBox(this);
+  portSpinBox_->setObjectName("portSpinBox");
+  portSpinBox_->setRange(1, 65535);
+  portSpinBox_->setValue(14550);
+  portSpinBox_->setMinimumHeight(32);
+
+  connectionLayout->addWidget(linkTypeLabel, 0, 0);
+  connectionLayout->addWidget(targetIpLabel, 0, 1);
+  connectionLayout->addWidget(linkTypeCombo_, 1, 0);
+  connectionLayout->addWidget(targetIpEdit_, 1, 1);
+  connectionLayout->addWidget(portLabel, 2, 0);
+  connectionLayout->addWidget(portSpinBox_, 3, 0);
+  connectionLayout->setRowMinimumHeight(1, 40);
+  connectionLayout->setRowMinimumHeight(2, 12);
+  connectionLayout->setRowMinimumHeight(3, 40);
+
+  rootLayout->addLayout(formLayout);
+  rootLayout->addSpacing(8);
+  rootLayout->addWidget(connectionSectionLabel);
+  rootLayout->addLayout(connectionLayout);
+  rootLayout->addSpacing(8);
+  rootLayout->addStretch();
+
+  auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok, this);
+  buttonBox->setObjectName("addAssetButtonBox");
+  buttonBox->button(QDialogButtonBox::Ok)->setText("Connect");
+  buttonBox->button(QDialogButtonBox::Cancel)->setText("Cancel");
+  buttonBox->setCenterButtons(false);
+
+  connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
+  connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+
+  auto* buttonRow = new QHBoxLayout;
+  buttonRow->addStretch();
+  buttonRow->addWidget(buttonBox);
+  rootLayout->addLayout(buttonRow);
+}
+
+} // namespace e2c::ui::dialogs

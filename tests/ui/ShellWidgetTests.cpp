@@ -1,3 +1,5 @@
+#include "domain/assets/AssetTypes.h"
+#include "ui/dialogs/AddAssetDialog.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/RightSidebar.h"
@@ -6,9 +8,12 @@
 
 #include <QComboBox>
 #include <QLabel>
+#include <QLineEdit>
 #include <QListWidget>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSignalSpy>
+#include <QSpinBox>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QtTest/QtTest>
@@ -20,6 +25,10 @@ private slots:
   void topBarShowsViewsAndClock();
   void statusStripShowsShellStatus();
   void assetRosterListsSeedAssets();
+  void assetRosterShowsActiveFilter();
+  void assetRosterFiltersByType();
+  void assetRosterEmitsAddAssetRequested();
+  void addAssetDialogShowsDefaultConnectionForm();
   void controlPanelExposesVehicleModes();
   void rightSidebarShowsControlAndTelemetryTabs();
 };
@@ -57,28 +66,112 @@ void ShellWidgetTests::statusStripShowsShellStatus() {
   QVERIFY(texts.contains("System nominal"));
   QVERIFY(texts.contains("Assets: 3"));
   QVERIFY(texts.contains("System initialization complete"));
-  QVERIFY(texts.contains("e2c shell"));
+  QVERIFY(texts.contains("E2C shell"));
 }
 
 void ShellWidgetTests::assetRosterListsSeedAssets() {
   e2c::ui::panels::AssetRosterPanel widget;
+  const auto& assetTypes = e2c::domain::assets::assetTypeDefinitions();
 
-  auto* assetList = widget.findChild<QListWidget*>();
+  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
   QVERIFY(assetList != nullptr);
+  QVERIFY(filterTabs != nullptr);
   QCOMPARE(assetList->count(), 3);
   QCOMPARE(assetList->item(0)->text(), QString("UAV-VARUNA"));
   QCOMPARE(assetList->item(2)->text(), QString("AUV-BEL-01"));
+
+  QStringList filterTexts;
+  for (int index = 0; index < filterTabs->count(); ++index) {
+    filterTexts.append(filterTabs->tabText(index));
+  }
+
+  QVERIFY(filterTexts.contains("All"));
+  for (const auto& assetType : assetTypes) {
+    QVERIFY(filterTexts.contains(QString::fromStdString(assetType.displayName)));
+  }
 
   QStringList buttonTexts;
   for (auto* button : widget.findChildren<QPushButton*>()) {
     buttonTexts.append(button->text());
   }
-
-  QVERIFY(buttonTexts.contains("All"));
-  QVERIFY(buttonTexts.contains("UAV"));
-  QVERIFY(buttonTexts.contains("USV"));
-  QVERIFY(buttonTexts.contains("UUV"));
   QVERIFY(buttonTexts.contains("Add New Asset"));
+}
+
+void ShellWidgetTests::assetRosterShowsActiveFilter() {
+  e2c::ui::panels::AssetRosterPanel widget;
+
+  auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
+
+  QVERIFY(filterTabs != nullptr);
+  QCOMPARE(filterTabs->currentIndex(), 0);
+  QCOMPARE(filterTabs->tabText(filterTabs->currentIndex()), QString("All"));
+
+  filterTabs->setCurrentIndex(1);
+
+  QCOMPARE(filterTabs->tabText(filterTabs->currentIndex()), QString("UAV"));
+}
+
+void ShellWidgetTests::assetRosterFiltersByType() {
+  e2c::ui::panels::AssetRosterPanel widget;
+
+  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
+
+  QVERIFY(assetList != nullptr);
+  QVERIFY(filterTabs != nullptr);
+
+  filterTabs->setCurrentIndex(1);
+  QCOMPARE(assetList->count(), 1);
+  QCOMPARE(assetList->item(0)->text(), QString("UAV-VARUNA"));
+
+  filterTabs->setCurrentIndex(2);
+  QCOMPARE(assetList->count(), 1);
+  QCOMPARE(assetList->item(0)->text(), QString("AFIB-01"));
+
+  filterTabs->setCurrentIndex(0);
+  QCOMPARE(assetList->count(), 3);
+}
+
+void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
+  e2c::ui::panels::AssetRosterPanel widget;
+  QSignalSpy spy(&widget, &e2c::ui::panels::AssetRosterPanel::addAssetRequested);
+
+  auto* addAssetButton = widget.findChild<QPushButton*>("addAssetButton");
+  QVERIFY(addAssetButton != nullptr);
+
+  addAssetButton->click();
+
+  QCOMPARE(spy.count(), 1);
+}
+
+void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
+  e2c::ui::dialogs::AddAssetDialog dialog;
+  const auto& defaultAssetType = e2c::domain::assets::defaultAssetTypeDefinition();
+
+  QCOMPARE(dialog.windowTitle(), QString("Add New Asset Link"));
+
+  auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* assetTypeCombo = dialog.findChild<QComboBox*>("assetTypeCombo");
+  auto* sysIdSpinBox = dialog.findChild<QSpinBox*>("sysIdSpinBox");
+  auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
+  auto* targetIpEdit = dialog.findChild<QLineEdit*>("targetIpEdit");
+  auto* portSpinBox = dialog.findChild<QSpinBox*>("portSpinBox");
+
+  QVERIFY(callsignEdit != nullptr);
+  QVERIFY(assetTypeCombo != nullptr);
+  QVERIFY(sysIdSpinBox != nullptr);
+  QVERIFY(linkTypeCombo != nullptr);
+  QVERIFY(targetIpEdit != nullptr);
+  QVERIFY(portSpinBox != nullptr);
+
+  QCOMPARE(callsignEdit->placeholderText(),
+           QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
+  QCOMPARE(assetTypeCombo->currentText(), QString::fromStdString(defaultAssetType.displayName));
+  QCOMPARE(sysIdSpinBox->value(), 4);
+  QCOMPARE(linkTypeCombo->currentText(), QString("UDP"));
+  QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
+  QCOMPARE(portSpinBox->value(), 14550);
 }
 
 void ShellWidgetTests::controlPanelExposesVehicleModes() {

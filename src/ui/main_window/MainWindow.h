@@ -11,6 +11,7 @@ public:
 private:
   QWidget* buildCentralShell();
   QWidget* buildWorkspace();
+  void showAddAssetDialog();
 };
 
 } // namespace e2c::ui::main_window

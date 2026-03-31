@@ -1,5 +1,6 @@
 #include "ui/main_window/MainWindow.h"
 
+#include "ui/dialogs/AddAssetDialog.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/MapWorkspacePanel.h"
 #include "ui/panels/RightSidebar.h"
@@ -48,7 +49,16 @@ QWidget* MainWindow::buildWorkspace() {
   splitter->setCollapsible(1, false);
   splitter->setCollapsible(2, false);
   splitter->setSizes({300, 900, 360});
+
+  connect(assetPanel, &panels::AssetRosterPanel::addAssetRequested, this,
+          &MainWindow::showAddAssetDialog);
+
   return splitter;
+}
+
+void MainWindow::showAddAssetDialog() {
+  dialogs::AddAssetDialog dialog(this);
+  dialog.exec();
 }
 
 } // namespace e2c::ui::main_window
