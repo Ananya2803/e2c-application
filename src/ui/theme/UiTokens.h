@@ -1,0 +1,24 @@
+#pragma once
+
+namespace e2c::ui::theme {
+
+inline constexpr int kShellPadding = 12;
+inline constexpr int kShellSpacing = 10;
+inline constexpr int kSplitterHandleWidth = 10;
+
+inline constexpr int kPanelCompactPadding = 4;
+inline constexpr int kPanelPadding = 10;
+inline constexpr int kPanelContentPadding = 12;
+inline constexpr int kPanelSpacing = 12;
+inline constexpr int kPanelContentSpacing = 10;
+inline constexpr int kCompactSpacing = 8;
+inline constexpr int kZeroSpacing = 0;
+inline constexpr int kPrimaryButtonHeight = 36;
+
+inline constexpr int kTopBarSpacing = 12;
+
+inline constexpr int kStatusStripHorizontalPadding = 10;
+inline constexpr int kStatusStripVerticalPadding = 2;
+inline constexpr int kStatusStripSpacing = 8;
+
+} // namespace e2c::ui::theme

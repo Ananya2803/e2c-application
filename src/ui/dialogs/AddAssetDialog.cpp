@@ -16,6 +16,22 @@
 
 namespace e2c::ui::dialogs {
 
+namespace {
+
+QFont makeScaledBoldFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta) {
+  font.setBold(true);
+
+  if (font.pointSizeF() > 0.0) {
+    font.setPointSizeF(font.pointSizeF() + pointSizeDelta);
+  } else if (font.pixelSize() > 0) {
+    font.setPixelSize(font.pixelSize() + pixelSizeDelta);
+  }
+
+  return font;
+}
+
+} // namespace
+
 AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   const auto& defaultAssetType = domain::assets::defaultAssetTypeDefinition();
 
@@ -30,10 +46,7 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   rootLayout->setSpacing(22);
 
   auto* titleLabel = new QLabel("Add New Asset Link", this);
-  QFont titleFont = titleLabel->font();
-  titleFont.setBold(true);
-  titleFont.setPointSize(titleFont.pointSize() + 4);
-  titleLabel->setFont(titleFont);
+  titleLabel->setFont(makeScaledBoldFont(titleLabel->font(), 4.0, 4));
   rootLayout->addWidget(titleLabel);
 
   auto* divider = new QFrame(this);
@@ -42,9 +55,7 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   rootLayout->addWidget(divider);
 
   auto* assetSectionLabel = new QLabel("Asset Details", this);
-  QFont sectionFont = assetSectionLabel->font();
-  sectionFont.setBold(true);
-  sectionFont.setPointSize(sectionFont.pointSize() + 2);
+  const QFont sectionFont = makeScaledBoldFont(assetSectionLabel->font(), 2.0, 2);
   assetSectionLabel->setFont(sectionFont);
   rootLayout->addWidget(assetSectionLabel);
 

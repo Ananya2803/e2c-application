@@ -5,6 +5,7 @@ set(E2C_BUNDLE_RESOURCES
 set(E2C_LIBRARY_SOURCES
     domain/assets/AssetTypes.cpp
     ui/dialogs/AddAssetDialog.cpp
+    ui/helpers/WidgetStyling.cpp
     ui/main_window/MainWindow.cpp
     ui/icons/AppIcon.cpp
     ui/panels/AssetRosterPanel.cpp
@@ -23,6 +24,7 @@ set(E2C_LIBRARY_HEADERS
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
     ui/dialogs/AddAssetDialog.h
+    ui/helpers/WidgetStyling.h
     ui/icons/AppIcon.h
     ui/main_window/MainWindow.h
     ui/panels/AssetRosterPanel.h
@@ -32,6 +34,7 @@ set(E2C_LIBRARY_HEADERS
     ui/panels/TelemetryPanel.h
     ui/shell/StatusStripWidget.h
     ui/shell/TopBarWidget.h
+    ui/theme/UiTokens.h
     ui/widgets/MapWidget.h
 )
 

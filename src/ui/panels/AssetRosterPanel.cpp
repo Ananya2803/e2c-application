@@ -1,11 +1,15 @@
 #include "ui/panels/AssetRosterPanel.h"
 
 #include "domain/assets/AssetTypes.h"
+#include "ui/helpers/WidgetStyling.h"
+#include "ui/theme/UiTokens.h"
 
+#include <QtGlobal>
 #include <QString>
 #include <vector>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QTabBar>
@@ -36,16 +40,24 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   setFixedWidth(300);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(8);
+  layout->setContentsMargins(theme::kPanelCompactPadding, theme::kPanelCompactPadding,
+                             theme::kPanelCompactPadding, theme::kPanelCompactPadding);
+  layout->setSpacing(theme::kPanelContentSpacing);
 
-  auto* rosterBox = new QGroupBox("Asset Roster", this);
+  auto* titleLabel = helpers::makeSectionHeading("Asset Roster", this);
+  auto* rosterBox = new QGroupBox(this);
+  rosterBox->setAccessibleName("Asset Roster");
   auto* rosterLayout = new QVBoxLayout(rosterBox);
+  rosterLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
+                                   theme::kPanelContentPadding, theme::kPanelContentPadding);
+  rosterLayout->setSpacing(theme::kPanelContentSpacing);
 
   auto* filterTabs = new QTabBar(rosterBox);
   filterTabs->setObjectName("assetFilterTabs");
   filterTabs->setDrawBase(false);
   filterTabs->setExpanding(false);
+  filterTabs->setUsesScrollButtons(true);
+  filterTabs->setElideMode(Qt::ElideRight);
   filterTabs->addTab("All");
   filterTabs->setTabData(0, QString());
 
@@ -65,9 +77,16 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 
   auto* addAssetButton = new QPushButton("Add New Asset", this);
   addAssetButton->setObjectName("addAssetButton");
+  addAssetButton->setAutoDefault(false);
+  addAssetButton->setDefault(false);
+  addAssetButton->setFixedHeight(theme::kPrimaryButtonHeight);
+#ifdef Q_OS_MAC
+  addAssetButton->setAttribute(Qt::WA_MacNormalSize, true);
+#endif
 
   connect(addAssetButton, &QPushButton::clicked, this, &AssetRosterPanel::addAssetRequested);
 
+  layout->addWidget(titleLabel);
   layout->addWidget(rosterBox, 1);
   layout->addWidget(addAssetButton);
 
