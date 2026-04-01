@@ -36,13 +36,13 @@ QWidget* MainWindow::buildCentralShell() {
 
 QWidget* MainWindow::buildWorkspace() {
   auto* splitter = new QSplitter(Qt::Horizontal, this);
-  auto* assetPanel = new panels::AssetRosterPanel(splitter);
+  assetPanel_ = new panels::AssetRosterPanel(splitter);
   auto* mapPanel = new panels::MapWorkspacePanel(splitter);
   auto* rightSidebar = new panels::RightSidebar(splitter);
 
   splitter->setChildrenCollapsible(false);
   splitter->setHandleWidth(theme::kSplitterHandleWidth);
-  splitter->addWidget(assetPanel);
+  splitter->addWidget(assetPanel_);
   splitter->addWidget(mapPanel);
   splitter->addWidget(rightSidebar);
   splitter->setStretchFactor(0, 0);
@@ -53,7 +53,7 @@ QWidget* MainWindow::buildWorkspace() {
   splitter->setCollapsible(2, false);
   splitter->setSizes({300, 900, 360});
 
-  connect(assetPanel, &panels::AssetRosterPanel::addAssetRequested, this,
+  connect(assetPanel_, &panels::AssetRosterPanel::addAssetRequested, this,
           &MainWindow::showAddAssetDialog);
 
   return splitter;
@@ -61,7 +61,11 @@ QWidget* MainWindow::buildWorkspace() {
 
 void MainWindow::showAddAssetDialog() {
   dialogs::AddAssetDialog dialog(this);
-  dialog.exec();
+  if (dialog.exec() != QDialog::Accepted || assetPanel_ == nullptr) {
+    return;
+  }
+
+  assetPanel_->addAsset(dialog.assetLink());
 }
 
 } // namespace e2c::ui::main_window

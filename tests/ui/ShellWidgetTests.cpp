@@ -27,6 +27,7 @@ private slots:
   void assetRosterListsSeedAssets();
   void assetRosterShowsActiveFilter();
   void assetRosterFiltersByType();
+  void assetRosterAppendsAddedAsset();
   void assetRosterEmitsAddAssetRequested();
   void addAssetDialogShowsDefaultConnectionForm();
   void controlPanelExposesVehicleModes();
@@ -131,6 +132,25 @@ void ShellWidgetTests::assetRosterFiltersByType() {
 
   filterTabs->setCurrentIndex(0);
   QCOMPARE(assetList->count(), 3);
+}
+
+void ShellWidgetTests::assetRosterAppendsAddedAsset() {
+  e2c::ui::panels::AssetRosterPanel widget;
+
+  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
+
+  QVERIFY(assetList != nullptr);
+  QVERIFY(filterTabs != nullptr);
+
+  widget.addAsset({"UAV-BRAVO-02", "uav", 7, "UDP", "10.0.0.42", 14551});
+
+  QCOMPARE(assetList->count(), 4);
+  QCOMPARE(assetList->item(3)->text(), QString("UAV-BRAVO-02"));
+
+  filterTabs->setCurrentIndex(1);
+  QCOMPARE(assetList->count(), 2);
+  QCOMPARE(assetList->item(1)->text(), QString("UAV-BRAVO-02"));
 }
 
 void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {

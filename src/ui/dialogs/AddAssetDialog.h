@@ -1,9 +1,12 @@
 #pragma once
 
+#include "ui/models/AssetLink.h"
+
 #include <QDialog>
 
 class QComboBox;
 class QLineEdit;
+class QPushButton;
 class QSpinBox;
 
 namespace e2c::ui::dialogs {
@@ -14,13 +17,21 @@ class AddAssetDialog : public QDialog {
 public:
   explicit AddAssetDialog(QWidget* parent = nullptr);
 
+  models::AssetLink assetLink() const;
+
+protected:
+  void accept() override;
+
 private:
+  void updateAcceptButtonState();
+
   QLineEdit* callsignEdit_ = nullptr;
   QComboBox* assetTypeCombo_ = nullptr;
   QSpinBox* sysIdSpinBox_ = nullptr;
   QComboBox* linkTypeCombo_ = nullptr;
   QLineEdit* targetIpEdit_ = nullptr;
   QSpinBox* portSpinBox_ = nullptr;
+  QPushButton* connectButton_ = nullptr;
 };
 
 } // namespace e2c::ui::dialogs
