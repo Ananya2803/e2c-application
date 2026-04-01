@@ -1,5 +1,7 @@
 #include "ui/shell/TopBarWidget.h"
 
+#include "ui/theme/UiTokens.h"
+
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QTabBar>
@@ -11,7 +13,7 @@ namespace e2c::ui::shell {
 TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   auto* layout = new QHBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(12);
+  layout->setSpacing(theme::kTopBarSpacing);
 
   auto* title = new QLabel("E2C", this);
 

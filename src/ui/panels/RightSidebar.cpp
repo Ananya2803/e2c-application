@@ -2,6 +2,7 @@
 
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/TelemetryPanel.h"
+#include "ui/theme/UiTokens.h"
 
 #include <QTabWidget>
 #include <QVBoxLayout>
@@ -12,8 +13,9 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
   setFixedWidth(360);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(4, 4, 4, 4);
-  layout->setSpacing(0);
+  layout->setContentsMargins(theme::kPanelCompactPadding, theme::kPanelCompactPadding,
+                             theme::kPanelCompactPadding, theme::kPanelCompactPadding);
+  layout->setSpacing(theme::kZeroSpacing);
 
   auto* tabs = new QTabWidget(this);
   tabs->addTab(new ControlPanel(tabs), "Control");

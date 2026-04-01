@@ -6,6 +6,7 @@
 #include "ui/panels/RightSidebar.h"
 #include "ui/shell/StatusStripWidget.h"
 #include "ui/shell/TopBarWidget.h"
+#include "ui/theme/UiTokens.h"
 
 #include <QSplitter>
 #include <QVBoxLayout>
@@ -23,8 +24,9 @@ QWidget* MainWindow::buildCentralShell() {
   auto* root = new QWidget(this);
 
   auto* layout = new QVBoxLayout(root);
-  layout->setContentsMargins(12, 12, 12, 12);
-  layout->setSpacing(10);
+  layout->setContentsMargins(theme::kShellPadding, theme::kShellPadding, theme::kShellPadding,
+                             theme::kShellPadding);
+  layout->setSpacing(theme::kShellSpacing);
   layout->addWidget(new shell::TopBarWidget(root));
   layout->addWidget(buildWorkspace(), 1);
   layout->addWidget(new shell::StatusStripWidget(root));
@@ -39,7 +41,7 @@ QWidget* MainWindow::buildWorkspace() {
   auto* rightSidebar = new panels::RightSidebar(splitter);
 
   splitter->setChildrenCollapsible(false);
-  splitter->setHandleWidth(10);
+  splitter->setHandleWidth(theme::kSplitterHandleWidth);
   splitter->addWidget(assetPanel);
   splitter->addWidget(mapPanel);
   splitter->addWidget(rightSidebar);

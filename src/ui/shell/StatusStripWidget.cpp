@@ -1,5 +1,7 @@
 #include "ui/shell/StatusStripWidget.h"
 
+#include "ui/theme/UiTokens.h"
+
 #include <QFrame>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -28,8 +30,10 @@ StatusStripWidget::StatusStripWidget(QWidget* parent) : QWidget(parent) {
   setMaximumHeight(28);
 
   auto* layout = new QHBoxLayout(this);
-  layout->setContentsMargins(10, 2, 10, 2);
-  layout->setSpacing(8);
+  layout->setContentsMargins(
+      theme::kStatusStripHorizontalPadding, theme::kStatusStripVerticalPadding,
+      theme::kStatusStripHorizontalPadding, theme::kStatusStripVerticalPadding);
+  layout->setSpacing(theme::kStatusStripSpacing);
 
   auto* healthIndicator = makeSegmentLabel("•", this);
   auto* systemLabel = makeSegmentLabel("System nominal", this);

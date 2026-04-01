@@ -1,8 +1,10 @@
 #include "ui/panels/AssetRosterPanel.h"
 
 #include "domain/assets/AssetTypes.h"
+#include "ui/helpers/WidgetStyling.h"
+#include "ui/theme/UiTokens.h"
 
-#include <QFont>
+#include <QtGlobal>
 #include <QString>
 #include <vector>
 #include <QGroupBox>
@@ -22,21 +24,6 @@ struct AssetRosterEntry {
   QString assetTypeId;
 };
 
-QLabel* makeSectionHeading(const QString& text, QWidget* parent) {
-  auto* label = new QLabel(text, parent);
-  QFont font = label->font();
-  font.setBold(true);
-  font.setPointSize(font.pointSize() + 2);
-  label->setFont(font);
-  return label;
-}
-
-void applyNativeButtonSizing(QPushButton* button) {
-  button->setAutoDefault(false);
-  button->setDefault(false);
-  button->setAttribute(Qt::WA_MacSmallSize, true);
-}
-
 const std::vector<AssetRosterEntry>& seedAssets() {
   static const std::vector<AssetRosterEntry> kAssets = {
       {"UAV-VARUNA", "uav"},
@@ -53,21 +40,24 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   setFixedWidth(300);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(4, 4, 4, 4);
-  layout->setSpacing(10);
+  layout->setContentsMargins(theme::kPanelCompactPadding, theme::kPanelCompactPadding,
+                             theme::kPanelCompactPadding, theme::kPanelCompactPadding);
+  layout->setSpacing(theme::kPanelContentSpacing);
 
-  auto* titleLabel = makeSectionHeading("Asset Roster", this);
+  auto* titleLabel = helpers::makeSectionHeading("Asset Roster", this);
   auto* rosterBox = new QGroupBox(this);
+  rosterBox->setAccessibleName("Asset Roster");
   auto* rosterLayout = new QVBoxLayout(rosterBox);
-  rosterLayout->setContentsMargins(12, 12, 12, 12);
-  rosterLayout->setSpacing(10);
+  rosterLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
+                                   theme::kPanelContentPadding, theme::kPanelContentPadding);
+  rosterLayout->setSpacing(theme::kPanelContentSpacing);
 
   auto* filterTabs = new QTabBar(rosterBox);
   filterTabs->setObjectName("assetFilterTabs");
   filterTabs->setDrawBase(false);
   filterTabs->setExpanding(false);
-  filterTabs->setUsesScrollButtons(false);
-  filterTabs->setElideMode(Qt::ElideNone);
+  filterTabs->setUsesScrollButtons(true);
+  filterTabs->setElideMode(Qt::ElideRight);
   filterTabs->addTab("All");
   filterTabs->setTabData(0, QString());
 
@@ -87,7 +77,12 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 
   auto* addAssetButton = new QPushButton("Add New Asset", this);
   addAssetButton->setObjectName("addAssetButton");
-  applyNativeButtonSizing(addAssetButton);
+  addAssetButton->setAutoDefault(false);
+  addAssetButton->setDefault(false);
+  addAssetButton->setFixedHeight(theme::kPrimaryButtonHeight);
+#ifdef Q_OS_MAC
+  addAssetButton->setAttribute(Qt::WA_MacNormalSize, true);
+#endif
 
   connect(addAssetButton, &QPushButton::clicked, this, &AssetRosterPanel::addAssetRequested);
 
