@@ -30,6 +30,10 @@ QFont makeScaledBoldFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta) {
   return font;
 }
 
+bool requiresTargetEndpoint(const QString& linkType) {
+  return linkType == "UDP" || linkType == "TCP";
+}
+
 } // namespace
 
 AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
@@ -154,6 +158,9 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   connect(buttonBox, &QDialogButtonBox::accepted, this, &AddAssetDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
   connect(callsignEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
+  connect(linkTypeCombo_, &QComboBox::currentTextChanged, this,
+          &AddAssetDialog::updateAcceptButtonState);
+  connect(targetIpEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
 
   auto* buttonRow = new QHBoxLayout;
   buttonRow->addStretch();
@@ -181,17 +188,27 @@ void AddAssetDialog::accept() {
     return;
   }
 
+  if (requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
+    updateAcceptButtonState();
+    return;
+  }
+
   callsignEdit_->setText(asset.callsign);
   targetIpEdit_->setText(asset.targetIp);
   QDialog::accept();
 }
 
 void AddAssetDialog::updateAcceptButtonState() {
-  if (connectButton_ == nullptr || callsignEdit_ == nullptr) {
+  if (connectButton_ == nullptr) {
     return;
   }
 
-  connectButton_->setEnabled(!callsignEdit_->text().trimmed().isEmpty());
+  const auto asset = assetLink();
+  const bool hasCallsign = !asset.callsign.isEmpty();
+  const bool hasRequiredTarget =
+      !requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
+
+  connectButton_->setEnabled(hasCallsign && hasRequiredTarget);
 }
 
 } // namespace e2c::ui::dialogs
