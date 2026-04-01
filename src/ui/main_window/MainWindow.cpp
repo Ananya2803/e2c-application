@@ -23,8 +23,8 @@ QWidget* MainWindow::buildCentralShell() {
   auto* root = new QWidget(this);
 
   auto* layout = new QVBoxLayout(root);
-  layout->setContentsMargins(8, 8, 8, 8);
-  layout->setSpacing(8);
+  layout->setContentsMargins(12, 12, 12, 12);
+  layout->setSpacing(10);
   layout->addWidget(new shell::TopBarWidget(root));
   layout->addWidget(buildWorkspace(), 1);
   layout->addWidget(new shell::StatusStripWidget(root));
@@ -39,6 +39,7 @@ QWidget* MainWindow::buildWorkspace() {
   auto* rightSidebar = new panels::RightSidebar(splitter);
 
   splitter->setChildrenCollapsible(false);
+  splitter->setHandleWidth(10);
   splitter->addWidget(assetPanel);
   splitter->addWidget(mapPanel);
   splitter->addWidget(rightSidebar);

@@ -2,10 +2,12 @@
 
 #include "domain/assets/AssetTypes.h"
 
+#include <QFont>
 #include <QString>
 #include <vector>
 #include <QGroupBox>
 #include <QHBoxLayout>
+#include <QLabel>
 #include <QListWidget>
 #include <QPushButton>
 #include <QTabBar>
@@ -19,6 +21,21 @@ struct AssetRosterEntry {
   QString callsign;
   QString assetTypeId;
 };
+
+QLabel* makeSectionHeading(const QString& text, QWidget* parent) {
+  auto* label = new QLabel(text, parent);
+  QFont font = label->font();
+  font.setBold(true);
+  font.setPointSize(font.pointSize() + 2);
+  label->setFont(font);
+  return label;
+}
+
+void applyNativeButtonSizing(QPushButton* button) {
+  button->setAutoDefault(false);
+  button->setDefault(false);
+  button->setAttribute(Qt::WA_MacSmallSize, true);
+}
 
 const std::vector<AssetRosterEntry>& seedAssets() {
   static const std::vector<AssetRosterEntry> kAssets = {
@@ -36,16 +53,21 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   setFixedWidth(300);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->setSpacing(8);
+  layout->setContentsMargins(4, 4, 4, 4);
+  layout->setSpacing(10);
 
-  auto* rosterBox = new QGroupBox("Asset Roster", this);
+  auto* titleLabel = makeSectionHeading("Asset Roster", this);
+  auto* rosterBox = new QGroupBox(this);
   auto* rosterLayout = new QVBoxLayout(rosterBox);
+  rosterLayout->setContentsMargins(12, 12, 12, 12);
+  rosterLayout->setSpacing(10);
 
   auto* filterTabs = new QTabBar(rosterBox);
   filterTabs->setObjectName("assetFilterTabs");
   filterTabs->setDrawBase(false);
   filterTabs->setExpanding(false);
+  filterTabs->setUsesScrollButtons(false);
+  filterTabs->setElideMode(Qt::ElideNone);
   filterTabs->addTab("All");
   filterTabs->setTabData(0, QString());
 
@@ -65,9 +87,11 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 
   auto* addAssetButton = new QPushButton("Add New Asset", this);
   addAssetButton->setObjectName("addAssetButton");
+  applyNativeButtonSizing(addAssetButton);
 
   connect(addAssetButton, &QPushButton::clicked, this, &AssetRosterPanel::addAssetRequested);
 
+  layout->addWidget(titleLabel);
   layout->addWidget(rosterBox, 1);
   layout->addWidget(addAssetButton);
 

@@ -12,7 +12,8 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
   setFixedWidth(360);
 
   auto* layout = new QVBoxLayout(this);
-  layout->setContentsMargins(0, 0, 0, 0);
+  layout->setContentsMargins(4, 4, 4, 4);
+  layout->setSpacing(0);
 
   auto* tabs = new QTabWidget(this);
   tabs->addTab(new ControlPanel(tabs), "Control");
