@@ -5,8 +5,8 @@
 #include "ui/theme/UiTokens.h"
 
 #include <QtGlobal>
+#include <QListWidgetItem>
 #include <QString>
-#include <vector>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
@@ -18,25 +18,29 @@
 namespace e2c::ui::panels {
 
 namespace {
-
-struct AssetRosterEntry {
-  QString callsign;
-  QString assetTypeId;
-};
-
-const std::vector<AssetRosterEntry>& seedAssets() {
-  static const std::vector<AssetRosterEntry> kAssets = {
-      {"UAV-VARUNA", "uav"},
-      {"AFIB-01", "usv"},
-      {"AUV-BEL-01", "uuv"},
+std::vector<models::AssetLink> seedAssets() {
+  return {
+      {"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550},
+      {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760},
+      {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200},
   };
+}
 
-  return kAssets;
+QString assetTypeDisplayName(const QString& assetTypeId) {
+  for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
+    if (QString::fromStdString(assetType.id) == assetTypeId) {
+      return QString::fromStdString(assetType.displayName);
+    }
+  }
+
+  return assetTypeId;
 }
 
 } // namespace
 
 AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
+  assets_ = seedAssets();
+
   setFixedWidth(300);
 
   auto* layout = new QVBoxLayout(this);
@@ -94,19 +98,30 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   refreshAssetList();
 }
 
+void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
+  assets_.push_back(asset);
+  refreshAssetList(currentFilterAssetTypeId_);
+}
+
 void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
   if (assetList_ == nullptr) {
     return;
   }
 
+  currentFilterAssetTypeId_ = assetTypeId;
   assetList_->clear();
 
-  for (const auto& asset : seedAssets()) {
+  for (const auto& asset : assets_) {
     if (!assetTypeId.isEmpty() && asset.assetTypeId != assetTypeId) {
       continue;
     }
 
-    assetList_->addItem(asset.callsign);
+    auto* item = new QListWidgetItem(asset.callsign, assetList_);
+    item->setToolTip(QString("%1 | %2 | SysID %3 | %4:%5")
+                         .arg(assetTypeDisplayName(asset.assetTypeId), asset.linkType)
+                         .arg(asset.sysId)
+                         .arg(asset.targetIp)
+                         .arg(asset.port));
   }
 }
 } // namespace e2c::ui::panels

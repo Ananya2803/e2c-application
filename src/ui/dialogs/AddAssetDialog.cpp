@@ -30,6 +30,10 @@ QFont makeScaledBoldFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta) {
   return font;
 }
 
+bool requiresTargetEndpoint(const QString& linkType) {
+  return linkType == "UDP" || linkType == "TCP";
+}
+
 } // namespace
 
 AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
@@ -71,6 +75,7 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   callsignEdit_->setPlaceholderText(
       QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
   callsignEdit_->setMinimumHeight(32);
+  callsignEdit_->setClearButtonEnabled(true);
   formLayout->addWidget(callsignLabel, 0, 0, 1, 2);
   formLayout->addWidget(callsignEdit_, 1, 0, 1, 2);
   formLayout->setRowMinimumHeight(1, 40);
@@ -145,17 +150,65 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
 
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok, this);
   buttonBox->setObjectName("addAssetButtonBox");
-  buttonBox->button(QDialogButtonBox::Ok)->setText("Connect");
+  connectButton_ = buttonBox->button(QDialogButtonBox::Ok);
+  connectButton_->setText("Connect");
   buttonBox->button(QDialogButtonBox::Cancel)->setText("Cancel");
   buttonBox->setCenterButtons(false);
 
-  connect(buttonBox, &QDialogButtonBox::accepted, this, &QDialog::accept);
+  connect(buttonBox, &QDialogButtonBox::accepted, this, &AddAssetDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
+  connect(callsignEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
+  connect(linkTypeCombo_, &QComboBox::currentTextChanged, this,
+          &AddAssetDialog::updateAcceptButtonState);
+  connect(targetIpEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
 
   auto* buttonRow = new QHBoxLayout;
   buttonRow->addStretch();
   buttonRow->addWidget(buttonBox);
   rootLayout->addLayout(buttonRow);
+
+  updateAcceptButtonState();
+}
+
+models::AssetLink AddAssetDialog::assetLink() const {
+  return {
+      callsignEdit_ != nullptr ? callsignEdit_->text().trimmed() : QString(),
+      assetTypeCombo_ != nullptr ? assetTypeCombo_->currentData().toString() : QString(),
+      sysIdSpinBox_ != nullptr ? sysIdSpinBox_->value() : 1,
+      linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText() : QString(),
+      targetIpEdit_ != nullptr ? targetIpEdit_->text().trimmed() : QString(),
+      portSpinBox_ != nullptr ? portSpinBox_->value() : 14550,
+  };
+}
+
+void AddAssetDialog::accept() {
+  const auto asset = assetLink();
+  if (asset.callsign.isEmpty()) {
+    updateAcceptButtonState();
+    return;
+  }
+
+  if (requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
+    updateAcceptButtonState();
+    return;
+  }
+
+  callsignEdit_->setText(asset.callsign);
+  targetIpEdit_->setText(asset.targetIp);
+  QDialog::accept();
+}
+
+void AddAssetDialog::updateAcceptButtonState() {
+  if (connectButton_ == nullptr) {
+    return;
+  }
+
+  const auto asset = assetLink();
+  const bool hasCallsign = !asset.callsign.isEmpty();
+  const bool hasRequiredTarget =
+      !requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
+
+  connectButton_->setEnabled(hasCallsign && hasRequiredTarget);
 }
 
 } // namespace e2c::ui::dialogs

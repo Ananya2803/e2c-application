@@ -1,0 +1,16 @@
+#pragma once
+
+#include <QString>
+
+namespace e2c::ui::models {
+
+struct AssetLink {
+  QString callsign;
+  QString assetTypeId;
+  int sysId = 1;
+  QString linkType;
+  QString targetIp;
+  int port = 14550;
+};
+
+} // namespace e2c::ui::models

@@ -7,6 +7,7 @@
 #include "ui/shell/TopBarWidget.h"
 
 #include <QComboBox>
+#include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
@@ -27,8 +28,10 @@ private slots:
   void assetRosterListsSeedAssets();
   void assetRosterShowsActiveFilter();
   void assetRosterFiltersByType();
+  void assetRosterAppendsAddedAsset();
   void assetRosterEmitsAddAssetRequested();
   void addAssetDialogShowsDefaultConnectionForm();
+  void addAssetDialogRequiresTargetForNetworkLinks();
   void controlPanelExposesVehicleModes();
   void rightSidebarShowsControlAndTelemetryTabs();
 };
@@ -133,6 +136,25 @@ void ShellWidgetTests::assetRosterFiltersByType() {
   QCOMPARE(assetList->count(), 3);
 }
 
+void ShellWidgetTests::assetRosterAppendsAddedAsset() {
+  e2c::ui::panels::AssetRosterPanel widget;
+
+  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
+
+  QVERIFY(assetList != nullptr);
+  QVERIFY(filterTabs != nullptr);
+
+  widget.addAsset({"UAV-BRAVO-02", "uav", 7, "UDP", "10.0.0.42", 14551});
+
+  QCOMPARE(assetList->count(), 4);
+  QCOMPARE(assetList->item(3)->text(), QString("UAV-BRAVO-02"));
+
+  filterTabs->setCurrentIndex(1);
+  QCOMPARE(assetList->count(), 2);
+  QCOMPARE(assetList->item(1)->text(), QString("UAV-BRAVO-02"));
+}
+
 void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
   e2c::ui::panels::AssetRosterPanel widget;
   QSignalSpy spy(&widget, &e2c::ui::panels::AssetRosterPanel::addAssetRequested);
@@ -172,6 +194,38 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   QCOMPARE(linkTypeCombo->currentText(), QString("UDP"));
   QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
   QCOMPARE(portSpinBox->value(), 14550);
+}
+
+void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
+  e2c::ui::dialogs::AddAssetDialog dialog;
+
+  auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
+  auto* targetIpEdit = dialog.findChild<QLineEdit*>("targetIpEdit");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+
+  QVERIFY(callsignEdit != nullptr);
+  QVERIFY(linkTypeCombo != nullptr);
+  QVERIFY(targetIpEdit != nullptr);
+  QVERIFY(buttonBox != nullptr);
+
+  auto* connectButton = buttonBox->button(QDialogButtonBox::Ok);
+  QVERIFY(connectButton != nullptr);
+
+  callsignEdit->setText("UAV-CHARLIE-01");
+  QVERIFY(connectButton->isEnabled());
+
+  targetIpEdit->clear();
+  QVERIFY(!connectButton->isEnabled());
+
+  linkTypeCombo->setCurrentText("Serial");
+  QVERIFY(connectButton->isEnabled());
+
+  linkTypeCombo->setCurrentText("TCP");
+  QVERIFY(!connectButton->isEnabled());
+
+  targetIpEdit->setText("10.0.0.8");
+  QVERIFY(connectButton->isEnabled());
 }
 
 void ShellWidgetTests::controlPanelExposesVehicleModes() {

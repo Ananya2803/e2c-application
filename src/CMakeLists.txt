@@ -27,6 +27,7 @@ set(E2C_LIBRARY_HEADERS
     ui/helpers/WidgetStyling.h
     ui/icons/AppIcon.h
     ui/main_window/MainWindow.h
+    ui/models/AssetLink.h
     ui/panels/AssetRosterPanel.h
     ui/panels/ControlPanel.h
     ui/panels/MapWorkspacePanel.h
