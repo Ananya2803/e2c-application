@@ -1,5 +1,6 @@
 #include "domain/assets/AssetTypes.h"
 #include "ui/dialogs/AddAssetDialog.h"
+#include "ui/helpers/AssetDisplay.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/RightSidebar.h"
@@ -31,6 +32,7 @@ private slots:
   void assetRosterFiltersByType();
   void assetRosterAppendsAddedAsset();
   void assetRosterEmitsAddAssetRequested();
+  void assetRosterUpdatesSelectedVehicle();
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
   void controlPanelExposesVehicleModes();
@@ -167,6 +169,60 @@ void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
   addAssetButton->click();
 
   QCOMPARE(spy.count(), 1);
+}
+
+void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
+  qRegisterMetaType<e2c::ui::models::AssetLink>();
+
+  e2c::ui::panels::AssetRosterPanel assetRoster;
+  e2c::ui::panels::RightSidebar sidebar;
+  QSignalSpy selectionSpy(&assetRoster, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
+
+  QObject::connect(&assetRoster, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged, &sidebar,
+                   &e2c::ui::panels::RightSidebar::setSelectedAsset);
+
+  if (const auto selectedAsset = assetRoster.selectedAsset(); selectedAsset.has_value()) {
+    sidebar.setSelectedAsset(*selectedAsset);
+  }
+
+  auto* assetList = assetRoster.findChild<QListWidget*>("assetRosterList");
+  auto* selectedVehicleLabel = sidebar.findChild<QLabel*>("selectedVehicleLabel");
+  auto* selectedVehicleTypeLabel = sidebar.findChild<QLabel*>("selectedVehicleTypeLabel");
+
+  QVERIFY(assetList != nullptr);
+  QVERIFY(selectedVehicleLabel != nullptr);
+  QVERIFY(selectedVehicleTypeLabel != nullptr);
+
+  const auto initialSelection = assetRoster.selectedAsset();
+  QVERIFY(initialSelection.has_value());
+  QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: %1").arg(initialSelection->callsign));
+  QCOMPARE(selectedVehicleTypeLabel->text(),
+           QString("Type: %1")
+               .arg(e2c::ui::helpers::assetTypeDisplayName(initialSelection->assetTypeId)));
+
+  QListWidgetItem* nextItem = nullptr;
+  for (int index = 0; index < assetList->count(); ++index) {
+    auto* candidate = assetList->item(index);
+    if (candidate != nullptr && candidate->text() != initialSelection->callsign) {
+      nextItem = candidate;
+      break;
+    }
+  }
+
+  QVERIFY(nextItem != nullptr);
+  assetList->setCurrentItem(nextItem);
+
+  QCOMPARE(selectionSpy.count(), 1);
+  const auto emittedAsset =
+      qvariant_cast<e2c::ui::models::AssetLink>(selectionSpy.takeFirst().at(0));
+  const auto updatedSelection = assetRoster.selectedAsset();
+  QVERIFY(updatedSelection.has_value());
+  QCOMPARE(updatedSelection->callsign, emittedAsset.callsign);
+  QCOMPARE(updatedSelection->assetTypeId, emittedAsset.assetTypeId);
+  QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: %1").arg(emittedAsset.callsign));
+  QCOMPARE(
+      selectedVehicleTypeLabel->text(),
+      QString("Type: %1").arg(e2c::ui::helpers::assetTypeDisplayName(emittedAsset.assetTypeId)));
 }
 
 void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {

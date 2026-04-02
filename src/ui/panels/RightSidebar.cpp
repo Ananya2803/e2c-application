@@ -18,10 +18,27 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
   layout->setSpacing(theme::kZeroSpacing);
 
   auto* tabs = new QTabWidget(this);
-  tabs->addTab(new ControlPanel(tabs), "Control");
+  controlPanel_ = new ControlPanel(tabs);
+  tabs->addTab(controlPanel_, "Control");
   tabs->addTab(new TelemetryPanel(tabs), "Telemetry");
 
   layout->addWidget(tabs);
+}
+
+void RightSidebar::clearSelectedAsset() {
+  if (controlPanel_ == nullptr) {
+    return;
+  }
+
+  controlPanel_->clearSelectedAsset();
+}
+
+void RightSidebar::setSelectedAsset(const models::AssetLink& asset) {
+  if (controlPanel_ == nullptr) {
+    return;
+  }
+
+  controlPanel_->setSelectedAsset(asset);
 }
 
 } // namespace e2c::ui::panels

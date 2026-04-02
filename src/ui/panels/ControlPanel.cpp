@@ -1,5 +1,6 @@
 #include "ui/panels/ControlPanel.h"
 
+#include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/theme/UiTokens.h"
 
@@ -27,8 +28,12 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   vehicleLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                     theme::kPanelContentPadding, theme::kPanelContentPadding);
   vehicleLayout->setSpacing(theme::kCompactSpacing);
-  vehicleLayout->addWidget(new QLabel("Vehicle: UAV-VARUNA", vehicleBox));
-  vehicleLayout->addWidget(new QLabel("Type: UAV", vehicleBox));
+  selectedVehicleLabel_ = new QLabel("Vehicle: No asset selected", vehicleBox);
+  selectedVehicleLabel_->setObjectName("selectedVehicleLabel");
+  selectedVehicleTypeLabel_ = new QLabel("Type: --", vehicleBox);
+  selectedVehicleTypeLabel_->setObjectName("selectedVehicleTypeLabel");
+  vehicleLayout->addWidget(selectedVehicleLabel_);
+  vehicleLayout->addWidget(selectedVehicleTypeLabel_);
 
   auto* modeSelector = new QComboBox(vehicleBox);
   modeSelector->addItems({"Loiter", "Guided", "Mission", "RTL"});
@@ -124,6 +129,25 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(homePointTitle);
   layout->addWidget(homePointBox);
   layout->addStretch();
+}
+
+void ControlPanel::clearSelectedAsset() {
+  if (selectedVehicleLabel_ == nullptr || selectedVehicleTypeLabel_ == nullptr) {
+    return;
+  }
+
+  selectedVehicleLabel_->setText("Vehicle: No asset selected");
+  selectedVehicleTypeLabel_->setText("Type: --");
+}
+
+void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
+  if (selectedVehicleLabel_ == nullptr || selectedVehicleTypeLabel_ == nullptr) {
+    return;
+  }
+
+  selectedVehicleLabel_->setText(QString("Vehicle: %1").arg(asset.callsign));
+  selectedVehicleTypeLabel_->setText(
+      QString("Type: %1").arg(helpers::assetTypeDisplayName(asset.assetTypeId)));
 }
 
 } // namespace e2c::ui::panels
