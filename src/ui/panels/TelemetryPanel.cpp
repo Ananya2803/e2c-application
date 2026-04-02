@@ -14,6 +14,17 @@ namespace e2c::ui::panels {
 
 namespace {
 
+void increaseFontSize(QFont& font, qreal pointSizeDelta, int pixelSizeDelta) {
+  if (font.pixelSize() > 0) {
+    font.setPixelSize(font.pixelSize() + pixelSizeDelta);
+    return;
+  }
+
+  if (font.pointSizeF() > 0.0) {
+    font.setPointSizeF(font.pointSizeF() + pointSizeDelta);
+  }
+}
+
 QFont makeScaledFont(const QWidget* widget, qreal pointSizeDelta, bool bold) {
   QFont font = widget != nullptr ? widget->font() : QFont();
   font.setBold(bold);
@@ -80,7 +91,8 @@ QFrame* makeMetricCard(const QString& title, const QString& value, const QString
 }
 
 QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
-                            const QString& centerText, int minimumHeight, QWidget* parent) {
+                            const QString& centerText, const QString& supportText,
+                            int minimumHeight, QWidget* parent) {
   auto* frame = new QFrame(parent);
   frame->setFrameShape(QFrame::StyledPanel);
   frame->setFrameShadow(QFrame::Plain);
@@ -99,7 +111,7 @@ QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
   auto* rightTitleLabel = new QLabel(rightTitle, frame);
 
   QFont titleFont = makeTelemetryHeadingFont(leftTitleLabel);
-  titleFont.setPointSizeF(titleFont.pointSizeF() + 3.0);
+  increaseFontSize(titleFont, 3.0, 3);
   leftTitleLabel->setFont(titleFont);
   rightTitleLabel->setFont(titleFont);
 
@@ -115,10 +127,10 @@ QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
   centerLabel->setAlignment(Qt::AlignCenter);
 
   QFont centerFont = makeTelemetryHeadingFont(centerLabel);
-  centerFont.setPointSizeF(centerFont.pointSizeF() + 2.0);
+  increaseFontSize(centerFont, 2.0, 2);
   centerLabel->setFont(centerFont);
 
-  auto* supportLabel = new QLabel("Placeholder surface", frame);
+  auto* supportLabel = new QLabel(supportText, frame);
   supportLabel->setAlignment(Qt::AlignCenter);
   supportLabel->setFont(makeTelemetryUnitFont(supportLabel));
 
@@ -148,8 +160,8 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
 
   auto* content = new QWidget(scrollArea);
   auto* contentLayout = new QVBoxLayout(content);
-  contentLayout->setContentsMargins(theme::kPanelPadding, theme::kPanelPadding, theme::kPanelPadding,
-                                    theme::kPanelPadding);
+  contentLayout->setContentsMargins(theme::kPanelPadding, theme::kPanelPadding,
+                                    theme::kPanelPadding, theme::kPanelPadding);
   contentLayout->setSpacing(theme::kPanelSpacing);
 
   auto* metricGrid = new QGridLayout;
@@ -159,16 +171,17 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
   metricGrid->setColumnStretch(0, 1);
   metricGrid->setColumnStretch(1, 1);
 
-  metricGrid->addWidget(makeMetricCard("SPEED", "10.0", "kts", content), 0, 0);
-  metricGrid->addWidget(makeMetricCard("ALT", "1200", "m", content), 0, 1);
-  metricGrid->addWidget(makeMetricCard("PITCH", "0.0", "deg", content), 1, 0);
-  metricGrid->addWidget(makeMetricCard("ROLL", "15.0", "deg", content), 1, 1);
+  metricGrid->addWidget(makeMetricCard("SPEED", "--", "", content), 0, 0);
+  metricGrid->addWidget(makeMetricCard("ALT", "--", "", content), 0, 1);
+  metricGrid->addWidget(makeMetricCard("PITCH", "--", "", content), 1, 0);
+  metricGrid->addWidget(makeMetricCard("ROLL", "--", "", content), 1, 1);
 
-  auto* cameraFeed = makeFeedPlaceholder("UAV-VARUNA CAM", "REC", "CAMERA FEED", 320, content);
+  auto* cameraFeed = makeFeedPlaceholder("CAMERA FEED", "OFFLINE", "NO VIDEO SOURCE",
+                                         "Waiting for telemetry source", 320, content);
   cameraFeed->setObjectName("telemetryCameraPlaceholder");
 
-  auto* pfdFeed = makeFeedPlaceholder("PRIMARY FLIGHT DISPLAY", "PFD", "ATTITUDE / PFD", 460,
-                                      content);
+  auto* pfdFeed = makeFeedPlaceholder("PRIMARY FLIGHT DISPLAY", "OFFLINE", "ATTITUDE / PFD",
+                                      "Waiting for telemetry source", 460, content);
   pfdFeed->setObjectName("telemetryPfdPlaceholder");
 
   contentLayout->addLayout(metricGrid);
