@@ -150,8 +150,11 @@ QWidget* MainWindow::buildWorkspace() {
 void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
   if (workspaceStack_ == nullptr || !workspacesById_.contains(workspaceId)) {
     if (workspaceStack_ != nullptr) {
-      workspaceStack_->setCurrentWidget(
-          workspacesById_.value(QString::fromLatin1(shell::view_ids::kFlyView)));
+      const QWidget* flyWorkspace =
+          workspacesById_.value(QString::fromLatin1(shell::view_ids::kFlyView), nullptr);
+      if (flyWorkspace != nullptr) {
+        workspaceStack_->setCurrentWidget(const_cast<QWidget*>(flyWorkspace));
+      }
     }
     return;
   }

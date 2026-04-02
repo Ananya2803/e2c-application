@@ -19,6 +19,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSignalSpy>
+#include <QScopeGuard>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QTabBar>
@@ -355,6 +356,7 @@ void ShellWidgetTests::topBarEmitsVideoViewSelection() {
 
 void ShellWidgetTests::mainWindowSwitchesToVideoWorkspace() {
   qputenv("E2C_DISABLE_WEBENGINE_IN_TESTS", "1");
+  auto webEngineEnvGuard = qScopeGuard([]() { qunsetenv("E2C_DISABLE_WEBENGINE_IN_TESTS"); });
   e2c::ui::main_window::MainWindow window;
 
   auto* topBarViews = window.findChild<QTabBar*>("topBarViews");
@@ -371,7 +373,6 @@ void ShellWidgetTests::mainWindowSwitchesToVideoWorkspace() {
 
   QVERIFY(dynamic_cast<e2c::ui::panels::VideoWorkspacePanel*>(workspaceStack->currentWidget()) !=
           nullptr);
-  qunsetenv("E2C_DISABLE_WEBENGINE_IN_TESTS");
 }
 
 void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {
