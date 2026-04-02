@@ -12,6 +12,7 @@ class ControlPanel : public QWidget {
 public:
   explicit ControlPanel(QWidget* parent = nullptr);
 
+  void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
 
 private:

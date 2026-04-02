@@ -25,6 +25,14 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
   layout->addWidget(tabs);
 }
 
+void RightSidebar::clearSelectedAsset() {
+  if (controlPanel_ == nullptr) {
+    return;
+  }
+
+  controlPanel_->clearSelectedAsset();
+}
+
 void RightSidebar::setSelectedAsset(const models::AssetLink& asset) {
   if (controlPanel_ == nullptr) {
     return;

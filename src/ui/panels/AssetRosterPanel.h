@@ -24,8 +24,10 @@ public:
 signals:
   void addAssetRequested();
   void selectedAssetChanged(const models::AssetLink& asset);
+  void selectedAssetCleared();
 
 private:
+  void notifySelectionChanged();
   void refreshAssetList(const QString& assetTypeId = QString());
   void setSelectedAssetIndex(int assetIndex);
 

@@ -1,6 +1,6 @@
 #include "ui/panels/ControlPanel.h"
 
-#include "domain/assets/AssetTypes.h"
+#include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/theme/UiTokens.h"
 
@@ -14,20 +14,6 @@
 #include <QVBoxLayout>
 
 namespace e2c::ui::panels {
-
-namespace {
-
-QString assetTypeDisplayName(const QString& assetTypeId) {
-  for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
-    if (QString::fromStdString(assetType.id) == assetTypeId) {
-      return QString::fromStdString(assetType.displayName);
-    }
-  }
-
-  return assetTypeId.toUpper();
-}
-
-} // namespace
 
 ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   auto* layout = new QVBoxLayout(this);
@@ -145,6 +131,15 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   layout->addStretch();
 }
 
+void ControlPanel::clearSelectedAsset() {
+  if (selectedVehicleLabel_ == nullptr || selectedVehicleTypeLabel_ == nullptr) {
+    return;
+  }
+
+  selectedVehicleLabel_->setText("Vehicle: No asset selected");
+  selectedVehicleTypeLabel_->setText("Type: --");
+}
+
 void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
   if (selectedVehicleLabel_ == nullptr || selectedVehicleTypeLabel_ == nullptr) {
     return;
@@ -152,7 +147,7 @@ void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
 
   selectedVehicleLabel_->setText(QString("Vehicle: %1").arg(asset.callsign));
   selectedVehicleTypeLabel_->setText(
-      QString("Type: %1").arg(assetTypeDisplayName(asset.assetTypeId)));
+      QString("Type: %1").arg(helpers::assetTypeDisplayName(asset.assetTypeId)));
 }
 
 } // namespace e2c::ui::panels

@@ -1,5 +1,6 @@
 #include "domain/assets/AssetTypes.h"
 #include "ui/dialogs/AddAssetDialog.h"
+#include "ui/helpers/AssetDisplay.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/RightSidebar.h"
@@ -171,8 +172,11 @@ void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
 }
 
 void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
+  qRegisterMetaType<e2c::ui::models::AssetLink>();
+
   e2c::ui::panels::AssetRosterPanel assetRoster;
   e2c::ui::panels::RightSidebar sidebar;
+  QSignalSpy selectionSpy(&assetRoster, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
 
   QObject::connect(&assetRoster, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged, &sidebar,
                    &e2c::ui::panels::RightSidebar::setSelectedAsset);
@@ -189,13 +193,36 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
   QVERIFY(selectedVehicleLabel != nullptr);
   QVERIFY(selectedVehicleTypeLabel != nullptr);
 
-  QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: UAV-VARUNA"));
-  QCOMPARE(selectedVehicleTypeLabel->text(), QString("Type: UAV"));
+  const auto initialSelection = assetRoster.selectedAsset();
+  QVERIFY(initialSelection.has_value());
+  QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: %1").arg(initialSelection->callsign));
+  QCOMPARE(selectedVehicleTypeLabel->text(),
+           QString("Type: %1").arg(e2c::ui::helpers::assetTypeDisplayName(
+               initialSelection->assetTypeId)));
 
-  assetList->setCurrentRow(1);
+  QListWidgetItem* nextItem = nullptr;
+  for (int index = 0; index < assetList->count(); ++index) {
+    auto* candidate = assetList->item(index);
+    if (candidate != nullptr && candidate->text() != initialSelection->callsign) {
+      nextItem = candidate;
+      break;
+    }
+  }
 
-  QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: AFIB-01"));
-  QCOMPARE(selectedVehicleTypeLabel->text(), QString("Type: USV"));
+  QVERIFY(nextItem != nullptr);
+  assetList->setCurrentItem(nextItem);
+
+  QCOMPARE(selectionSpy.count(), 1);
+  const auto emittedAsset =
+      qvariant_cast<e2c::ui::models::AssetLink>(selectionSpy.takeFirst().at(0));
+  const auto updatedSelection = assetRoster.selectedAsset();
+  QVERIFY(updatedSelection.has_value());
+  QCOMPARE(updatedSelection->callsign, emittedAsset.callsign);
+  QCOMPARE(updatedSelection->assetTypeId, emittedAsset.assetTypeId);
+  QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: %1").arg(emittedAsset.callsign));
+  QCOMPARE(selectedVehicleTypeLabel->text(),
+           QString("Type: %1").arg(e2c::ui::helpers::assetTypeDisplayName(
+               emittedAsset.assetTypeId)));
 }
 
 void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {

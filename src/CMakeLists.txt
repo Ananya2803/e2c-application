@@ -24,6 +24,7 @@ set(E2C_LIBRARY_HEADERS
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
     ui/dialogs/AddAssetDialog.h
+    ui/helpers/AssetDisplay.h
     ui/helpers/WidgetStyling.h
     ui/icons/AppIcon.h
     ui/main_window/MainWindow.h

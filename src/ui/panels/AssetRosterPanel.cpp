@@ -1,6 +1,6 @@
 #include "ui/panels/AssetRosterPanel.h"
 
-#include "domain/assets/AssetTypes.h"
+#include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/theme/UiTokens.h"
 
@@ -25,16 +25,6 @@ std::vector<models::AssetLink> seedAssets() {
       {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760},
       {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200},
   };
-}
-
-QString assetTypeDisplayName(const QString& assetTypeId) {
-  for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
-    if (QString::fromStdString(assetType.id) == assetTypeId) {
-      return QString::fromStdString(assetType.displayName);
-    }
-  }
-
-  return assetTypeId;
 }
 
 } // namespace
@@ -81,6 +71,10 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   connect(assetList_, &QListWidget::currentItemChanged, this,
           [this](QListWidgetItem* current, QListWidgetItem*) {
             if (current == nullptr) {
+              if (selectedAssetIndex_ != -1) {
+                selectedAssetIndex_ = -1;
+                notifySelectionChanged();
+              }
               return;
             }
 
@@ -120,6 +114,15 @@ std::optional<models::AssetLink> AssetRosterPanel::selectedAsset() const {
   return assets_[selectedAssetIndex_];
 }
 
+void AssetRosterPanel::notifySelectionChanged() {
+  if (const auto asset = selectedAsset(); asset.has_value()) {
+    emit selectedAssetChanged(*asset);
+    return;
+  }
+
+  emit selectedAssetCleared();
+}
+
 void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
   if (assetList_ == nullptr) {
     return;
@@ -139,7 +142,7 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
     auto* item = new QListWidgetItem(asset.callsign, assetList_);
     item->setData(Qt::UserRole, index);
     item->setToolTip(QString("%1 | %2 | SysID %3 | %4:%5")
-                         .arg(assetTypeDisplayName(asset.assetTypeId), asset.linkType)
+                         .arg(helpers::assetTypeDisplayName(asset.assetTypeId), asset.linkType)
                          .arg(asset.sysId)
                          .arg(asset.targetIp)
                          .arg(asset.port));
@@ -158,7 +161,11 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
   }
 
   if (selectedItem == nullptr) {
+    const bool hadSelection = selectedAssetIndex_ != -1;
     selectedAssetIndex_ = -1;
+    if (hadSelection) {
+      notifySelectionChanged();
+    }
     return;
   }
 
@@ -185,6 +192,6 @@ void AssetRosterPanel::setSelectedAssetIndex(int assetIndex) {
   }
 
   selectedAssetIndex_ = assetIndex;
-  emit selectedAssetChanged(assets_[assetIndex]);
+  notifySelectionChanged();
 }
 } // namespace e2c::ui::panels

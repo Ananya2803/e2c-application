@@ -14,6 +14,7 @@ class RightSidebar : public QWidget {
 public:
   explicit RightSidebar(QWidget* parent = nullptr);
 
+  void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
 
 private:
