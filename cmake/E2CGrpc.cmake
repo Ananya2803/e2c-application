@@ -19,7 +19,10 @@ macro(e2c_configure_grpc)
     find_package(Protobuf REQUIRED MODULE)
   endif()
 
-  find_package(gRPC CONFIG REQUIRED)
+  find_package(gRPC QUIET CONFIG)
+  if(NOT gRPC_FOUND)
+    find_package(gRPC REQUIRED MODULE)
+  endif()
 endmacro()
 
 function(e2c_add_grpc_proto_library target_name proto_file)

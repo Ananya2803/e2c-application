@@ -42,14 +42,85 @@ detect_jobs() {
   echo 4
 }
 
+normalize_path_from_root() {
+  local raw_path="$1"
+  local absolute_path=""
+
+  if [[ -z "$raw_path" ]]; then
+    printf '%s\n' ""
+    return
+  fi
+
+  if [[ "$raw_path" == /* ]]; then
+    absolute_path="$raw_path"
+  else
+    absolute_path="$ROOT_DIR/$raw_path"
+  fi
+
+  if command -v realpath >/dev/null 2>&1; then
+    if realpath -m "$absolute_path" >/dev/null 2>&1; then
+      realpath -m "$absolute_path"
+      return
+    fi
+  fi
+
+  local parent_dir
+  parent_dir="$(dirname "$absolute_path")"
+
+  if [[ -d "$parent_dir" ]]; then
+    printf '%s/%s\n' "$(cd "$parent_dir" && pwd -P)" "$(basename "$absolute_path")"
+    return
+  fi
+
+  printf '%s\n' "$absolute_path"
+}
+
+canonicalize_existing_path() {
+  local path_to_canonicalize="$1"
+
+  if [[ -z "$path_to_canonicalize" || ! -e "$path_to_canonicalize" ]]; then
+    return 1
+  fi
+
+  if command -v realpath >/dev/null 2>&1; then
+    realpath "$path_to_canonicalize" 2>/dev/null && return 0
+  fi
+
+  if [[ -d "$path_to_canonicalize" ]]; then
+    (cd "$path_to_canonicalize" && pwd -P)
+    return
+  fi
+
+  local parent_dir
+  parent_dir="$(dirname "$path_to_canonicalize")"
+  printf '%s/%s\n' "$(cd "$parent_dir" && pwd -P)" "$(basename "$path_to_canonicalize")"
+}
+
+require_option_value() {
+  local option_name="$1"
+  local option_value="${2-}"
+
+  if [[ -z "$option_value" || "$option_value" == -* ]]; then
+    echo "Missing value for ${option_name}" >&2
+    usage >&2
+    exit 1
+  fi
+}
+
 is_safe_removal_target() {
   local path_to_check="$1"
+  local canonical_path=""
 
   if [[ -z "$path_to_check" || "$path_to_check" == "/" || "$path_to_check" == "." ]]; then
     return 1
   fi
 
-  case "$path_to_check" in
+  canonical_path="$(canonicalize_existing_path "$path_to_check")" || return 1
+  if [[ -z "$canonical_path" || "$canonical_path" == "/" || "$canonical_path" == "." ]]; then
+    return 1
+  fi
+
+  case "$canonical_path" in
   "$ROOT_DIR"/.deps/* | /tmp/* | /var/folders/*)
     return 0
     ;;
@@ -132,22 +203,27 @@ clone_grpc_source() {
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --version)
+    require_option_value "$1" "${2-}"
     GRPC_VERSION="$2"
     shift 2
     ;;
   --install-dir)
+    require_option_value "$1" "${2-}"
     INSTALL_DIR="$2"
     shift 2
     ;;
   --source-dir)
+    require_option_value "$1" "${2-}"
     SOURCE_DIR="$2"
     shift 2
     ;;
   --build-dir)
+    require_option_value "$1" "${2-}"
     BUILD_DIR="$2"
     shift 2
     ;;
   --jobs)
+    require_option_value "$1" "${2-}"
     JOBS="$2"
     shift 2
     ;;
@@ -170,6 +246,10 @@ while [[ $# -gt 0 ]]; do
     ;;
   esac
 done
+
+INSTALL_DIR="$(normalize_path_from_root "$INSTALL_DIR")"
+SOURCE_DIR="$(normalize_path_from_root "$SOURCE_DIR")"
+BUILD_DIR="$(normalize_path_from_root "$BUILD_DIR")"
 
 if [[ -z "$JOBS" ]]; then
   JOBS="$(detect_jobs)"

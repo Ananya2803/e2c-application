@@ -57,6 +57,39 @@ platform_tag() {
   printf '%s-%s' "$os" "$arch"
 }
 
+normalize_path_from_root() {
+  local raw_path="$1"
+  local absolute_path=""
+
+  if [[ -z "$raw_path" ]]; then
+    printf '%s\n' ""
+    return
+  fi
+
+  if [[ "$raw_path" == /* ]]; then
+    absolute_path="$raw_path"
+  else
+    absolute_path="$ROOT_DIR/$raw_path"
+  fi
+
+  if command -v realpath >/dev/null 2>&1; then
+    if realpath -m "$absolute_path" >/dev/null 2>&1; then
+      realpath -m "$absolute_path"
+      return
+    fi
+  fi
+
+  local parent_dir
+  parent_dir="$(dirname "$absolute_path")"
+
+  if [[ -d "$parent_dir" ]]; then
+    printf '%s/%s\n' "$(cd "$parent_dir" && pwd -P)" "$(basename "$absolute_path")"
+    return
+  fi
+
+  printf '%s\n' "$absolute_path"
+}
+
 require_option_value() {
   local option_name="$1"
   local option_value="${2-}"
@@ -115,6 +148,8 @@ done
 if [[ -z "$JOBS" ]]; then
   JOBS="$(detect_jobs)"
 fi
+
+GRPC_ROOT="$(normalize_path_from_root "$GRPC_ROOT")"
 
 if [[ "$SETUP_GRPC" -eq 1 ]]; then
   "$ROOT_DIR/scripts/setup-grpc.sh" --install-dir "$GRPC_ROOT" --jobs "$JOBS"
