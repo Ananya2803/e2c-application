@@ -10,6 +10,7 @@ JOBS=""
 CLEAN=0
 REMOVE_ONLY=0
 
+# usage prints the help/usage text describing supported CLI options for the setup-grpc.sh script.
 usage() {
   cat <<'EOF'
 Usage: ./scripts/setup-grpc.sh [options]
@@ -26,6 +27,7 @@ Options:
 EOF
 }
 
+# detect_jobs prints a sensible default parallel job count (prefers `nproc`, then `sysctl -n hw.ncpu`, falls back to `4`).
 detect_jobs() {
   if command -v nproc >/dev/null 2>&1; then
     nproc
@@ -83,16 +85,19 @@ remove_grpc_tree() {
   return "$removal_failed"
 }
 
+# is_installed checks whether a local gRPC installation exists at INSTALL_DIR by verifying the gRPC CMake config file and that `protoc` and `grpc_cpp_plugin` are executable.
 is_installed() {
   [[ -f "$INSTALL_DIR/lib/cmake/grpc/gRPCConfig.cmake" &&
      -x "$INSTALL_DIR/bin/protoc" &&
      -x "$INSTALL_DIR/bin/grpc_cpp_plugin" ]]
 }
 
+# has_matching_version checks whether INSTALL_DIR/.grpc-version exists and exactly matches GRPC_VERSION.
 has_matching_version() {
   [[ -f "$INSTALL_DIR/.grpc-version" ]] && grep -qxF "$GRPC_VERSION" "$INSTALL_DIR/.grpc-version"
 }
 
+# clone_grpc_source ensures the gRPC source checkout at "$SOURCE_DIR" matches "$GRPC_VERSION"; if the existing checkout is for a different tag it removes and reclones the repository, otherwise it updates submodules with shallow depth.
 clone_grpc_source() {
   mkdir -p "$(dirname "$SOURCE_DIR")"
 

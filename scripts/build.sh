@@ -11,6 +11,7 @@ RUN_APP=1
 RUN_TESTS=1
 SETUP_GRPC=1
 
+# usage prints the help message describing supported command-line options for ./scripts/build.sh.
 usage() {
   cat <<'EOF'
 Usage: ./scripts/build.sh [options]
