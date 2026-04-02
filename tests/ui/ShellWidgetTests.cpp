@@ -3,6 +3,7 @@
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/RightSidebar.h"
+#include "ui/panels/TelemetryPanel.h"
 #include "ui/shell/StatusStripWidget.h"
 #include "ui/shell/TopBarWidget.h"
 
@@ -33,6 +34,7 @@ private slots:
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
   void controlPanelExposesVehicleModes();
+  void telemetryPanelShowsTelemetryPlaceholders();
   void rightSidebarShowsControlAndTelemetryTabs();
 };
 
@@ -236,6 +238,24 @@ void ShellWidgetTests::controlPanelExposesVehicleModes() {
   QCOMPARE(modeSelector->count(), 4);
   QCOMPARE(modeSelector->itemText(0), QString("Loiter"));
   QCOMPARE(modeSelector->itemText(3), QString("RTL"));
+}
+
+void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
+  e2c::ui::panels::TelemetryPanel widget;
+
+  QStringList texts;
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    texts.append(label->text());
+  }
+
+  QVERIFY(texts.contains("SPEED"));
+  QVERIFY(texts.contains("ALT"));
+  QVERIFY(texts.contains("PITCH"));
+  QVERIFY(texts.contains("ROLL"));
+  QVERIFY(texts.contains("CAMERA FEED"));
+  QVERIFY(texts.contains("ATTITUDE / PFD"));
+  QVERIFY(widget.findChild<QWidget*>("telemetryCameraPlaceholder") != nullptr);
+  QVERIFY(widget.findChild<QWidget*>("telemetryPfdPlaceholder") != nullptr);
 }
 
 void ShellWidgetTests::rightSidebarShowsControlAndTelemetryTabs() {
