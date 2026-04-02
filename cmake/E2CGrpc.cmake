@@ -14,7 +14,11 @@ macro(e2c_configure_grpc)
             "falling back to system-installed gRPC/protobuf packages.")
   endif()
 
-  find_package(Protobuf CONFIG REQUIRED)
+  find_package(Protobuf QUIET CONFIG)
+  if(NOT Protobuf_FOUND)
+    find_package(Protobuf REQUIRED MODULE)
+  endif()
+
   find_package(gRPC CONFIG REQUIRED)
 endmacro()
 
