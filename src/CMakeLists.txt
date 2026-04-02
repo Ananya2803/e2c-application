@@ -15,6 +15,7 @@ set(E2C_LIBRARY_SOURCES
     ui/panels/TelemetryPanel.cpp
     ui/shell/StatusStripWidget.cpp
     ui/shell/TopBarWidget.cpp
+    ui/widgets/ActionButtonGroup.cpp
     ui/widgets/MapWidget.cpp
 )
 
@@ -37,6 +38,7 @@ set(E2C_LIBRARY_HEADERS
     ui/shell/StatusStripWidget.h
     ui/shell/TopBarWidget.h
     ui/theme/UiTokens.h
+    ui/widgets/ActionButtonGroup.h
     ui/widgets/MapWidget.h
 )
 
