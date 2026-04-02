@@ -169,21 +169,25 @@ void ControlPanel::applyControlProfile(const models::AssetLink* asset) {
   if (masterArmActions_ != nullptr) {
     masterArmActions_->setActions(makeActionSpecs(profile.masterArm.actions),
                                   profile.masterArm.columnCount);
+    masterArmActions_->setEnabled(asset != nullptr && !profile.masterArm.actions.empty());
   }
 
   if (missionQueueActions_ != nullptr) {
     missionQueueActions_->setActions(makeActionSpecs(profile.missionQueue.actions),
                                      profile.missionQueue.columnCount);
+    missionQueueActions_->setEnabled(asset != nullptr && !profile.missionQueue.actions.empty());
   }
 
   if (tacticalActions_ != nullptr) {
     tacticalActions_->setActions(makeActionSpecs(profile.tactical.actions),
                                  profile.tactical.columnCount);
+    tacticalActions_->setEnabled(asset != nullptr && !profile.tactical.actions.empty());
   }
 
   if (homePointActions_ != nullptr) {
     homePointActions_->setActions(makeActionSpecs(profile.homePoint.actions),
                                   profile.homePoint.columnCount);
+    homePointActions_->setEnabled(asset != nullptr && !profile.homePoint.actions.empty());
   }
 }
 

@@ -323,6 +323,14 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QCOMPARE(tacticalActions->button("surface")->text(), QString("Surface"));
   QCOMPARE(tacticalActions->button("abortDive")->text(), QString("Abort Dive"));
   QVERIFY(tacticalActions->button("startPatrol") == nullptr);
+
+  widget.clearSelectedAsset();
+  QCOMPARE(modeSelector->count(), 0);
+  QVERIFY(!modeSelector->isEnabled());
+  QVERIFY(!tacticalActions->isEnabled());
+  QVERIFY(tacticalActions->button("surface") == nullptr);
+  QVERIFY(tacticalActions->button("abortDive") == nullptr);
+  QVERIFY(tacticalActions->button("takeoff") == nullptr);
 }
 
 void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
