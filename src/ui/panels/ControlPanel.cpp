@@ -3,14 +3,12 @@
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/theme/UiTokens.h"
+#include "ui/widgets/ActionButtonGroup.h"
 
 #include <QComboBox>
-#include <QGridLayout>
 #include <QGroupBox>
-#include <QHBoxLayout>
 #include <QLabel>
 #include <QListWidget>
-#include <QPushButton>
 #include <QVBoxLayout>
 
 namespace e2c::ui::panels {
@@ -43,16 +41,12 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   auto* masterArmTitle = helpers::makeSectionHeading("Master Arm", this);
   auto* masterArmBox = new QGroupBox(this);
   masterArmBox->setAccessibleName("Master Arm");
-  auto* masterArmLayout = new QHBoxLayout(masterArmBox);
+  auto* masterArmLayout = new QVBoxLayout(masterArmBox);
   masterArmLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                       theme::kPanelContentPadding, theme::kPanelContentPadding);
   masterArmLayout->setSpacing(theme::kPanelContentSpacing);
-  auto* armButton = new QPushButton("Arm System", masterArmBox);
-  auto* safeButton = new QPushButton("Safe", masterArmBox);
-  helpers::applyNativeButtonSizing(armButton);
-  helpers::applyNativeButtonSizing(safeButton);
-  masterArmLayout->addWidget(armButton);
-  masterArmLayout->addWidget(safeButton);
+  masterArmLayout->addWidget(new widgets::ActionButtonGroup(
+      {{"armSystem", "Arm System"}, {"safe", "Safe"}}, 2, masterArmBox));
 
   auto* missionQueueTitle = helpers::makeSectionHeading("Mission Queue", this);
   auto* missionQueueBox = new QGroupBox(this);
@@ -65,36 +59,19 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   missionQueueLayout->addWidget(new QLabel("Queue placeholder", missionQueueBox));
   missionQueueLayout->addWidget(missionList);
 
-  auto* missionButtonRow = new QHBoxLayout;
-  missionButtonRow->setSpacing(theme::kPanelContentSpacing);
-  auto* skipCurrentButton = new QPushButton("Skip Current", missionQueueBox);
-  auto* clearQueueButton = new QPushButton("Clear Queue", missionQueueBox);
-  helpers::applyNativeButtonSizing(skipCurrentButton);
-  helpers::applyNativeButtonSizing(clearQueueButton);
-  missionButtonRow->addWidget(skipCurrentButton);
-  missionButtonRow->addWidget(clearQueueButton);
-  missionQueueLayout->addLayout(missionButtonRow);
+  missionQueueLayout->addWidget(new widgets::ActionButtonGroup(
+      {{"skipCurrent", "Skip Current"}, {"clearQueue", "Clear Queue"}}, 2, missionQueueBox));
 
   auto* tacticalTitle = helpers::makeSectionHeading("Tactical Commands", this);
   auto* tacticalBox = new QGroupBox(this);
   tacticalBox->setAccessibleName("Tactical Commands");
-  auto* tacticalLayout = new QGridLayout(tacticalBox);
+  auto* tacticalLayout = new QVBoxLayout(tacticalBox);
   tacticalLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                      theme::kPanelContentPadding, theme::kPanelContentPadding);
-  tacticalLayout->setHorizontalSpacing(theme::kPanelContentSpacing);
-  tacticalLayout->setVerticalSpacing(theme::kPanelContentSpacing);
-  auto* takeoffButton = new QPushButton("Takeoff", tacticalBox);
-  auto* landButton = new QPushButton("Land", tacticalBox);
-  auto* loiterButton = new QPushButton("Loiter", tacticalBox);
-  auto* rtlButton = new QPushButton("RTL", tacticalBox);
-  helpers::applyNativeButtonSizing(takeoffButton);
-  helpers::applyNativeButtonSizing(landButton);
-  helpers::applyNativeButtonSizing(loiterButton);
-  helpers::applyNativeButtonSizing(rtlButton);
-  tacticalLayout->addWidget(takeoffButton, 0, 0);
-  tacticalLayout->addWidget(landButton, 0, 1);
-  tacticalLayout->addWidget(loiterButton, 1, 0);
-  tacticalLayout->addWidget(rtlButton, 1, 1);
+  tacticalLayout->setSpacing(theme::kPanelContentSpacing);
+  tacticalLayout->addWidget(new widgets::ActionButtonGroup(
+      {{"takeoff", "Takeoff"}, {"land", "Land"}, {"loiter", "Loiter"}, {"rtl", "RTL"}}, 2,
+      tacticalBox));
 
   auto* homePointTitle = helpers::makeSectionHeading("RTL Home Point", this);
   auto* homePointBox = new QGroupBox(this);
@@ -105,18 +82,8 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   homePointLayout->setSpacing(theme::kPanelContentSpacing);
   homePointLayout->addWidget(new QLabel("Home coordinates placeholder", homePointBox));
 
-  auto* homeButtonRow = new QHBoxLayout;
-  homeButtonRow->setSpacing(theme::kPanelContentSpacing);
-  auto* setHereButton = new QPushButton("Set Here", homePointBox);
-  auto* onMapButton = new QPushButton("On Map", homePointBox);
-  auto* homeRtlButton = new QPushButton("RTL", homePointBox);
-  helpers::applyNativeButtonSizing(setHereButton);
-  helpers::applyNativeButtonSizing(onMapButton);
-  helpers::applyNativeButtonSizing(homeRtlButton);
-  homeButtonRow->addWidget(setHereButton);
-  homeButtonRow->addWidget(onMapButton);
-  homeButtonRow->addWidget(homeRtlButton);
-  homePointLayout->addLayout(homeButtonRow);
+  homePointLayout->addWidget(new widgets::ActionButtonGroup(
+      {{"setHere", "Set Here"}, {"onMap", "On Map"}, {"homeRtl", "RTL"}}, 3, homePointBox));
 
   layout->addWidget(vehicleTitle);
   layout->addWidget(vehicleBox);
