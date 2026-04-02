@@ -21,9 +21,18 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install --yes \
+            autoconf \
+            build-essential \
             clang-format \
             cmake \
+            git \
+            libgrpc++-dev \
+            libprotobuf-dev \
+            libtool \
             ninja-build \
+            pkg-config \
+            protobuf-compiler \
+            protobuf-compiler-grpc \
             qt6-base-dev \
             qt6-webengine-dev
 
@@ -33,4 +42,4 @@ jobs:
           git diff --exit-code
 
       - name: Verify build and tests
-        run: ./scripts/build.sh --no-run
+        run: ./scripts/build.sh --no-run --skip-grpc-setup

@@ -5,25 +5,55 @@
 - Qt 6
 - CMake 3.21+
 - A C++17 compiler
+- Git
+
+## Local gRPC Toolchain
+
+This repo now uses a repo-local gRPC + protobuf toolchain instead of asking you
+to install gRPC globally.
+
+- The local install prefix defaults to `.deps/grpc`
+- The gRPC source checkout lives under `.deps/src/grpc`
+- The local gRPC build tree lives under `.deps/build/grpc`
+- The pinned gRPC tag is `v1.76.0`
+
+Bootstrap or refresh the local toolchain with:
+
+```bash
+./scripts/setup-grpc.sh
+```
+
+Remove the local toolchain cleanly with:
+
+```bash
+./scripts/setup-grpc.sh --remove
+```
+
+Rebuild it from scratch with:
+
+```bash
+./scripts/setup-grpc.sh --clean
+```
+
+The repo is set up to use the repo-local `protoc` and `grpc_cpp_plugin` from
+`.deps/grpc` when you add real `.proto` files and generated targets.
 
 ## Build on macOS
 
 ```bash
-qt-cmake -S . -B build
-cmake --build build
+./scripts/build.sh --no-run
 ```
 
 ## Run on macOS
 
 ```bash
-./build/e2c.app/Contents/MacOS/e2c
+./build/debug/e2c.app/Contents/MacOS/e2c
 ```
 
-If your Qt installation is not on the default CMake search path, configure with:
+If your Qt installation is not on the default CMake search path:
 
 ```bash
-cmake -S . -B build -DCMAKE_PREFIX_PATH=/opt/homebrew/opt/qt
-cmake --build build
+./scripts/build.sh --prefix /opt/homebrew/opt/qt --no-run
 ```
 
 ## Build on Linux
@@ -32,22 +62,28 @@ Example for Ubuntu or Debian:
 
 ```bash
 sudo apt update
-sudo apt install -y build-essential cmake qt6-base-dev
-cmake -S . -B build
-cmake --build build
+sudo apt install -y \
+  autoconf \
+  build-essential \
+  cmake \
+  git \
+  libtool \
+  pkg-config \
+  qt6-base-dev \
+  qt6-webengine-dev
+./scripts/build.sh --no-run
 ```
 
 ## Run on Linux
 
 ```bash
-./build/e2c
+./build/debug/e2c
 ```
 
-If Qt 6 is installed in a custom location, configure with:
+If Qt 6 is installed in a custom location:
 
 ```bash
-cmake -S . -B build -DCMAKE_PREFIX_PATH=/path/to/qt
-cmake --build build
+./scripts/build.sh --prefix /path/to/qt --no-run
 ```
 
 ## Scripts
@@ -55,6 +91,7 @@ cmake --build build
 Use the helper scripts for the common workflows:
 
 ```bash
+./scripts/setup-grpc.sh
 ./scripts/build.sh
 ./scripts/build.sh --release
 ./scripts/build.sh --no-run
@@ -69,10 +106,19 @@ If Qt is installed in a non-standard location:
 ./scripts/release.sh --prefix /path/to/qt
 ```
 
+If you keep gRPC in a different repo-local path:
+
+```bash
+./scripts/build.sh --grpc-root /path/to/local/grpc --no-run
+./scripts/release.sh --grpc-root /path/to/local/grpc
+```
+
 The release script creates a `.tar.gz` archive in `dist/`. On macOS, it will also run `macdeployqt` automatically if that tool is available.
 The build script runs the test suite after a successful build by default, and
 launches the app after that unless you pass `--no-run`. Use `--no-tests` only
-when you intentionally want to skip test execution.
+when you intentionally want to skip test execution. Both the build and release
+scripts bootstrap the repo-local gRPC toolchain automatically unless you pass
+`--skip-grpc-setup`.
 
 ## Linting
 
@@ -88,15 +134,15 @@ Format only staged C/C++ files with:
 ./scripts/lint.sh --staged
 ```
 
-The repository hook at `.githooks/pre-commit` is intended to run the staged
-lint automatically before commits, followed by `./scripts/build.sh --no-run`
-so a commit is blocked if the project does not build successfully or if any
-tests fail.
+The repository hook at `.githooks/pre-commit` runs full-project formatting
+checks before commits, followed by `./scripts/build.sh --no-run`, so a commit
+is blocked if the project does not build successfully or if any tests fail.
 
 GitHub Actions also runs the same repository checks on pushes to `dev`,
 `main`, and `master`, and on pull requests. The workflow lives at
-`.github/workflows/build-checks.yml` and verifies formatting, build success,
-and passing tests on `ubuntu-latest` for fast CI feedback.
+`.github/workflows/build-checks.yml` and verifies formatting, installs gRPC and
+protobuf packages on the Ubuntu runner, and then verifies build success plus
+passing tests.
 
 ## Directory Guide
 

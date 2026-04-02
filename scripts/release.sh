@@ -2,13 +2,17 @@
 set -euo pipefail
 
 ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$ROOT_DIR/scripts/lib/common.sh"
 BUILD_DIR="${ROOT_DIR}/build/release"
 DIST_DIR="${ROOT_DIR}/dist"
 STAGE_ROOT="${DIST_DIR}/stage"
 PREFIX_PATH="${CMAKE_PREFIX_PATH:-}"
+GRPC_ROOT="${E2C_GRPC_ROOT:-$ROOT_DIR/.deps/grpc}"
 JOBS=""
 CLEAN_BUILD=0
+SETUP_GRPC=1
 
+# usage prints the help text describing supported CLI options for scripts/release.sh.
 usage() {
   cat <<'EOF'
 Usage: ./scripts/release.sh [options]
@@ -17,24 +21,12 @@ Options:
   --build-dir <path>   Override the release build directory
   --dist-dir <path>    Override the output directory for release artifacts
   --prefix <path>      Set CMAKE_PREFIX_PATH for Qt discovery
+  --grpc-root <path>   Override the repo-local gRPC install prefix
   --jobs <count>       Build with a specific parallel job count
   --clean              Remove the release build directory before building
+  --skip-grpc-setup    Reuse the configured local gRPC path without bootstrapping it
   --help               Show this help text
 EOF
-}
-
-detect_jobs() {
-  if command -v nproc >/dev/null 2>&1; then
-    nproc
-    return
-  fi
-
-  if command -v sysctl >/dev/null 2>&1; then
-    sysctl -n hw.ncpu
-    return
-  fi
-
-  echo 4
 }
 
 project_name() {
@@ -67,12 +59,21 @@ while [[ $# -gt 0 ]]; do
     PREFIX_PATH="$2"
     shift 2
     ;;
+  --grpc-root)
+    e2c_require_option_value "$1" "${2-}"
+    GRPC_ROOT="$2"
+    shift 2
+    ;;
   --jobs)
     JOBS="$2"
     shift 2
     ;;
   --clean)
     CLEAN_BUILD=1
+    shift
+    ;;
+  --skip-grpc-setup)
+    SETUP_GRPC=0
     shift
     ;;
   --help | -h)
@@ -88,7 +89,13 @@ while [[ $# -gt 0 ]]; do
 done
 
 if [[ -z "$JOBS" ]]; then
-  JOBS="$(detect_jobs)"
+  JOBS="$(e2c_detect_jobs)"
+fi
+
+GRPC_ROOT="$(e2c_normalize_path_from_root "$GRPC_ROOT")"
+
+if [[ "$SETUP_GRPC" -eq 1 ]]; then
+  "$ROOT_DIR/scripts/setup-grpc.sh" --install-dir "$GRPC_ROOT" --jobs "$JOBS"
 fi
 
 APP_NAME="$(project_name)"
@@ -118,6 +125,8 @@ CONFIGURE_ARGS=(
   -S "$ROOT_DIR"
   -B "$BUILD_DIR"
   -DCMAKE_BUILD_TYPE=Release
+  -DE2C_ENABLE_GRPC=ON
+  -DE2C_GRPC_ROOT="$GRPC_ROOT"
 )
 
 if [[ -n "$PREFIX_PATH" ]]; then
