@@ -1,5 +1,6 @@
 #include "ui/widgets/MapWidget.h"
 
+#include <QWebChannel>
 #include <QWebEngineSettings>
 #include <QString>
 
@@ -39,6 +40,10 @@ QString buildMapHtml(double latitude, double longitude) {
         font-family: sans-serif;
       }
 
+      .leaflet-container.is-plotting {
+        cursor: pointer;
+      }
+
       .map-controls {
         position: absolute;
         top: 8px;
@@ -70,9 +75,14 @@ QString buildMapHtml(double latitude, double longitude) {
       }
 
       .map-controls button[data-icon="target"],
-      .map-controls button[data-icon="focus"],
+      .map-controls button[data-icon="plot"],
       .map-controls button[data-icon="home"] {
         font-size: 13px;
+      }
+
+      .map-controls button.is-active {
+        outline: 2px solid rgba(14, 165, 233, 0.8);
+        outline-offset: 1px;
       }
 
       .map-coordinate-display {
@@ -117,6 +127,27 @@ QString buildMapHtml(double latitude, double longitude) {
         transform: rotate(35deg);
       }
 
+      .route-point-marker {
+        width: 24px;
+        height: 24px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .route-point-marker svg {
+        width: 24px;
+        height: 24px;
+        overflow: visible;
+        filter: drop-shadow(0 6px 12px rgba(8, 15, 30, 0.32));
+      }
+
+      .route-point-marker text {
+        font-family: sans-serif;
+        font-size: 16px;
+        font-weight: 700;
+      }
+
       @keyframes asset-pulse {
         0% {
           opacity: 0.65;
@@ -143,7 +174,7 @@ QString buildMapHtml(double latitude, double longitude) {
       </div>
       <div class="map-controls-group">
         <button type="button" id="centerButton" data-icon="target" title="Center asset" aria-label="Center asset">⌖</button>
-        <button type="button" id="focusButton" data-icon="focus" title="Focus asset" aria-label="Focus asset">◎</button>
+        <button type="button" id="plotPointButton" data-icon="plot" title="Plot route point" aria-label="Plot route point" aria-pressed="false">◎</button>
         <button type="button" id="homeButton" data-icon="home" title="Go home" aria-label="Go home">⌂</button>
       </div>
     </div>
@@ -151,12 +182,12 @@ QString buildMapHtml(double latitude, double longitude) {
     <div id="map"></div>
 
     <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+    <script src="qrc:///qtwebchannel/qwebchannel.js"></script>
     <script>
       const initialLatitude = %1;
       const initialLongitude = %2;
       const homeLatitude = %4;
       const homeLongitude = %5;
-      const focusZoom = 13;
       const map = L.map('map', {
         zoomControl: false,
         attributionControl: true
@@ -193,6 +224,17 @@ QString buildMapHtml(double latitude, double longitude) {
         icon: assetMarkerIcon,
         keyboard: false
       }).addTo(map);
+      const routeLayer = L.layerGroup().addTo(map);
+      const routePolyline = L.polyline([], {
+        color: '#0ea5e9',
+        weight: 3,
+        opacity: 0.85,
+        dashArray: '8 8'
+      }).addTo(map);
+      const routePoints = [];
+      const plotPointButton = document.getElementById('plotPointButton');
+      let plotModeEnabled = false;
+      let mapWidgetBridge = null;
 
       const coordinateDisplay = document.getElementById('coordinateDisplay');
       const formatCoordinate = (value, positiveDirection, negativeDirection) =>
@@ -202,18 +244,89 @@ QString buildMapHtml(double latitude, double longitude) {
         coordinateDisplay.textContent =
             `${formatCoordinate(latLng.lat, 'N', 'S')} ${formatCoordinate(latLng.lng, 'E', 'W')}`;
       };
+      const updateRoutePath = () => {
+        const path = routePoints.length > 0
+            ? [assetMarker.getLatLng(), ...routePoints.map((point) => point.marker.getLatLng())]
+            : [];
+        routePolyline.setLatLngs(path);
+      };
+      const buildRoutePointIcon = (index) => L.divIcon({
+        className: '',
+        html: `
+          <div class="route-point-marker" aria-label="Route point ${index + 1}">
+            <svg viewBox="0 0 48 48" role="img" focusable="false">
+              <circle cx="24" cy="24" r="15" fill="#0f172a" fill-opacity="0.92" stroke="#0ea5e9" stroke-width="3"></circle>
+              <text x="24" y="30" text-anchor="middle" fill="#f8fafc">${index + 1}</text>
+            </svg>
+          </div>`,
+        iconSize: [24, 24],
+        iconAnchor: [12, 12]
+      });
+      const syncRoutePointIcons = () => {
+        routePoints.forEach((point, index) => {
+          point.marker.setIcon(buildRoutePointIcon(index));
+        });
+      };
+      const removeRoutePoint = (pointId) => {
+        const pointIndex = routePoints.findIndex((point) => point.id === pointId);
+        if (pointIndex < 0) {
+          return;
+        }
+
+        const [removedPoint] = routePoints.splice(pointIndex, 1);
+        routeLayer.removeLayer(removedPoint.marker);
+        syncRoutePointIcons();
+        updateRoutePath();
+      };
+      const addRoutePoint = (latitude, longitude) => {
+        const pointId = `route-point-${Date.now()}-${routePoints.length}`;
+        const marker = L.marker([latitude, longitude], {
+          icon: buildRoutePointIcon(routePoints.length),
+          draggable: true,
+          keyboard: false
+        });
+
+        marker.on('drag', updateRoutePath);
+        marker.on('click', (event) => {
+          L.DomEvent.stopPropagation(event);
+          removeRoutePoint(pointId);
+        });
+        marker.on('contextmenu', () => removeRoutePoint(pointId));
+        marker.addTo(routeLayer);
+
+        routePoints.push({ id: pointId, marker });
+        syncRoutePointIcons();
+        updateRoutePath();
+
+        if (mapWidgetBridge && typeof mapWidgetBridge.onWaypointPlotted === 'function') {
+          mapWidgetBridge.onWaypointPlotted(latitude, longitude);
+        }
+      };
+      const updatePlotButtonState = () => {
+        plotPointButton.classList.toggle('is-active', plotModeEnabled);
+        plotPointButton.setAttribute('aria-pressed', plotModeEnabled ? 'true' : 'false');
+        map.getContainer().classList.toggle('is-plotting', plotModeEnabled);
+      };
 
       window.updateAssetLocation = (latitude, longitude) => {
         assetMarker.setLatLng([latitude, longitude]);
         map.setView([latitude, longitude], map.getZoom(), { animate: true });
+        updateRoutePath();
       };
 
       window.zoomMapIn = () => map.zoomIn();
       window.zoomMapOut = () => map.zoomOut();
       window.centerAsset = () => map.panTo(assetMarker.getLatLng(), { animate: true });
-      window.focusAsset = () => map.setView(assetMarker.getLatLng(),
-                                            Math.max(map.getZoom(), focusZoom),
-                                            { animate: true });
+      window.setPlotModeEnabled = (enabled) => {
+        plotModeEnabled = Boolean(enabled);
+        updatePlotButtonState();
+      };
+      window.togglePlotMode = () => window.setPlotModeEnabled(!plotModeEnabled);
+      window.clearRoutePoints = () => {
+        routePoints.splice(0, routePoints.length).forEach((point) => routeLayer.removeLayer(point.marker));
+        updateRoutePath();
+      };
+      window.addRoutePoint = (latitude, longitude) => addRoutePoint(latitude, longitude);
       window.goHome = () => map.setView([homeLatitude, homeLongitude], %6,
                                         { animate: true });
 
@@ -223,10 +336,17 @@ QString buildMapHtml(double latitude, double longitude) {
                                                                 window.zoomMapOut);
       document.getElementById('centerButton').addEventListener('click',
                                                                window.centerAsset);
-      document.getElementById('focusButton').addEventListener('click',
-                                                              window.focusAsset);
+      document.getElementById('plotPointButton').addEventListener('click',
+                                                                  window.togglePlotMode);
       document.getElementById('homeButton').addEventListener('click',
                                                              window.goHome);
+      map.on('click', (event) => {
+        if (!plotModeEnabled) {
+          return;
+        }
+
+        addRoutePoint(event.latlng.lat, event.latlng.lng);
+      });
 
       map.on('mousemove', (event) => {
         hoveredLatLng = event.latlng;
@@ -238,6 +358,13 @@ QString buildMapHtml(double latitude, double longitude) {
       });
       map.on('move zoom', updateCoordinateDisplay);
       updateCoordinateDisplay();
+      updatePlotButtonState();
+
+      if (window.qt && typeof QWebChannel !== 'undefined') {
+        new QWebChannel(qt.webChannelTransport, (channel) => {
+          mapWidgetBridge = channel.objects.mapWidgetBridge ?? null;
+        });
+      }
     </script>
   </body>
 </html>
@@ -255,6 +382,9 @@ QString buildMapHtml(double latitude, double longitude) {
 MapWidget::MapWidget(QWidget* parent)
     : QWebEngineView(parent), latitude_(kDefaultLatitude), longitude_(kDefaultLongitude) {
   settings()->setAttribute(QWebEngineSettings::LocalContentCanAccessRemoteUrls, true);
+  webChannel_ = new QWebChannel(page());
+  webChannel_->registerObject(QStringLiteral("mapWidgetBridge"), this);
+  page()->setWebChannel(webChannel_);
 
   connect(this, &QWebEngineView::loadFinished, this, [this](bool ok) {
     mapReady_ = ok;
@@ -275,6 +405,14 @@ void MapWidget::centerOn(double latitude, double longitude) {
   }
 }
 
+void MapWidget::clearPlotPoints() {
+  runMapScript(QStringLiteral("window.clearRoutePoints();"));
+}
+
+void MapWidget::setPlotModeEnabled(bool enabled) {
+  runMapScript(QStringLiteral("window.setPlotModeEnabled(%1);").arg(enabled ? "true" : "false"));
+}
+
 void MapWidget::zoomIn() {
   runMapScript(QStringLiteral("window.zoomMapIn();"));
 }
@@ -292,6 +430,10 @@ void MapWidget::syncAssetLocation() {
   runMapScript(QStringLiteral("window.updateAssetLocation(%1, %2);")
                    .arg(latitude_, 0, 'f', 6)
                    .arg(longitude_, 0, 'f', 6));
+}
+
+void MapWidget::onWaypointPlotted(double latitude, double longitude) {
+  emit waypointPlotted(latitude, longitude);
 }
 
 void MapWidget::runMapScript(const QString& script) {
