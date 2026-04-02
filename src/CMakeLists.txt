@@ -14,6 +14,7 @@ set(E2C_LIBRARY_SOURCES
     ui/panels/MapWorkspacePanel.cpp
     ui/panels/RightSidebar.cpp
     ui/panels/TelemetryPanel.cpp
+    ui/panels/VideoWorkspacePanel.cpp
     ui/shell/StatusStripWidget.cpp
     ui/shell/TopBarWidget.cpp
     ui/widgets/ActionButtonGroup.cpp
@@ -37,6 +38,7 @@ set(E2C_LIBRARY_HEADERS
     ui/panels/MapWorkspacePanel.h
     ui/panels/RightSidebar.h
     ui/panels/TelemetryPanel.h
+    ui/panels/VideoWorkspacePanel.h
     ui/shell/StatusStripWidget.h
     ui/shell/TopBarWidget.h
     ui/theme/UiTokens.h

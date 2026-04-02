@@ -5,6 +5,7 @@
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/RightSidebar.h"
 #include "ui/panels/TelemetryPanel.h"
+#include "ui/panels/VideoWorkspacePanel.h"
 #include "ui/shell/StatusStripWidget.h"
 #include "ui/shell/TopBarWidget.h"
 #include "ui/widgets/ActionButtonGroup.h"
@@ -37,6 +38,8 @@ private slots:
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
   void controlPanelUpdatesCommandsByVehicleType();
+  void topBarEmitsVideoViewSelection();
+  void videoWorkspaceShowsMultiStreamPlaceholders();
   void telemetryPanelShowsTelemetryPlaceholders();
   void rightSidebarShowsControlAndTelemetryTabs();
 };
@@ -331,6 +334,35 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QVERIFY(tacticalActions->button("surface") == nullptr);
   QVERIFY(tacticalActions->button("abortDive") == nullptr);
   QVERIFY(tacticalActions->button("takeoff") == nullptr);
+}
+
+void ShellWidgetTests::topBarEmitsVideoViewSelection() {
+  e2c::ui::shell::TopBarWidget widget;
+  QSignalSpy spy(&widget, &e2c::ui::shell::TopBarWidget::currentViewChanged);
+
+  auto* tabBar = widget.findChild<QTabBar*>("topBarViews");
+  QVERIFY(tabBar != nullptr);
+
+  tabBar->setCurrentIndex(1);
+
+  QCOMPARE(spy.count(), 1);
+  QCOMPARE(spy.takeFirst().at(0).toInt(), 1);
+}
+
+void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {
+  e2c::ui::panels::VideoWorkspacePanel widget;
+
+  QStringList texts;
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    texts.append(label->text());
+  }
+
+  QVERIFY(texts.contains("All-Domain ISR Multi-Stream"));
+  QVERIFY(texts.contains("Live encrypted feed"));
+  QVERIFY(texts.contains("UAV-VARUNA (UAV)"));
+  QVERIFY(texts.contains("AFIB-01 (USV)"));
+  QVERIFY(texts.contains("AUV-BEL-01 (UUV)"));
+  QCOMPARE(texts.count("VIDEO PLACEHOLDER"), 3);
 }
 
 void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {

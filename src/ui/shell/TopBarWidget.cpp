@@ -17,20 +17,22 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
 
   auto* title = new QLabel("E2C", this);
 
-  auto* views = new QTabBar(this);
-  views->addTab("Fly View");
-  views->addTab("Video View");
-  views->addTab("Mission Planning");
-  views->addTab("Replay View");
-  views->setExpanding(false);
-  views->setDrawBase(false);
-  views->setCurrentIndex(0);
+  views_ = new QTabBar(this);
+  views_->setObjectName("topBarViews");
+  views_->addTab("Fly View");
+  views_->addTab("Video View");
+  views_->addTab("Mission Planning");
+  views_->addTab("Replay View");
+  views_->setExpanding(false);
+  views_->setDrawBase(false);
+  views_->setCurrentIndex(0);
+  connect(views_, &QTabBar::currentChanged, this, &TopBarWidget::currentViewChanged);
 
   auto* linkStatus = new QLabel("Link: disconnected", this);
   clockLabel_ = new QLabel(this);
 
   layout->addWidget(title);
-  layout->addWidget(views);
+  layout->addWidget(views_);
   layout->addStretch();
   layout->addWidget(linkStatus);
   layout->addWidget(clockLabel_);
