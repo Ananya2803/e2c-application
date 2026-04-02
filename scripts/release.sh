@@ -56,6 +56,17 @@ platform_tag() {
   printf '%s-%s' "$os" "$arch"
 }
 
+require_option_value() {
+  local option_name="$1"
+  local option_value="${2-}"
+
+  if [[ -z "$option_value" || "$option_value" == -* ]]; then
+    echo "Missing value for ${option_name}" >&2
+    usage >&2
+    exit 1
+  fi
+}
+
 while [[ $# -gt 0 ]]; do
   case "$1" in
   --build-dir)
@@ -72,6 +83,7 @@ while [[ $# -gt 0 ]]; do
     shift 2
     ;;
   --grpc-root)
+    require_option_value "$1" "${2-}"
     GRPC_ROOT="$2"
     shift 2
     ;;

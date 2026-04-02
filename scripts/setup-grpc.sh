@@ -40,8 +40,47 @@ detect_jobs() {
   echo 4
 }
 
+is_safe_removal_target() {
+  local path_to_check="$1"
+
+  if [[ -z "$path_to_check" || "$path_to_check" == "/" || "$path_to_check" == "." ]]; then
+    return 1
+  fi
+
+  case "$path_to_check" in
+  "$ROOT_DIR"/.deps/* | /tmp/* | /var/folders/*)
+    return 0
+    ;;
+  *)
+    return 1
+    ;;
+  esac
+}
+
+safe_remove_path() {
+  local path_to_remove="$1"
+  local label="$2"
+
+  if [[ ! -e "$path_to_remove" ]]; then
+    return 0
+  fi
+
+  if ! is_safe_removal_target "$path_to_remove"; then
+    echo "Refusing to remove unsafe ${label} path: ${path_to_remove}" >&2
+    return 1
+  fi
+
+  rm -rf -- "$path_to_remove"
+}
+
 remove_grpc_tree() {
-  rm -rf "$INSTALL_DIR" "$SOURCE_DIR" "$BUILD_DIR"
+  local removal_failed=0
+
+  safe_remove_path "$INSTALL_DIR" "install" || removal_failed=1
+  safe_remove_path "$SOURCE_DIR" "source" || removal_failed=1
+  safe_remove_path "$BUILD_DIR" "build" || removal_failed=1
+
+  return "$removal_failed"
 }
 
 is_installed() {
@@ -61,8 +100,14 @@ clone_grpc_source() {
     local current_tag
     current_tag="$(git -C "$SOURCE_DIR" describe --tags --exact-match 2>/dev/null || true)"
     if [[ "$current_tag" != "$GRPC_VERSION" ]]; then
-      rm -rf "$SOURCE_DIR"
+      echo "Replacing existing gRPC checkout at $SOURCE_DIR to match ${GRPC_VERSION}"
+      safe_remove_path "$SOURCE_DIR" "source" || exit 1
     fi
+  fi
+
+  if [[ -e "$SOURCE_DIR" && ! -d "$SOURCE_DIR/.git" ]]; then
+    echo "Replacing existing non-git directory at $SOURCE_DIR before cloning gRPC"
+    safe_remove_path "$SOURCE_DIR" "source" || exit 1
   fi
 
   if [[ -d "$SOURCE_DIR/.git" ]]; then

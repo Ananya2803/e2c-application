@@ -43,6 +43,17 @@ detect_jobs() {
   echo 4
 }
 
+require_option_value() {
+  local option_name="$1"
+  local option_value="${2-}"
+
+  if [[ -z "$option_value" || "$option_value" == -* ]]; then
+    echo "Missing value for ${option_name}" >&2
+    usage >&2
+    exit 1
+  fi
+}
+
 project_name() {
   sed -nE 's/^project\(([A-Za-z0-9_]+) VERSION .*/\1/p' "$ROOT_DIR/CMakeLists.txt" | head -n 1
 }
@@ -121,6 +132,7 @@ while [[ $# -gt 0 ]]; do
     shift 2
     ;;
   --grpc-root)
+    require_option_value "$1" "${2-}"
     GRPC_ROOT="$2"
     shift 2
     ;;

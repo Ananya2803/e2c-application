@@ -3,16 +3,16 @@ include_guard(GLOBAL)
 macro(e2c_configure_grpc)
   get_filename_component(E2C_GRPC_ROOT_ABS "${E2C_GRPC_ROOT}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
 
-  if(NOT EXISTS "${E2C_GRPC_ROOT_ABS}")
-    message(FATAL_ERROR
-            "E2C_ENABLE_GRPC is ON, but no local gRPC install was found at "
-            "${E2C_GRPC_ROOT_ABS}. Run ./scripts/setup-grpc.sh or configure "
-            "with -DE2C_ENABLE_GRPC=OFF for a temporary non-gRPC build.")
+  if(EXISTS "${E2C_GRPC_ROOT_ABS}")
+    list(PREPEND CMAKE_PREFIX_PATH "${E2C_GRPC_ROOT_ABS}")
+    set(E2C_GRPC_ROOT "${E2C_GRPC_ROOT_ABS}" CACHE PATH
+        "Repo-local gRPC installation prefix used by the build scripts." FORCE)
+    message(STATUS "Using repo-local gRPC from ${E2C_GRPC_ROOT_ABS}")
+  else()
+    message(STATUS
+            "Repo-local gRPC was not found at ${E2C_GRPC_ROOT_ABS}; "
+            "falling back to system-installed gRPC/protobuf packages.")
   endif()
-
-  list(PREPEND CMAKE_PREFIX_PATH "${E2C_GRPC_ROOT_ABS}")
-  set(E2C_GRPC_ROOT "${E2C_GRPC_ROOT_ABS}" CACHE PATH
-      "Repo-local gRPC installation prefix used by the build scripts." FORCE)
 
   find_package(Protobuf CONFIG REQUIRED)
   find_package(gRPC CONFIG REQUIRED)
@@ -29,6 +29,13 @@ function(e2c_add_grpc_proto_library target_name proto_file)
   endif()
 
   file(RELATIVE_PATH proto_relative "${PROJECT_SOURCE_DIR}/proto" "${proto_abs}")
+  if(proto_relative MATCHES "^\\.\\." OR proto_relative MATCHES "/\\.\\./")
+    message(FATAL_ERROR
+            "Proto file ${proto_abs} must live under ${PROJECT_SOURCE_DIR}/proto "
+            "so proto_relative (${proto_relative}), proto_relative_dir, "
+            "generated_root, and generated_proto_dir remain inside the generated "
+            "proto output tree.")
+  endif()
   get_filename_component(proto_relative_dir "${proto_relative}" DIRECTORY)
   get_filename_component(proto_stem "${proto_abs}" NAME_WE)
 

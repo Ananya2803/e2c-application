@@ -12,8 +12,6 @@ jobs:
   build-and-verify:
     name: Build and Test (Ubuntu)
     runs-on: ubuntu-latest
-    env:
-      E2C_GRPC_ROOT: ${{ github.workspace }}/.deps/grpc
 
     steps:
       - name: Check out repository
@@ -28,23 +26,15 @@ jobs:
             clang-format \
             cmake \
             git \
+            libgrpc++-dev \
+            libprotobuf-dev \
             libtool \
             ninja-build \
             pkg-config \
+            protobuf-compiler \
+            protobuf-compiler-grpc \
             qt6-base-dev \
             qt6-webengine-dev
-
-      - name: Cache local gRPC toolchain
-        uses: actions/cache@v4
-        with:
-          path: |
-            .deps/grpc
-            .deps/src/grpc
-            .deps/build/grpc
-          key: ${{ runner.os }}-grpc-v1.76.0-${{ hashFiles('scripts/setup-grpc.sh') }}
-
-      - name: Bootstrap local gRPC
-        run: ./scripts/setup-grpc.sh --install-dir "$E2C_GRPC_ROOT"
 
       - name: Verify formatting
         run: |
@@ -52,4 +42,4 @@ jobs:
           git diff --exit-code
 
       - name: Verify build and tests
-        run: ./scripts/build.sh --no-run
+        run: ./scripts/build.sh --no-run --skip-grpc-setup

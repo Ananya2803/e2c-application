@@ -140,9 +140,9 @@ is blocked if the project does not build successfully or if any tests fail.
 
 GitHub Actions also runs the same repository checks on pushes to `dev`,
 `main`, and `master`, and on pull requests. The workflow lives at
-`.github/workflows/build-checks.yml` and verifies formatting, bootstraps the
-repo-local gRPC toolchain, and then verifies build success plus passing tests on
-`ubuntu-latest`.
+`.github/workflows/build-checks.yml` and verifies formatting, installs gRPC and
+protobuf packages on the Ubuntu runner, and then verifies build success plus
+passing tests.
 
 ## Directory Guide
 
