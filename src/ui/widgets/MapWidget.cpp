@@ -1,5 +1,6 @@
 #include "ui/widgets/MapWidget.h"
 
+#include <QDebug>
 #include <QWebChannel>
 #include <QWebEngineSettings>
 #include <QString>
@@ -405,8 +406,8 @@ void MapWidget::centerOn(double latitude, double longitude) {
   }
 }
 
-void MapWidget::clearPlotPoints() {
-  runMapScript(QStringLiteral("window.clearRoutePoints();"));
+bool MapWidget::clearPlotPoints() {
+  return runMapScript(QStringLiteral("window.clearRoutePoints();"));
 }
 
 void MapWidget::setPlotModeEnabled(bool enabled) {
@@ -436,12 +437,14 @@ void MapWidget::onWaypointPlotted(double latitude, double longitude) {
   emit waypointPlotted(latitude, longitude);
 }
 
-void MapWidget::runMapScript(const QString& script) {
+bool MapWidget::runMapScript(const QString& script) {
   if (!mapReady_) {
-    return;
+    qWarning() << "MapWidget skipped map script because the map is not ready yet";
+    return false;
   }
 
   page()->runJavaScript(script);
+  return true;
 }
 
 } // namespace e2c::ui::widgets

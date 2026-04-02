@@ -13,7 +13,7 @@ public:
   explicit MapWidget(QWidget* parent = nullptr);
 
   void centerOn(double latitude, double longitude);
-  void clearPlotPoints();
+  bool clearPlotPoints();
   void setPlotModeEnabled(bool enabled);
   void zoomIn();
   void zoomOut();
@@ -27,7 +27,7 @@ public:
 private:
   void initializeMap();
   void syncAssetLocation();
-  void runMapScript(const QString& script);
+  bool runMapScript(const QString& script);
 
   QWebChannel* webChannel_ = nullptr;
   double latitude_ = 0.0;

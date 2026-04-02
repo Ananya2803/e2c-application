@@ -20,11 +20,15 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
 }
 
 void MapWorkspacePanel::clearPlotPoints() {
-  plottedWaypoints_.clear();
-
-  if (mapWidget_ != nullptr) {
-    mapWidget_->clearPlotPoints();
+  if (mapWidget_ == nullptr) {
+    return;
   }
+
+  if (!mapWidget_->clearPlotPoints()) {
+    return;
+  }
+
+  plottedWaypoints_.clear();
 }
 
 const std::vector<domain::navigation::GeoPoint>& MapWorkspacePanel::plottedWaypoints() const {
