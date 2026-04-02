@@ -1,0 +1,82 @@
+include_guard(GLOBAL)
+
+macro(e2c_configure_grpc)
+  get_filename_component(E2C_GRPC_ROOT_ABS "${E2C_GRPC_ROOT}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
+
+  if(NOT EXISTS "${E2C_GRPC_ROOT_ABS}")
+    message(FATAL_ERROR
+            "E2C_ENABLE_GRPC is ON, but no local gRPC install was found at "
+            "${E2C_GRPC_ROOT_ABS}. Run ./scripts/setup-grpc.sh or configure "
+            "with -DE2C_ENABLE_GRPC=OFF for a temporary non-gRPC build.")
+  endif()
+
+  list(PREPEND CMAKE_PREFIX_PATH "${E2C_GRPC_ROOT_ABS}")
+  set(E2C_GRPC_ROOT "${E2C_GRPC_ROOT_ABS}" CACHE PATH
+      "Repo-local gRPC installation prefix used by the build scripts." FORCE)
+
+  find_package(Protobuf CONFIG REQUIRED)
+  find_package(gRPC CONFIG REQUIRED)
+endmacro()
+
+function(e2c_add_grpc_proto_library target_name proto_file)
+  if(NOT E2C_ENABLE_GRPC)
+    message(FATAL_ERROR "e2c_add_grpc_proto_library called while E2C_ENABLE_GRPC=OFF")
+  endif()
+
+  get_filename_component(proto_abs "${proto_file}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
+  if(NOT EXISTS "${proto_abs}")
+    message(FATAL_ERROR "Proto file not found: ${proto_abs}")
+  endif()
+
+  file(RELATIVE_PATH proto_relative "${PROJECT_SOURCE_DIR}/proto" "${proto_abs}")
+  get_filename_component(proto_relative_dir "${proto_relative}" DIRECTORY)
+  get_filename_component(proto_stem "${proto_abs}" NAME_WE)
+
+  set(generated_root "${CMAKE_CURRENT_BINARY_DIR}/generated/${target_name}")
+  set(generated_proto_dir "${generated_root}/${proto_relative_dir}")
+
+  set(proto_src "${generated_proto_dir}/${proto_stem}.pb.cc")
+  set(proto_hdr "${generated_proto_dir}/${proto_stem}.pb.h")
+  set(grpc_src "${generated_proto_dir}/${proto_stem}.grpc.pb.cc")
+  set(grpc_hdr "${generated_proto_dir}/${proto_stem}.grpc.pb.h")
+
+  add_custom_command(
+      OUTPUT
+          "${proto_src}"
+          "${proto_hdr}"
+          "${grpc_src}"
+          "${grpc_hdr}"
+      COMMAND "${CMAKE_COMMAND}" -E make_directory "${generated_proto_dir}"
+      COMMAND $<TARGET_FILE:protobuf::protoc>
+      ARGS
+          "--proto_path=${PROJECT_SOURCE_DIR}/proto"
+          "--cpp_out=${generated_root}"
+          "--grpc_out=${generated_root}"
+          "--plugin=protoc-gen-grpc=$<TARGET_FILE:gRPC::grpc_cpp_plugin>"
+          "${proto_abs}"
+      DEPENDS
+          "${proto_abs}"
+          protobuf::protoc
+          gRPC::grpc_cpp_plugin
+      VERBATIM
+  )
+
+  add_library(${target_name} STATIC
+      "${proto_src}"
+      "${proto_hdr}"
+      "${grpc_src}"
+      "${grpc_hdr}"
+  )
+
+  target_include_directories(${target_name}
+      PUBLIC
+          "${generated_root}"
+          "${PROJECT_SOURCE_DIR}/proto"
+  )
+
+  target_link_libraries(${target_name}
+      PUBLIC
+          gRPC::grpc++
+          protobuf::libprotobuf
+  )
+endfunction()
