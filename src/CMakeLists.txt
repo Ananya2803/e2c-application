@@ -8,6 +8,7 @@ set(E2C_LIBRARY_SOURCES
     ui/helpers/WidgetStyling.cpp
     ui/main_window/MainWindow.cpp
     ui/icons/AppIcon.cpp
+    ui/models/VehicleControlProfile.cpp
     ui/panels/AssetRosterPanel.cpp
     ui/panels/ControlPanel.cpp
     ui/panels/MapWorkspacePanel.cpp
@@ -30,6 +31,7 @@ set(E2C_LIBRARY_HEADERS
     ui/icons/AppIcon.h
     ui/main_window/MainWindow.h
     ui/models/AssetLink.h
+    ui/models/VehicleControlProfile.h
     ui/panels/AssetRosterPanel.h
     ui/panels/ControlPanel.h
     ui/panels/MapWorkspacePanel.h

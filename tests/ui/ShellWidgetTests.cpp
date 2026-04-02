@@ -7,6 +7,7 @@
 #include "ui/panels/TelemetryPanel.h"
 #include "ui/shell/StatusStripWidget.h"
 #include "ui/shell/TopBarWidget.h"
+#include "ui/widgets/ActionButtonGroup.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -35,7 +36,7 @@ private slots:
   void assetRosterUpdatesSelectedVehicle();
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
-  void controlPanelExposesVehicleModes();
+  void controlPanelUpdatesCommandsByVehicleType();
   void telemetryPanelShowsTelemetryPlaceholders();
   void rightSidebarShowsControlAndTelemetryTabs();
 };
@@ -286,14 +287,43 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
   QVERIFY(connectButton->isEnabled());
 }
 
-void ShellWidgetTests::controlPanelExposesVehicleModes() {
+void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   e2c::ui::panels::ControlPanel widget;
 
-  auto* modeSelector = widget.findChild<QComboBox*>();
+  auto* modeSelector = widget.findChild<QComboBox*>("controlPanelModeSelector");
+  auto* tacticalActions =
+      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("tacticalActions");
+
   QVERIFY(modeSelector != nullptr);
+  QVERIFY(tacticalActions != nullptr);
+
+  widget.setSelectedAsset({"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550});
   QCOMPARE(modeSelector->count(), 4);
   QCOMPARE(modeSelector->itemText(0), QString("Loiter"));
   QCOMPARE(modeSelector->itemText(3), QString("RTL"));
+  QVERIFY(tacticalActions->button("takeoff") != nullptr);
+  QVERIFY(tacticalActions->button("rtl") != nullptr);
+  QCOMPARE(tacticalActions->button("takeoff")->text(), QString("Takeoff"));
+  QCOMPARE(tacticalActions->button("rtl")->text(), QString("RTL"));
+  QVERIFY(tacticalActions->button("startPatrol") == nullptr);
+
+  widget.setSelectedAsset({"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760});
+  QCOMPARE(modeSelector->itemText(0), QString("Patrol"));
+  QCOMPARE(modeSelector->itemText(3), QString("RTB"));
+  QVERIFY(tacticalActions->button("startPatrol") != nullptr);
+  QVERIFY(tacticalActions->button("rtb") != nullptr);
+  QCOMPARE(tacticalActions->button("startPatrol")->text(), QString("Start Patrol"));
+  QCOMPARE(tacticalActions->button("rtb")->text(), QString("RTB"));
+  QVERIFY(tacticalActions->button("takeoff") == nullptr);
+
+  widget.setSelectedAsset({"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200});
+  QCOMPARE(modeSelector->itemText(0), QString("Survey"));
+  QCOMPARE(modeSelector->itemText(3), QString("Dive"));
+  QVERIFY(tacticalActions->button("surface") != nullptr);
+  QVERIFY(tacticalActions->button("abortDive") != nullptr);
+  QCOMPARE(tacticalActions->button("surface")->text(), QString("Surface"));
+  QCOMPARE(tacticalActions->button("abortDive")->text(), QString("Abort Dive"));
+  QVERIFY(tacticalActions->button("startPatrol") == nullptr);
 }
 
 void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
