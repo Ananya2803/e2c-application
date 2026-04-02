@@ -11,6 +11,7 @@ JOBS=""
 CLEAN_BUILD=0
 SETUP_GRPC=1
 
+# usage prints the help text describing supported CLI options for scripts/release.sh.
 usage() {
   cat <<'EOF'
 Usage: ./scripts/release.sh [options]
