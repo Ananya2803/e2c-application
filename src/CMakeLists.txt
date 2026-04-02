@@ -67,6 +67,7 @@ target_include_directories(e2c_ui
 target_link_libraries(e2c_ui
     PUBLIC
         Qt6::Widgets
+        Qt6::WebChannel
         Qt6::WebEngineWidgets
 )
 
