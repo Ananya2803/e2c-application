@@ -1,6 +1,8 @@
 #pragma once
 
+#include <QHash>
 #include <QMainWindow>
+#include <QString>
 
 class QStackedWidget;
 
@@ -17,14 +19,16 @@ public:
 
 private:
   QWidget* buildCentralShell();
+  QWidget* buildFlyWorkspace();
   QWidget* buildPlaceholderWorkspace(const QString& title, const QString& description);
   QWidget* buildWorkspace();
-  void setCurrentWorkspaceView(int index);
+  void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
   panels::RightSidebar* rightSidebar_ = nullptr;
   QStackedWidget* workspaceStack_ = nullptr;
+  QHash<QString, QWidget*> workspacesById_;
 };
 
 } // namespace e2c::ui::main_window

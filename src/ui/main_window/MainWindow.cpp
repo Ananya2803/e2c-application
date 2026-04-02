@@ -13,6 +13,7 @@
 #include <QLabel>
 #include <QStackedWidget>
 #include <QSplitter>
+#include <QtGlobal>
 #include <QVBoxLayout>
 #include <QWidget>
 
@@ -39,6 +40,32 @@ QWidget* MainWindow::buildCentralShell() {
   layout->addWidget(new shell::StatusStripWidget(root));
 
   return root;
+}
+
+QWidget* MainWindow::buildFlyWorkspace() {
+  auto* flyWorkspace = new QSplitter(Qt::Horizontal, workspaceStack_);
+  QWidget* primaryWorkspace = nullptr;
+
+  if (qEnvironmentVariableIsSet("E2C_DISABLE_WEBENGINE_IN_TESTS")) {
+    primaryWorkspace = buildPlaceholderWorkspace("Fly View", "Fly workspace placeholder.");
+    primaryWorkspace->setParent(flyWorkspace);
+  } else {
+    primaryWorkspace = new panels::MapWorkspacePanel(flyWorkspace);
+  }
+
+  rightSidebar_ = new panels::RightSidebar(flyWorkspace);
+
+  flyWorkspace->setChildrenCollapsible(false);
+  flyWorkspace->setHandleWidth(theme::kSplitterHandleWidth);
+  flyWorkspace->addWidget(primaryWorkspace);
+  flyWorkspace->addWidget(rightSidebar_);
+  flyWorkspace->setStretchFactor(0, 1);
+  flyWorkspace->setStretchFactor(1, 0);
+  flyWorkspace->setCollapsible(0, false);
+  flyWorkspace->setCollapsible(1, false);
+  flyWorkspace->setSizes({900, 360});
+
+  return flyWorkspace;
 }
 
 QWidget* MainWindow::buildPlaceholderWorkspace(const QString& title, const QString& description) {
@@ -75,26 +102,22 @@ QWidget* MainWindow::buildWorkspace() {
   workspaceStack_ = new QStackedWidget(workspaceSplitter);
   workspaceStack_->setObjectName("workspaceStack");
 
-  auto* flyWorkspace = new QSplitter(Qt::Horizontal, workspaceStack_);
-  auto* mapPanel = new panels::MapWorkspacePanel(flyWorkspace);
-  rightSidebar_ = new panels::RightSidebar(flyWorkspace);
-
-  flyWorkspace->setChildrenCollapsible(false);
-  flyWorkspace->setHandleWidth(theme::kSplitterHandleWidth);
-  flyWorkspace->addWidget(mapPanel);
-  flyWorkspace->addWidget(rightSidebar_);
-  flyWorkspace->setStretchFactor(0, 1);
-  flyWorkspace->setStretchFactor(1, 0);
-  flyWorkspace->setCollapsible(0, false);
-  flyWorkspace->setCollapsible(1, false);
-  flyWorkspace->setSizes({900, 360});
+  auto* flyWorkspace = buildFlyWorkspace();
+  auto* videoWorkspace = new panels::VideoWorkspacePanel(workspaceStack_);
+  auto* missionPlanningWorkspace =
+      buildPlaceholderWorkspace("Mission Planning", "Mission planning workspace placeholder.");
+  auto* replayWorkspace = buildPlaceholderWorkspace("Replay View", "Replay workspace placeholder.");
 
   workspaceStack_->addWidget(flyWorkspace);
-  workspaceStack_->addWidget(new panels::VideoWorkspacePanel(workspaceStack_));
-  workspaceStack_->addWidget(
-      buildPlaceholderWorkspace("Mission Planning", "Mission planning workspace placeholder."));
-  workspaceStack_->addWidget(
-      buildPlaceholderWorkspace("Replay View", "Replay workspace placeholder."));
+  workspaceStack_->addWidget(videoWorkspace);
+  workspaceStack_->addWidget(missionPlanningWorkspace);
+  workspaceStack_->addWidget(replayWorkspace);
+
+  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kFlyView), flyWorkspace);
+  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kVideoView), videoWorkspace);
+  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kMissionPlanningView),
+                         missionPlanningWorkspace);
+  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kReplayView), replayWorkspace);
 
   workspaceSplitter->setChildrenCollapsible(false);
   workspaceSplitter->setHandleWidth(theme::kSplitterHandleWidth);
@@ -119,18 +142,21 @@ QWidget* MainWindow::buildWorkspace() {
     rightSidebar_->clearSelectedAsset();
   }
 
-  setCurrentWorkspaceView(0);
+  setCurrentWorkspaceView(QString::fromLatin1(shell::view_ids::kFlyView));
 
   return workspaceSplitter;
 }
 
-void MainWindow::setCurrentWorkspaceView(int index) {
-  if (workspaceStack_ == nullptr) {
+void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
+  if (workspaceStack_ == nullptr || !workspacesById_.contains(workspaceId)) {
+    if (workspaceStack_ != nullptr) {
+      workspaceStack_->setCurrentWidget(
+          workspacesById_.value(QString::fromLatin1(shell::view_ids::kFlyView)));
+    }
     return;
   }
 
-  const int safeIndex = index >= 0 && index < workspaceStack_->count() ? index : 0;
-  workspaceStack_->setCurrentIndex(safeIndex);
+  workspaceStack_->setCurrentWidget(workspacesById_.value(workspaceId));
 }
 
 void MainWindow::showAddAssetDialog() {

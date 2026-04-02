@@ -10,6 +10,15 @@
 
 namespace e2c::ui::shell {
 
+namespace {
+
+void addViewTab(QTabBar* tabBar, const QString& label, const QString& workspaceId) {
+  const int index = tabBar->addTab(label);
+  tabBar->setTabData(index, workspaceId);
+}
+
+} // namespace
+
 TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   auto* layout = new QHBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);
@@ -19,14 +28,15 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
 
   views_ = new QTabBar(this);
   views_->setObjectName("topBarViews");
-  views_->addTab("Fly View");
-  views_->addTab("Video View");
-  views_->addTab("Mission Planning");
-  views_->addTab("Replay View");
+  addViewTab(views_, "Fly View", QString::fromLatin1(view_ids::kFlyView));
+  addViewTab(views_, "Video View", QString::fromLatin1(view_ids::kVideoView));
+  addViewTab(views_, "Mission Planning", QString::fromLatin1(view_ids::kMissionPlanningView));
+  addViewTab(views_, "Replay View", QString::fromLatin1(view_ids::kReplayView));
   views_->setExpanding(false);
   views_->setDrawBase(false);
   views_->setCurrentIndex(0);
-  connect(views_, &QTabBar::currentChanged, this, &TopBarWidget::currentViewChanged);
+  connect(views_, &QTabBar::currentChanged, this,
+          [this](int index) { emit currentViewChanged(views_->tabData(index).toString()); });
 
   auto* linkStatus = new QLabel("Link: disconnected", this);
   clockLabel_ = new QLabel(this);

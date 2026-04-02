@@ -14,6 +14,13 @@ namespace e2c::ui::panels {
 
 namespace {
 
+struct FeedSpec {
+  QString name;
+  QString assetType;
+  QString status;
+  QStringList meta;
+};
+
 QFont makeScaledFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta, bool bold) {
   font.setBold(bold);
 
@@ -108,18 +115,23 @@ VideoWorkspacePanel::VideoWorkspacePanel(QWidget* parent) : QWidget(parent) {
   feedGrid->setColumnStretch(1, 1);
   feedGrid->setColumnStretch(2, 1);
 
-  feedGrid->addWidget(
-      makeFeedCard("UAV-VARUNA", "UAV", "LIVE",
-                   {"LAT: 14.76824", "LON: 74.12996", "ALT: 1200.0 m", "SPD: 10.0 kts"}, this),
-      0, 0);
-  feedGrid->addWidget(makeFeedCard("AFIB-01", "USV", "LIVE",
-                                   {"LAT: 14.76000", "LON: 74.11000", "ALT: 0.0 m", "SPD: 0.0 kts"},
-                                   this),
-                      0, 1);
-  feedGrid->addWidget(
-      makeFeedCard("AUV-BEL-01", "UUV", "LIVE",
-                   {"LAT: 14.78000", "LON: 74.12000", "ALT: -45.0 m", "SPD: 0.0 kts"}, this),
-      0, 2);
+  const std::vector<FeedSpec> feedSpecs = {
+      {"UAV-VARUNA",
+       "UAV",
+       "LIVE",
+       {"LAT: 14.76824", "LON: 74.12996", "ALT: 1200.0 m", "SPD: 10.0 kts"}},
+      {"AFIB-01", "USV", "LIVE", {"LAT: 14.76000", "LON: 74.11000", "ALT: 0.0 m", "SPD: 0.0 kts"}},
+      {"AUV-BEL-01",
+       "UUV",
+       "LIVE",
+       {"LAT: 14.78000", "LON: 74.12000", "ALT: -45.0 m", "SPD: 0.0 kts"}},
+  };
+
+  for (int index = 0; index < static_cast<int>(feedSpecs.size()); ++index) {
+    const auto& feed = feedSpecs[index];
+    feedGrid->addWidget(makeFeedCard(feed.name, feed.assetType, feed.status, feed.meta, this), 0,
+                        index);
+  }
 
   layout->addLayout(headerRow);
   layout->addLayout(feedGrid);

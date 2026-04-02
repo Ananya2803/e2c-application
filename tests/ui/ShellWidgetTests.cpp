@@ -1,6 +1,7 @@
 #include "domain/assets/AssetTypes.h"
 #include "ui/dialogs/AddAssetDialog.h"
 #include "ui/helpers/AssetDisplay.h"
+#include "ui/main_window/MainWindow.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/RightSidebar.h"
@@ -19,6 +20,7 @@
 #include <QRegularExpression>
 #include <QSignalSpy>
 #include <QSpinBox>
+#include <QStackedWidget>
 #include <QTabBar>
 #include <QTabWidget>
 #include <QtTest/QtTest>
@@ -39,6 +41,7 @@ private slots:
   void addAssetDialogRequiresTargetForNetworkLinks();
   void controlPanelUpdatesCommandsByVehicleType();
   void topBarEmitsVideoViewSelection();
+  void mainWindowSwitchesToVideoWorkspace();
   void videoWorkspaceShowsMultiStreamPlaceholders();
   void telemetryPanelShowsTelemetryPlaceholders();
   void rightSidebarShowsControlAndTelemetryTabs();
@@ -346,7 +349,29 @@ void ShellWidgetTests::topBarEmitsVideoViewSelection() {
   tabBar->setCurrentIndex(1);
 
   QCOMPARE(spy.count(), 1);
-  QCOMPARE(spy.takeFirst().at(0).toInt(), 1);
+  QCOMPARE(spy.takeFirst().at(0).toString(),
+           QString::fromLatin1(e2c::ui::shell::view_ids::kVideoView));
+}
+
+void ShellWidgetTests::mainWindowSwitchesToVideoWorkspace() {
+  qputenv("E2C_DISABLE_WEBENGINE_IN_TESTS", "1");
+  e2c::ui::main_window::MainWindow window;
+
+  auto* topBarViews = window.findChild<QTabBar*>("topBarViews");
+  auto* workspaceStack = window.findChild<QStackedWidget*>("workspaceStack");
+
+  QVERIFY(topBarViews != nullptr);
+  QVERIFY(workspaceStack != nullptr);
+
+  window.show();
+  QCoreApplication::processEvents();
+
+  topBarViews->setCurrentIndex(1);
+  QCoreApplication::processEvents();
+
+  QVERIFY(dynamic_cast<e2c::ui::panels::VideoWorkspacePanel*>(workspaceStack->currentWidget()) !=
+          nullptr);
+  qunsetenv("E2C_DISABLE_WEBENGINE_IN_TESTS");
 }
 
 void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {
