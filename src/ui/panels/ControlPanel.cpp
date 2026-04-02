@@ -2,6 +2,7 @@
 
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/models/VehicleControlProfile.h"
 #include "ui/theme/UiTokens.h"
 #include "ui/widgets/ActionButtonGroup.h"
 
@@ -9,9 +10,26 @@
 #include <QGroupBox>
 #include <QLabel>
 #include <QListWidget>
+#include <QSignalBlocker>
 #include <QVBoxLayout>
 
 namespace e2c::ui::panels {
+
+namespace {
+
+std::vector<widgets::ActionButtonGroup::ActionSpec>
+makeActionSpecs(const std::vector<models::ControlActionSpec>& actions) {
+  std::vector<widgets::ActionButtonGroup::ActionSpec> actionSpecs;
+  actionSpecs.reserve(actions.size());
+
+  for (const auto& action : actions) {
+    actionSpecs.push_back({action.id, action.label, action.enabled});
+  }
+
+  return actionSpecs;
+}
+
+} // namespace
 
 ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   auto* layout = new QVBoxLayout(this);
@@ -33,10 +51,17 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   vehicleLayout->addWidget(selectedVehicleLabel_);
   vehicleLayout->addWidget(selectedVehicleTypeLabel_);
 
-  auto* modeSelector = new QComboBox(vehicleBox);
-  modeSelector->addItems({"Loiter", "Guided", "Mission", "RTL"});
-  helpers::applyNativeComboSizing(modeSelector);
-  vehicleLayout->addWidget(modeSelector);
+  modeSelector_ = new QComboBox(vehicleBox);
+  modeSelector_->setObjectName("controlPanelModeSelector");
+  helpers::applyNativeComboSizing(modeSelector_);
+  vehicleLayout->addWidget(modeSelector_);
+  connect(modeSelector_, &QComboBox::currentTextChanged, this, [this](const QString& mode) {
+    if (!selectedAsset_.has_value() || mode.isEmpty()) {
+      return;
+    }
+
+    emit modeChangeRequested(mode, *selectedAsset_);
+  });
 
   auto* masterArmTitle = helpers::makeSectionHeading("Master Arm", this);
   auto* masterArmBox = new QGroupBox(this);
@@ -45,8 +70,9 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   masterArmLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                       theme::kPanelContentPadding, theme::kPanelContentPadding);
   masterArmLayout->setSpacing(theme::kPanelContentSpacing);
-  masterArmLayout->addWidget(new widgets::ActionButtonGroup(
-      {{"armSystem", "Arm System"}, {"safe", "Safe"}}, 2, masterArmBox));
+  masterArmActions_ = new widgets::ActionButtonGroup({}, 2, masterArmBox);
+  masterArmActions_->setObjectName("masterArmActions");
+  masterArmLayout->addWidget(masterArmActions_);
 
   auto* missionQueueTitle = helpers::makeSectionHeading("Mission Queue", this);
   auto* missionQueueBox = new QGroupBox(this);
@@ -55,12 +81,14 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   missionQueueLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                          theme::kPanelContentPadding, theme::kPanelContentPadding);
   missionQueueLayout->setSpacing(theme::kPanelContentSpacing);
-  auto* missionList = new QListWidget(missionQueueBox);
+  missionQueueList_ = new QListWidget(missionQueueBox);
+  missionQueueList_->setObjectName("missionQueueList");
   missionQueueLayout->addWidget(new QLabel("Queue placeholder", missionQueueBox));
-  missionQueueLayout->addWidget(missionList);
+  missionQueueLayout->addWidget(missionQueueList_);
 
-  missionQueueLayout->addWidget(new widgets::ActionButtonGroup(
-      {{"skipCurrent", "Skip Current"}, {"clearQueue", "Clear Queue"}}, 2, missionQueueBox));
+  missionQueueActions_ = new widgets::ActionButtonGroup({}, 2, missionQueueBox);
+  missionQueueActions_->setObjectName("missionQueueActions");
+  missionQueueLayout->addWidget(missionQueueActions_);
 
   auto* tacticalTitle = helpers::makeSectionHeading("Tactical Commands", this);
   auto* tacticalBox = new QGroupBox(this);
@@ -69,9 +97,9 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   tacticalLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                      theme::kPanelContentPadding, theme::kPanelContentPadding);
   tacticalLayout->setSpacing(theme::kPanelContentSpacing);
-  tacticalLayout->addWidget(new widgets::ActionButtonGroup(
-      {{"takeoff", "Takeoff"}, {"land", "Land"}, {"loiter", "Loiter"}, {"rtl", "RTL"}}, 2,
-      tacticalBox));
+  tacticalActions_ = new widgets::ActionButtonGroup({}, 2, tacticalBox);
+  tacticalActions_->setObjectName("tacticalActions");
+  tacticalLayout->addWidget(tacticalActions_);
 
   auto* homePointTitle = helpers::makeSectionHeading("RTL Home Point", this);
   auto* homePointBox = new QGroupBox(this);
@@ -82,8 +110,9 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   homePointLayout->setSpacing(theme::kPanelContentSpacing);
   homePointLayout->addWidget(new QLabel("Home coordinates placeholder", homePointBox));
 
-  homePointLayout->addWidget(new widgets::ActionButtonGroup(
-      {{"setHere", "Set Here"}, {"onMap", "On Map"}, {"homeRtl", "RTL"}}, 3, homePointBox));
+  homePointActions_ = new widgets::ActionButtonGroup({}, 3, homePointBox);
+  homePointActions_->setObjectName("homePointActions");
+  homePointLayout->addWidget(homePointActions_);
 
   layout->addWidget(vehicleTitle);
   layout->addWidget(vehicleBox);
@@ -96,6 +125,70 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(homePointTitle);
   layout->addWidget(homePointBox);
   layout->addStretch();
+
+  auto bindActionGroup = [this](widgets::ActionButtonGroup* actionGroup) {
+    connect(actionGroup, &widgets::ActionButtonGroup::actionTriggered, this,
+            [this](const QString& actionId) {
+              if (!selectedAsset_.has_value()) {
+                return;
+              }
+
+              emit controlActionRequested(actionId, *selectedAsset_);
+            });
+  };
+
+  bindActionGroup(masterArmActions_);
+  bindActionGroup(missionQueueActions_);
+  bindActionGroup(tacticalActions_);
+  bindActionGroup(homePointActions_);
+
+  clearSelectedAsset();
+}
+
+void ControlPanel::applyControlProfile(const models::AssetLink* asset) {
+  const auto& profile = asset != nullptr
+                            ? models::vehicleControlProfileForAssetType(asset->assetTypeId)
+                            : models::defaultVehicleControlProfile();
+
+  if (modeSelector_ != nullptr) {
+    const QSignalBlocker blocker(modeSelector_);
+    modeSelector_->clear();
+    modeSelector_->addItems(profile.modeOptions);
+    modeSelector_->setEnabled(asset != nullptr && !profile.modeOptions.isEmpty());
+
+    if (!profile.defaultMode.isEmpty()) {
+      const int modeIndex = modeSelector_->findText(profile.defaultMode);
+      if (modeIndex >= 0) {
+        modeSelector_->setCurrentIndex(modeIndex);
+      }
+    } else if (modeSelector_->count() > 0) {
+      modeSelector_->setCurrentIndex(0);
+    }
+  }
+
+  if (masterArmActions_ != nullptr) {
+    masterArmActions_->setActions(makeActionSpecs(profile.masterArm.actions),
+                                  profile.masterArm.columnCount);
+    masterArmActions_->setEnabled(asset != nullptr && !profile.masterArm.actions.empty());
+  }
+
+  if (missionQueueActions_ != nullptr) {
+    missionQueueActions_->setActions(makeActionSpecs(profile.missionQueue.actions),
+                                     profile.missionQueue.columnCount);
+    missionQueueActions_->setEnabled(asset != nullptr && !profile.missionQueue.actions.empty());
+  }
+
+  if (tacticalActions_ != nullptr) {
+    tacticalActions_->setActions(makeActionSpecs(profile.tactical.actions),
+                                 profile.tactical.columnCount);
+    tacticalActions_->setEnabled(asset != nullptr && !profile.tactical.actions.empty());
+  }
+
+  if (homePointActions_ != nullptr) {
+    homePointActions_->setActions(makeActionSpecs(profile.homePoint.actions),
+                                  profile.homePoint.columnCount);
+    homePointActions_->setEnabled(asset != nullptr && !profile.homePoint.actions.empty());
+  }
 }
 
 void ControlPanel::clearSelectedAsset() {
@@ -103,8 +196,10 @@ void ControlPanel::clearSelectedAsset() {
     return;
   }
 
+  selectedAsset_.reset();
   selectedVehicleLabel_->setText("Vehicle: No asset selected");
   selectedVehicleTypeLabel_->setText("Type: --");
+  applyControlProfile(nullptr);
 }
 
 void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
@@ -112,9 +207,11 @@ void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
     return;
   }
 
+  selectedAsset_ = asset;
   selectedVehicleLabel_->setText(QString("Vehicle: %1").arg(asset.callsign));
   selectedVehicleTypeLabel_->setText(
       QString("Type: %1").arg(helpers::assetTypeDisplayName(asset.assetTypeId)));
+  applyControlProfile(&asset);
 }
 
 } // namespace e2c::ui::panels

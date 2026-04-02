@@ -2,22 +2,44 @@
 
 #include "ui/models/AssetLink.h"
 
+#include <optional>
 #include <QWidget>
 
 class QLabel;
+class QComboBox;
+class QListWidget;
+
+namespace e2c::ui::widgets {
+class ActionButtonGroup;
+}
 
 namespace e2c::ui::panels {
 
 class ControlPanel : public QWidget {
+  Q_OBJECT
+
 public:
   explicit ControlPanel(QWidget* parent = nullptr);
 
   void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
 
+signals:
+  void controlActionRequested(const QString& actionId, const models::AssetLink& asset);
+  void modeChangeRequested(const QString& mode, const models::AssetLink& asset);
+
 private:
+  void applyControlProfile(const models::AssetLink* asset);
+
   QLabel* selectedVehicleLabel_ = nullptr;
   QLabel* selectedVehicleTypeLabel_ = nullptr;
+  QComboBox* modeSelector_ = nullptr;
+  QListWidget* missionQueueList_ = nullptr;
+  widgets::ActionButtonGroup* masterArmActions_ = nullptr;
+  widgets::ActionButtonGroup* missionQueueActions_ = nullptr;
+  widgets::ActionButtonGroup* tacticalActions_ = nullptr;
+  widgets::ActionButtonGroup* homePointActions_ = nullptr;
+  std::optional<models::AssetLink> selectedAsset_;
 };
 
 } // namespace e2c::ui::panels

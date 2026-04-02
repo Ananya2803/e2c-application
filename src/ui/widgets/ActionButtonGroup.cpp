@@ -12,15 +12,28 @@ namespace e2c::ui::widgets {
 ActionButtonGroup::ActionButtonGroup(const std::vector<ActionSpec>& actions, int columnCount,
                                      QWidget* parent)
     : QWidget(parent) {
+  layout_ = new QGridLayout(this);
+  layout_->setContentsMargins(0, 0, 0, 0);
+  layout_->setHorizontalSpacing(theme::kPanelContentSpacing);
+  layout_->setVerticalSpacing(theme::kPanelContentSpacing);
+
+  setActions(actions, columnCount);
+}
+
+void ActionButtonGroup::setActions(const std::vector<ActionSpec>& actions, int columnCount) {
+  while (auto* item = layout_->takeAt(0)) {
+    if (auto* widget = item->widget()) {
+      delete widget;
+    }
+
+    delete item;
+  }
+
+  buttons_.clear();
+
   const int safeColumnCount = columnCount > 0 ? columnCount : 1;
-
-  auto* layout = new QGridLayout(this);
-  layout->setContentsMargins(0, 0, 0, 0);
-  layout->setHorizontalSpacing(theme::kPanelContentSpacing);
-  layout->setVerticalSpacing(theme::kPanelContentSpacing);
-
   for (int index = 0; index < safeColumnCount; ++index) {
-    layout->setColumnStretch(index, 1);
+    layout_->setColumnStretch(index, 1);
   }
 
   int buttonIndex = 0;
@@ -41,10 +54,12 @@ ActionButtonGroup::ActionButtonGroup(const std::vector<ActionSpec>& actions, int
     button->setObjectName(QString("%1Button").arg(action.id));
     button->setEnabled(action.enabled);
     helpers::applyNativeButtonSizing(button);
+    connect(button, &QPushButton::clicked, this,
+            [this, actionId = action.id]() { emit actionTriggered(actionId); });
 
     const int row = buttonIndex / safeColumnCount;
     const int column = buttonIndex % safeColumnCount;
-    layout->addWidget(button, row, column);
+    layout_->addWidget(button, row, column);
     buttons_.insert(action.id, button);
     ++buttonIndex;
   }

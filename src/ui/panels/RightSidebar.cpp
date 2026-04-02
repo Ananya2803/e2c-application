@@ -19,6 +19,10 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
 
   auto* tabs = new QTabWidget(this);
   controlPanel_ = new ControlPanel(tabs);
+  connect(controlPanel_, &ControlPanel::controlActionRequested, this,
+          &RightSidebar::controlActionRequested);
+  connect(controlPanel_, &ControlPanel::modeChangeRequested, this,
+          &RightSidebar::modeChangeRequested);
   tabs->addTab(controlPanel_, "Control");
   tabs->addTab(new TelemetryPanel(tabs), "Telemetry");
 
