@@ -108,21 +108,18 @@ VideoWorkspacePanel::VideoWorkspacePanel(QWidget* parent) : QWidget(parent) {
   feedGrid->setColumnStretch(1, 1);
   feedGrid->setColumnStretch(2, 1);
 
-  feedGrid->addWidget(makeFeedCard("UAV-VARUNA", "UAV", "LIVE",
-                                   {"LAT: 14.76824", "LON: 74.12996", "ALT: 1200.0 m",
-                                    "SPD: 10.0 kts"},
-                                   this),
-                      0, 0);
+  feedGrid->addWidget(
+      makeFeedCard("UAV-VARUNA", "UAV", "LIVE",
+                   {"LAT: 14.76824", "LON: 74.12996", "ALT: 1200.0 m", "SPD: 10.0 kts"}, this),
+      0, 0);
   feedGrid->addWidget(makeFeedCard("AFIB-01", "USV", "LIVE",
-                                   {"LAT: 14.76000", "LON: 74.11000", "ALT: 0.0 m",
-                                    "SPD: 0.0 kts"},
+                                   {"LAT: 14.76000", "LON: 74.11000", "ALT: 0.0 m", "SPD: 0.0 kts"},
                                    this),
                       0, 1);
-  feedGrid->addWidget(makeFeedCard("AUV-BEL-01", "UUV", "LIVE",
-                                   {"LAT: 14.78000", "LON: 74.12000", "ALT: -45.0 m",
-                                    "SPD: 0.0 kts"},
-                                   this),
-                      0, 2);
+  feedGrid->addWidget(
+      makeFeedCard("AUV-BEL-01", "UUV", "LIVE",
+                   {"LAT: 14.78000", "LON: 74.12000", "ALT: -45.0 m", "SPD: 0.0 kts"}, this),
+      0, 2);
 
   layout->addLayout(headerRow);
   layout->addLayout(feedGrid);

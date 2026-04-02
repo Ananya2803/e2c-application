@@ -7,7 +7,7 @@ class QStackedWidget;
 namespace e2c::ui::panels {
 class AssetRosterPanel;
 class RightSidebar;
-}
+} // namespace e2c::ui::panels
 
 namespace e2c::ui::main_window {
 
