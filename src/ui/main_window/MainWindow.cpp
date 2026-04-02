@@ -55,6 +55,12 @@ QWidget* MainWindow::buildWorkspace() {
 
   connect(assetPanel_, &panels::AssetRosterPanel::addAssetRequested, this,
           &MainWindow::showAddAssetDialog);
+  connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar,
+          &panels::RightSidebar::setSelectedAsset);
+
+  if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
+    rightSidebar->setSelectedAsset(*selectedAsset);
+  }
 
   return splitter;
 }

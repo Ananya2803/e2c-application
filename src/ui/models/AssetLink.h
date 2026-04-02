@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QString>
+#include <QMetaType>
 
 namespace e2c::ui::models {
 
@@ -14,3 +15,5 @@ struct AssetLink {
 };
 
 } // namespace e2c::ui::models
+
+Q_DECLARE_METATYPE(e2c::ui::models::AssetLink)

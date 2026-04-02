@@ -2,6 +2,7 @@
 
 #include "ui/models/AssetLink.h"
 
+#include <optional>
 #include <QObject>
 #include <QString>
 #include <QWidget>
@@ -18,16 +19,20 @@ public:
   explicit AssetRosterPanel(QWidget* parent = nullptr);
 
   void addAsset(const models::AssetLink& asset);
+  std::optional<models::AssetLink> selectedAsset() const;
 
 signals:
   void addAssetRequested();
+  void selectedAssetChanged(const models::AssetLink& asset);
 
 private:
   void refreshAssetList(const QString& assetTypeId = QString());
+  void setSelectedAssetIndex(int assetIndex);
 
   QListWidget* assetList_ = nullptr;
   QString currentFilterAssetTypeId_;
   std::vector<models::AssetLink> assets_;
+  int selectedAssetIndex_ = -1;
 };
 
 } // namespace e2c::ui::panels

@@ -1,12 +1,23 @@
 #pragma once
 
+#include "ui/models/AssetLink.h"
+
 #include <QWidget>
+
+namespace e2c::ui::panels {
+class ControlPanel;
+}
 
 namespace e2c::ui::panels {
 
 class RightSidebar : public QWidget {
 public:
   explicit RightSidebar(QWidget* parent = nullptr);
+
+  void setSelectedAsset(const models::AssetLink& asset);
+
+private:
+  ControlPanel* controlPanel_ = nullptr;
 };
 
 } // namespace e2c::ui::panels

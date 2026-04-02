@@ -31,6 +31,7 @@ private slots:
   void assetRosterFiltersByType();
   void assetRosterAppendsAddedAsset();
   void assetRosterEmitsAddAssetRequested();
+  void assetRosterUpdatesSelectedVehicle();
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
   void controlPanelExposesVehicleModes();
@@ -167,6 +168,34 @@ void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
   addAssetButton->click();
 
   QCOMPARE(spy.count(), 1);
+}
+
+void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
+  e2c::ui::panels::AssetRosterPanel assetRoster;
+  e2c::ui::panels::RightSidebar sidebar;
+
+  QObject::connect(&assetRoster, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged, &sidebar,
+                   &e2c::ui::panels::RightSidebar::setSelectedAsset);
+
+  if (const auto selectedAsset = assetRoster.selectedAsset(); selectedAsset.has_value()) {
+    sidebar.setSelectedAsset(*selectedAsset);
+  }
+
+  auto* assetList = assetRoster.findChild<QListWidget*>("assetRosterList");
+  auto* selectedVehicleLabel = sidebar.findChild<QLabel*>("selectedVehicleLabel");
+  auto* selectedVehicleTypeLabel = sidebar.findChild<QLabel*>("selectedVehicleTypeLabel");
+
+  QVERIFY(assetList != nullptr);
+  QVERIFY(selectedVehicleLabel != nullptr);
+  QVERIFY(selectedVehicleTypeLabel != nullptr);
+
+  QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: UAV-VARUNA"));
+  QCOMPARE(selectedVehicleTypeLabel->text(), QString("Type: UAV"));
+
+  assetList->setCurrentRow(1);
+
+  QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: AFIB-01"));
+  QCOMPARE(selectedVehicleTypeLabel->text(), QString("Type: USV"));
 }
 
 void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
