@@ -108,7 +108,9 @@ QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
   headerRow->setSpacing(theme::kCompactSpacing);
 
   auto* leftTitleLabel = new QLabel(leftTitle, frame);
+  leftTitleLabel->setWordWrap(true);
   auto* rightTitleLabel = new QLabel(rightTitle, frame);
+  rightTitleLabel->setWordWrap(true);
 
   QFont titleFont = makeTelemetryHeadingFont(leftTitleLabel);
   increaseFontSize(titleFont, 3.0, 3);
@@ -124,6 +126,7 @@ QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
   bodyLayout->setSpacing(6);
 
   auto* centerLabel = new QLabel(centerText, frame);
+  centerLabel->setWordWrap(true);
   centerLabel->setAlignment(Qt::AlignCenter);
 
   QFont centerFont = makeTelemetryHeadingFont(centerLabel);
@@ -131,6 +134,7 @@ QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
   centerLabel->setFont(centerFont);
 
   auto* supportLabel = new QLabel(supportText, frame);
+  supportLabel->setWordWrap(true);
   supportLabel->setAlignment(Qt::AlignCenter);
   supportLabel->setFont(makeTelemetryUnitFont(supportLabel));
 
