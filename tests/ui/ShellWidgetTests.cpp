@@ -197,8 +197,8 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
   QVERIFY(initialSelection.has_value());
   QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: %1").arg(initialSelection->callsign));
   QCOMPARE(selectedVehicleTypeLabel->text(),
-           QString("Type: %1").arg(e2c::ui::helpers::assetTypeDisplayName(
-               initialSelection->assetTypeId)));
+           QString("Type: %1")
+               .arg(e2c::ui::helpers::assetTypeDisplayName(initialSelection->assetTypeId)));
 
   QListWidgetItem* nextItem = nullptr;
   for (int index = 0; index < assetList->count(); ++index) {
@@ -220,9 +220,9 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
   QCOMPARE(updatedSelection->callsign, emittedAsset.callsign);
   QCOMPARE(updatedSelection->assetTypeId, emittedAsset.assetTypeId);
   QCOMPARE(selectedVehicleLabel->text(), QString("Vehicle: %1").arg(emittedAsset.callsign));
-  QCOMPARE(selectedVehicleTypeLabel->text(),
-           QString("Type: %1").arg(e2c::ui::helpers::assetTypeDisplayName(
-               emittedAsset.assetTypeId)));
+  QCOMPARE(
+      selectedVehicleTypeLabel->text(),
+      QString("Type: %1").arg(e2c::ui::helpers::assetTypeDisplayName(emittedAsset.assetTypeId)));
 }
 
 void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
