@@ -1,9 +1,9 @@
 #pragma once
 
 #include <QString>
+#include <QHash>
 #include <QWidget>
 
-#include <utility>
 #include <vector>
 
 class QPushButton;
@@ -24,7 +24,7 @@ public:
   QPushButton* button(const QString& id) const;
 
 private:
-  std::vector<std::pair<QString, QPushButton*>> buttons_;
+  QHash<QString, QPushButton*> buttons_;
 };
 
 } // namespace e2c::ui::widgets

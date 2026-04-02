@@ -7,8 +7,6 @@
 #include <QGridLayout>
 #include <QPushButton>
 
-#include <unordered_set>
-
 namespace e2c::ui::widgets {
 
 ActionButtonGroup::ActionButtonGroup(const std::vector<ActionSpec>& actions, int columnCount,
@@ -25,7 +23,6 @@ ActionButtonGroup::ActionButtonGroup(const std::vector<ActionSpec>& actions, int
     layout->setColumnStretch(index, 1);
   }
 
-  std::unordered_set<std::string> seenIds;
   int buttonIndex = 0;
 
   for (int index = 0; index < static_cast<int>(actions.size()); ++index) {
@@ -35,8 +32,7 @@ ActionButtonGroup::ActionButtonGroup(const std::vector<ActionSpec>& actions, int
       continue;
     }
 
-    const std::string actionId = action.id.toStdString();
-    if (!seenIds.insert(actionId).second) {
+    if (buttons_.contains(action.id)) {
       qWarning() << "ActionButtonGroup skipped duplicate action id:" << action.id;
       continue;
     }
@@ -49,19 +45,13 @@ ActionButtonGroup::ActionButtonGroup(const std::vector<ActionSpec>& actions, int
     const int row = buttonIndex / safeColumnCount;
     const int column = buttonIndex % safeColumnCount;
     layout->addWidget(button, row, column);
-    buttons_.push_back({action.id, button});
+    buttons_.insert(action.id, button);
     ++buttonIndex;
   }
 }
 
 QPushButton* ActionButtonGroup::button(const QString& id) const {
-  for (const auto& [buttonId, button] : buttons_) {
-    if (buttonId == id) {
-      return button;
-    }
-  }
-
-  return nullptr;
+  return buttons_.value(id, nullptr);
 }
 
 } // namespace e2c::ui::widgets
