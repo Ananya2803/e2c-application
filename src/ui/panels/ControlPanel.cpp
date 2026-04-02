@@ -17,8 +17,8 @@ namespace e2c::ui::panels {
 
 namespace {
 
-std::vector<widgets::ActionButtonGroup::ActionSpec> makeActionSpecs(
-    const std::vector<models::ControlActionSpec>& actions) {
+std::vector<widgets::ActionButtonGroup::ActionSpec>
+makeActionSpecs(const std::vector<models::ControlActionSpec>& actions) {
   std::vector<widgets::ActionButtonGroup::ActionSpec> actionSpecs;
   actionSpecs.reserve(actions.size());
 

@@ -3,8 +3,8 @@ set -euo pipefail
 
 ROOT_DIR="$(git rev-parse --show-toplevel)"
 
-echo "Running staged formatting checks..."
-bash "$ROOT_DIR/scripts/lint.sh" --staged
+echo "Running full formatting checks..."
+bash "$ROOT_DIR/scripts/lint.sh" --all
 
 echo "Verifying build and tests succeed..."
 bash "$ROOT_DIR/scripts/build.sh" --no-run

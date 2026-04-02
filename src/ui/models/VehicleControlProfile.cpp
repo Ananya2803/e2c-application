@@ -13,9 +13,8 @@ VehicleControlProfile buildDefaultProfile() {
                                       {"clearQueue", "Clear Queue"}},
        2},
       {},
-      {std::vector<ControlActionSpec>{{"setHere", "Set Here"},
-                                      {"onMap", "On Map"},
-                                      {"homeRtl", "RTL"}},
+      {std::vector<ControlActionSpec>{
+           {"setHere", "Set Here"}, {"onMap", "On Map"}, {"homeRtl", "RTL"}},
        3},
   };
 }
@@ -24,11 +23,10 @@ VehicleControlProfile buildUavProfile() {
   auto profile = buildDefaultProfile();
   profile.modeOptions = {"Loiter", "Guided", "Mission", "RTL"};
   profile.defaultMode = "Loiter";
-  profile.tactical = {std::vector<ControlActionSpec>{{"takeoff", "Takeoff"},
-                                                     {"land", "Land"},
-                                                     {"loiter", "Loiter"},
-                                                     {"rtl", "RTL"}},
-                      2};
+  profile.tactical = {
+      std::vector<ControlActionSpec>{
+          {"takeoff", "Takeoff"}, {"land", "Land"}, {"loiter", "Loiter"}, {"rtl", "RTL"}},
+      2};
   return profile;
 }
 

@@ -54,9 +54,8 @@ void ActionButtonGroup::setActions(const std::vector<ActionSpec>& actions, int c
     button->setObjectName(QString("%1Button").arg(action.id));
     button->setEnabled(action.enabled);
     helpers::applyNativeButtonSizing(button);
-    connect(button, &QPushButton::clicked, this, [this, actionId = action.id]() {
-      emit actionTriggered(actionId);
-    });
+    connect(button, &QPushButton::clicked, this,
+            [this, actionId = action.id]() { emit actionTriggered(actionId); });
 
     const int row = buttonIndex / safeColumnCount;
     const int column = buttonIndex % safeColumnCount;

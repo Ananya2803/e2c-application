@@ -291,8 +291,7 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   e2c::ui::panels::ControlPanel widget;
 
   auto* modeSelector = widget.findChild<QComboBox*>("controlPanelModeSelector");
-  auto* tacticalActions =
-      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("tacticalActions");
+  auto* tacticalActions = widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("tacticalActions");
 
   QVERIFY(modeSelector != nullptr);
   QVERIFY(tacticalActions != nullptr);
