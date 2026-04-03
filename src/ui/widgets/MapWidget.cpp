@@ -650,8 +650,8 @@ void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign
   }
 }
 
-void MapWidget::setAssetHomeLocation(const QString& assetId, const QString& callsign, double latitude,
-                                     double longitude) {
+void MapWidget::setAssetHomeLocation(const QString& assetId, const QString& callsign,
+                                     double latitude, double longitude) {
   if (assetId.isEmpty()) {
     return;
   }

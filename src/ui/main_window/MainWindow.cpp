@@ -602,7 +602,8 @@ void MainWindow::refreshTelemetryPanel() {
 
       if (telemetry->homeValid.has_value() && !*telemetry->homeValid) {
         mapWorkspacePanel_->clearAssetHomeLocation(assetConnection.asset);
-      } else if (telemetry->homeLatitudeDeg.has_value() && telemetry->homeLongitudeDeg.has_value()) {
+      } else if (telemetry->homeLatitudeDeg.has_value() &&
+                 telemetry->homeLongitudeDeg.has_value()) {
         mapWorkspacePanel_->setAssetHomeLocation(assetConnection.asset, *telemetry->homeLatitudeDeg,
                                                  *telemetry->homeLongitudeDeg);
       }
