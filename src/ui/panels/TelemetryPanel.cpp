@@ -359,12 +359,10 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
     longitudeValueLabel_->setText(formatDecimal(*telemetry.longitudeDeg, 6));
   }
   if (absoluteAltitudeValueLabel_ != nullptr && telemetry.absoluteAltitudeMeters.has_value()) {
-    absoluteAltitudeValueLabel_->setText(
-        formatDecimal(*telemetry.absoluteAltitudeMeters, 2, " m"));
+    absoluteAltitudeValueLabel_->setText(formatDecimal(*telemetry.absoluteAltitudeMeters, 2, " m"));
   }
   if (relativeAltitudeValueLabel_ != nullptr && telemetry.relativeAltitudeMeters.has_value()) {
-    relativeAltitudeValueLabel_->setText(
-        formatDecimal(*telemetry.relativeAltitudeMeters, 2, " m"));
+    relativeAltitudeValueLabel_->setText(formatDecimal(*telemetry.relativeAltitudeMeters, 2, " m"));
   }
   if (voltageValueLabel_ != nullptr && telemetry.voltageVolts.has_value()) {
     voltageValueLabel_->setText(formatDecimal(*telemetry.voltageVolts, 2, " V"));
