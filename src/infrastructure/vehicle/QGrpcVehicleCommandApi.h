@@ -10,6 +10,7 @@
 
 class QAbstractGrpcChannel;
 class QGrpcServerStream;
+class QObject;
 
 namespace drone {
 namespace DroneService {

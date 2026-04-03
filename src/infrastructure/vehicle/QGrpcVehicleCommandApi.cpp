@@ -248,11 +248,11 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
       attachTelemetryStreamHandlers();
     }
 
+    handshakeContext->deleteLater();
+
     if (callback) {
       callback(result);
     }
-
-    handshakeContext->deleteLater();
   };
 
   QObject::connect(
