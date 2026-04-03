@@ -405,7 +405,7 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
   }
 
   const auto finishCommand = [this, asset,
-                              commandLabel](application::vehicle::CommandResult result) {
+                              commandLabel](const application::vehicle::CommandResult& result) {
     showCommandResult(commandLabel, asset, result);
     if (result.accepted) {
       refreshTelemetryPanel();
@@ -445,15 +445,15 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
     }
 
     const auto homePosition = *currentPosition;
-    connection->api->setHomeAsync(
-        homePosition, this,
-        [this, asset, homePosition, finishCommand](application::vehicle::CommandResult result) {
-          if (result.accepted && mapWorkspacePanel_ != nullptr) {
-            mapWorkspacePanel_->setAssetHomeLocation(asset, homePosition.latitude,
-                                                     homePosition.longitude);
-          }
-          finishCommand(std::move(result));
-        });
+    connection->api->setHomeAsync(homePosition, this,
+                                  [this, asset, homePosition, finishCommand](
+                                      const application::vehicle::CommandResult& result) {
+                                    if (result.accepted && mapWorkspacePanel_ != nullptr) {
+                                      mapWorkspacePanel_->setAssetHomeLocation(
+                                          asset, homePosition.latitude, homePosition.longitude);
+                                    }
+                                    finishCommand(result);
+                                  });
     return;
   }
 
@@ -509,7 +509,8 @@ void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& 
     return;
   }
 
-  const auto finishModeChange = [this, asset, mode](application::vehicle::CommandResult result) {
+  const auto finishModeChange = [this, asset,
+                                 mode](const application::vehicle::CommandResult& result) {
     showCommandResult(mode, asset, result);
     if (result.accepted) {
       refreshTelemetryPanel();
@@ -580,7 +581,7 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
 
   connection->api->setHomeAsync(
       {latitude, longitude, *altitudeMeters}, this,
-      [this, asset, latitude, longitude](application::vehicle::CommandResult result) {
+      [this, asset, latitude, longitude](const application::vehicle::CommandResult& result) {
         if (result.accepted && mapWorkspacePanel_ != nullptr) {
           mapWorkspacePanel_->setAssetHomeLocation(asset, latitude, longitude);
         }

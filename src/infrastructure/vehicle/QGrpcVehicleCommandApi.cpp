@@ -20,6 +20,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <exception>
 #include <utility>
 
 namespace e2c::infrastructure::vehicle {
@@ -151,7 +152,7 @@ void invokeUnaryCommandAsync(drone::DroneService::Client* client, bool connected
     return;
   }
 
-  auto* operationContext = context != nullptr ? new QObject(context) : new QObject();
+  auto* operationContext = new QObject(context);
   auto* timeoutTimer = new QTimer(operationContext);
   timeoutTimer->setSingleShot(true);
   auto* replyPtr = reply.release();
@@ -166,10 +167,14 @@ void invokeUnaryCommandAsync(drone::DroneService::Client* client, bool connected
 
     *completed = true;
     timeoutTimer->stop();
-    if (callback) {
-      callback(std::move(result));
-    }
     operationContext->deleteLater();
+    if (callback) {
+      try {
+        callback(std::move(result));
+      } catch (...) {
+        throw;
+      }
+    }
   };
 
   QObject::connect(timeoutTimer, &QTimer::timeout, operationContext,
@@ -883,6 +888,8 @@ QGrpcVehicleCommandApi::latestTelemetry() const {
   if (!telemetry.flightMode().isEmpty()) {
     snapshot.flightMode = telemetry.flightMode().toStdString();
   }
+  // `armed` is a scalar field without generated explicit-presence accessors, so the
+  // protobuf default of `0` is treated as "not armed" when the sender omits it.
   snapshot.armed = telemetry.armed() != 0;
   if (telemetry.timestampMs() != 0) {
     snapshot.timestampMs = telemetry.timestampMs();
