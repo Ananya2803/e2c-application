@@ -38,13 +38,13 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   connect(views_, &QTabBar::currentChanged, this,
           [this](int index) { emit currentViewChanged(views_->tabData(index).toString()); });
 
-  auto* linkStatus = new QLabel("Link: disconnected", this);
+  linkStatusLabel_ = new QLabel("Link: disconnected", this);
   clockLabel_ = new QLabel(this);
 
   layout->addWidget(title);
   layout->addWidget(views_);
   layout->addStretch();
-  layout->addWidget(linkStatus);
+  layout->addWidget(linkStatusLabel_);
   layout->addWidget(clockLabel_);
 
   auto* timer = new QTimer(this);
@@ -54,6 +54,14 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
 
   updateClock();
   timer->start();
+}
+
+void TopBarWidget::setLinkStatus(const QString& statusText) {
+  if (linkStatusLabel_ == nullptr) {
+    return;
+  }
+
+  linkStatusLabel_->setText(QString("Link: %1").arg(statusText));
 }
 
 void TopBarWidget::updateClock() {

@@ -10,6 +10,7 @@
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QLineEdit>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QSpinBox>
 #include <QVBoxLayout>
@@ -34,9 +35,15 @@ bool requiresTargetEndpoint(const QString& linkType) {
   return linkType == "UDP" || linkType == "TCP";
 }
 
+QString grpcEndpointForAsset(const models::AssetLink& asset) {
+  return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
+}
+
 } // namespace
 
-AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
+AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleCommandApi,
+                               QWidget* parent)
+    : QDialog(parent), vehicleCommandApi_(vehicleCommandApi) {
   const auto& defaultAssetType = domain::assets::defaultAssetTypeDefinition();
 
   setWindowTitle("Add New Asset Link");
@@ -116,6 +123,7 @@ AddAssetDialog::AddAssetDialog(QWidget* parent) : QDialog(parent) {
   linkTypeCombo_ = new QComboBox(this);
   linkTypeCombo_->setObjectName("linkTypeCombo");
   linkTypeCombo_->addItems({"UDP", "TCP", "Serial"});
+  linkTypeCombo_->setCurrentText("TCP");
   linkTypeCombo_->setMinimumHeight(32);
 
   auto* targetIpLabel = new QLabel("Target IP", this);
@@ -191,6 +199,21 @@ void AddAssetDialog::accept() {
   if (requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
     updateAcceptButtonState();
     return;
+  }
+
+  if (asset.linkType != "TCP") {
+    QMessageBox::warning(this, "Unsupported Link Type",
+                         "QgRPC currently supports TCP vehicle endpoints only.");
+    return;
+  }
+
+  if (vehicleCommandApi_ != nullptr) {
+    const auto connectionResult = vehicleCommandApi_->connect(grpcEndpointForAsset(asset).toStdString());
+    if (!connectionResult.accepted) {
+      QMessageBox::warning(this, "Connection Failed",
+                           QString::fromStdString(connectionResult.message));
+      return;
+    }
   }
 
   callsignEdit_->setText(asset.callsign);

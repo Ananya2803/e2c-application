@@ -1,5 +1,6 @@
 #include "ui/main_window/MainWindow.h"
 
+#include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
 #include "ui/dialogs/AddAssetDialog.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/MapWorkspacePanel.h"
@@ -19,7 +20,9 @@
 
 namespace e2c::ui::main_window {
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent),
+      vehicleCommandApi_(std::make_unique<infrastructure::vehicle::QGrpcVehicleCommandApi>()) {
   setWindowTitle("e2c");
   resize(1600, 920);
   setCentralWidget(buildCentralShell());
@@ -32,10 +35,10 @@ QWidget* MainWindow::buildCentralShell() {
   layout->setContentsMargins(theme::kShellPadding, theme::kShellPadding, theme::kShellPadding,
                              theme::kShellPadding);
   layout->setSpacing(theme::kShellSpacing);
-  auto* topBar = new shell::TopBarWidget(root);
-  connect(topBar, &shell::TopBarWidget::currentViewChanged, this,
+  topBar_ = new shell::TopBarWidget(root);
+  connect(topBar_, &shell::TopBarWidget::currentViewChanged, this,
           &MainWindow::setCurrentWorkspaceView);
-  layout->addWidget(topBar);
+  layout->addWidget(topBar_);
   layout->addWidget(buildWorkspace(), 1);
   layout->addWidget(new shell::StatusStripWidget(root));
 
@@ -163,12 +166,16 @@ void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
 }
 
 void MainWindow::showAddAssetDialog() {
-  dialogs::AddAssetDialog dialog(this);
+  dialogs::AddAssetDialog dialog(vehicleCommandApi_.get(), this);
   if (dialog.exec() != QDialog::Accepted || assetPanel_ == nullptr) {
     return;
   }
 
-  assetPanel_->addAsset(dialog.assetLink());
+  const auto asset = dialog.assetLink();
+  assetPanel_->addAsset(asset);
+  if (topBar_ != nullptr) {
+    topBar_->setLinkStatus(QString("connected to %1").arg(asset.callsign));
+  }
 }
 
 } // namespace e2c::ui::main_window

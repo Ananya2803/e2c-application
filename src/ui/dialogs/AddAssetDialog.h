@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/vehicle/VehicleCommandApi.h"
 #include "ui/models/AssetLink.h"
 
 #include <QDialog>
@@ -15,7 +16,8 @@ class AddAssetDialog : public QDialog {
   Q_OBJECT
 
 public:
-  explicit AddAssetDialog(QWidget* parent = nullptr);
+  explicit AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleCommandApi = nullptr,
+                          QWidget* parent = nullptr);
 
   models::AssetLink assetLink() const;
 
@@ -32,6 +34,7 @@ private:
   QLineEdit* targetIpEdit_ = nullptr;
   QSpinBox* portSpinBox_ = nullptr;
   QPushButton* connectButton_ = nullptr;
+  application::vehicle::VehicleCommandApi* vehicleCommandApi_ = nullptr;
 };
 
 } // namespace e2c::ui::dialogs

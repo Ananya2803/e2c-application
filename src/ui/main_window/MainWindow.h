@@ -1,8 +1,12 @@
 #pragma once
 
+#include "application/vehicle/VehicleCommandApi.h"
+
 #include <QHash>
 #include <QMainWindow>
 #include <QString>
+
+#include <memory>
 
 class QStackedWidget;
 
@@ -10,6 +14,10 @@ namespace e2c::ui::panels {
 class AssetRosterPanel;
 class RightSidebar;
 } // namespace e2c::ui::panels
+
+namespace e2c::ui::shell {
+class TopBarWidget;
+}
 
 namespace e2c::ui::main_window {
 
@@ -27,8 +35,10 @@ private:
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
   panels::RightSidebar* rightSidebar_ = nullptr;
+  shell::TopBarWidget* topBar_ = nullptr;
   QStackedWidget* workspaceStack_ = nullptr;
   QHash<QString, QWidget*> workspacesById_;
+  std::unique_ptr<application::vehicle::VehicleCommandApi> vehicleCommandApi_;
 };
 
 } // namespace e2c::ui::main_window

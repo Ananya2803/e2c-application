@@ -257,7 +257,7 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
            QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
   QCOMPARE(assetTypeCombo->currentText(), QString::fromStdString(defaultAssetType.displayName));
   QCOMPARE(sysIdSpinBox->value(), 4);
-  QCOMPARE(linkTypeCombo->currentText(), QString("UDP"));
+  QCOMPARE(linkTypeCombo->currentText(), QString("TCP"));
   QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
   QCOMPARE(portSpinBox->value(), 14550);
 }
