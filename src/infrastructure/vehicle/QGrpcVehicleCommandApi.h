@@ -3,12 +3,14 @@
 #include "application/vehicle/VehicleCommandApi.h"
 #include "drone/drone_service.qpb.h"
 
+#include <functional>
 #include <memory>
 #include <optional>
 #include <string>
 
 class QAbstractGrpcChannel;
 class QGrpcServerStream;
+class QObject;
 
 namespace drone {
 namespace DroneService {
@@ -20,10 +22,14 @@ namespace e2c::infrastructure::vehicle {
 
 class QGrpcVehicleCommandApi : public application::vehicle::VehicleCommandApi {
 public:
+  using ConnectCallback = std::function<void(application::vehicle::CommandResult)>;
+
   QGrpcVehicleCommandApi();
   ~QGrpcVehicleCommandApi() override;
 
   application::vehicle::CommandResult connect(const std::string& connectionString) override;
+  void connectAsync(const std::string& connectionString, QObject* context,
+                    ConnectCallback callback);
   application::vehicle::CommandResult disconnect() override;
 
   application::vehicle::CommandResult arm(bool force) override;
@@ -44,16 +50,19 @@ public:
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) override;
   application::vehicle::CommandResult startMission() override;
   application::vehicle::CommandResult deleteMission() override;
+  bool isConnected() const override;
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry() const override;
 
 private:
   application::vehicle::CommandResult notImplemented(const char* actionName) const;
+  void attachTelemetryStreamHandlers();
 
   std::shared_ptr<QAbstractGrpcChannel> channel_;
   std::unique_ptr<drone::DroneService::Client> client_;
   std::unique_ptr<QGrpcServerStream> telemetryStream_;
   std::optional<drone::Telemetry> latestTelemetry_;
   std::string connectedEndpoint_;
+  bool connected_ = false;
 };
 
 } // namespace e2c::infrastructure::vehicle

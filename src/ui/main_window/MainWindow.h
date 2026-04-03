@@ -9,6 +9,7 @@
 
 #include <memory>
 #include <optional>
+#include <vector>
 
 class QStackedWidget;
 class QTimer;
@@ -30,6 +31,11 @@ public:
   explicit MainWindow(QWidget* parent = nullptr);
 
 private:
+  struct AssetConnection {
+    models::AssetLink asset;
+    std::unique_ptr<application::vehicle::VehicleCommandApi> api;
+  };
+
   QWidget* buildCentralShell();
   QWidget* buildFlyWorkspace();
   QWidget* buildPlaceholderWorkspace(const QString& title, const QString& description);
@@ -37,6 +43,9 @@ private:
   void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
   void refreshTelemetryPanel();
+  AssetConnection* findConnection(const models::AssetLink& asset);
+  const AssetConnection* findConnection(const models::AssetLink& asset) const;
+  void updateLinkStatus();
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
   panels::MapWorkspacePanel* mapWorkspacePanel_ = nullptr;
@@ -45,8 +54,8 @@ private:
   QTimer* telemetryRefreshTimer_ = nullptr;
   QStackedWidget* workspaceStack_ = nullptr;
   QHash<QString, QWidget*> workspacesById_;
-  std::unique_ptr<application::vehicle::VehicleCommandApi> vehicleCommandApi_;
-  std::optional<models::AssetLink> connectedAsset_;
+  std::vector<AssetConnection> assetConnections_;
+  std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
 };
 
 } // namespace e2c::ui::main_window
