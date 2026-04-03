@@ -6,6 +6,7 @@
 
 #include <QtGlobal>
 #include <QListWidgetItem>
+#include <QUuid>
 #include <QSignalBlocker>
 #include <QString>
 #include <QGroupBox>
@@ -21,9 +22,9 @@ namespace e2c::ui::panels {
 namespace {
 std::vector<models::AssetLink> seedAssets() {
   return {
-      {"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550},
-      {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760},
-      {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200},
+      {"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "seed-uav-varuna"},
+      {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "seed-afib-01"},
+      {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "seed-auv-bel-01"},
   };
 }
 
@@ -102,7 +103,15 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 }
 
 void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
-  assets_.push_back(asset);
+  auto assetToAdd = asset;
+  if (assetToAdd.id.isEmpty()) {
+    assetToAdd.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  }
+
+  assets_.push_back(assetToAdd);
+  if (currentFilterAssetTypeId_.isEmpty() || asset.assetTypeId == currentFilterAssetTypeId_) {
+    selectedAssetIndex_ = static_cast<int>(assets_.size()) - 1;
+  }
   refreshAssetList(currentFilterAssetTypeId_);
 }
 

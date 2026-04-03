@@ -4,6 +4,7 @@ set(E2C_BUNDLE_RESOURCES
 
 set(E2C_LIBRARY_SOURCES
     domain/assets/AssetTypes.cpp
+    infrastructure/vehicle/QGrpcVehicleCommandApi.cpp
     ui/dialogs/AddAssetDialog.cpp
     ui/helpers/WidgetStyling.cpp
     ui/main_window/MainWindow.cpp
@@ -26,6 +27,7 @@ set(E2C_LIBRARY_HEADERS
     domain/assets/AssetTypes.h
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
+    infrastructure/vehicle/QGrpcVehicleCommandApi.h
     ui/dialogs/AddAssetDialog.h
     ui/helpers/AssetDisplay.h
     ui/helpers/WidgetStyling.h
@@ -50,6 +52,30 @@ set_source_files_properties(${E2C_BUNDLE_RESOURCES} PROPERTIES
     MACOSX_PACKAGE_LOCATION "Resources"
 )
 
+add_library(e2c_drone_proto STATIC)
+
+qt_add_protobuf(e2c_drone_proto
+    GENERATE_PACKAGE_SUBFOLDERS
+    PROTO_FILES
+        ${PROJECT_SOURCE_DIR}/proto/e2c/vehicle/v1/drone_service.proto
+    PROTO_FILES_BASE_DIR
+        ${PROJECT_SOURCE_DIR}/proto
+)
+
+qt_add_grpc(e2c_drone_proto CLIENT
+    GENERATE_PACKAGE_SUBFOLDERS
+    PROTO_FILES
+        ${PROJECT_SOURCE_DIR}/proto/e2c/vehicle/v1/drone_service.proto
+    PROTO_FILES_BASE_DIR
+        ${PROJECT_SOURCE_DIR}/proto
+)
+
+target_link_libraries(e2c_drone_proto
+    PUBLIC
+        Qt6::Grpc
+        Qt6::Protobuf
+)
+
 add_library(e2c_ui STATIC
     ${E2C_LIBRARY_SOURCES}
     ${E2C_LIBRARY_HEADERS}
@@ -68,6 +94,7 @@ target_include_directories(e2c_ui
 
 target_link_libraries(e2c_ui
     PUBLIC
+        e2c_drone_proto
         Qt6::Widgets
         Qt6::WebChannel
         Qt6::WebEngineWidgets

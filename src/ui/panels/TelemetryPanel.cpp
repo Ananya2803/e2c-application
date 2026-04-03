@@ -2,12 +2,14 @@
 
 #include "ui/theme/UiTokens.h"
 
+#include <QDateTime>
 #include <QFont>
 #include <QFrame>
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QScrollArea>
+#include <QTimeZone>
 #include <QVBoxLayout>
 
 namespace e2c::ui::panels {
@@ -55,7 +57,7 @@ QFont makeTelemetryUnitFont(const QWidget* widget) {
 }
 
 QFrame* makeMetricCard(const QString& title, const QString& value, const QString& unit,
-                       QWidget* parent) {
+                       QLabel** valueLabelOut, QWidget* parent) {
   auto* card = new QFrame(parent);
   card->setFrameShape(QFrame::StyledPanel);
   card->setFrameShadow(QFrame::Plain);
@@ -75,6 +77,9 @@ QFrame* makeMetricCard(const QString& title, const QString& value, const QString
 
   auto* valueLabel = new QLabel(value, card);
   valueLabel->setFont(makeTelemetryValueFont(valueLabel));
+  if (valueLabelOut != nullptr) {
+    *valueLabelOut = valueLabel;
+  }
 
   auto* unitLabel = new QLabel(unit, card);
   unitLabel->setFont(makeTelemetryUnitFont(unitLabel));
@@ -150,6 +155,49 @@ QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
   return frame;
 }
 
+QLabel* makeTelemetryDetailValue(const QString& objectName, QWidget* parent) {
+  auto* valueLabel = new QLabel("--", parent);
+  valueLabel->setObjectName(objectName);
+  valueLabel->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
+  valueLabel->setTextInteractionFlags(Qt::TextSelectableByMouse);
+  return valueLabel;
+}
+
+void addTelemetryDetailRow(QGridLayout* layout, int row, const QString& labelText,
+                           QLabel** valueLabelOut, const QString& objectName, QWidget* parent) {
+  auto* titleLabel = new QLabel(labelText, parent);
+  auto* valueLabel = makeTelemetryDetailValue(objectName, parent);
+
+  layout->addWidget(titleLabel, row, 0);
+  layout->addWidget(valueLabel, row, 1);
+
+  if (valueLabelOut != nullptr) {
+    *valueLabelOut = valueLabel;
+  }
+}
+
+QString formatDecimal(double value, int decimals, const QString& suffix = QString()) {
+  return QString("%1%2").arg(value, 0, 'f', decimals).arg(suffix);
+}
+
+QString formatInteger(int value) {
+  return QString::number(value);
+}
+
+QString formatBoolean(bool value) {
+  return value ? "True" : "False";
+}
+
+QString formatTimestamp(std::uint64_t timestampMs) {
+  if (timestampMs == 0) {
+    return "--";
+  }
+
+  const auto dateTime =
+      QDateTime::fromMSecsSinceEpoch(static_cast<qint64>(timestampMs), QTimeZone::UTC);
+  return QString("%1 UTC").arg(dateTime.toString("yyyy-MM-dd hh:mm:ss.zzz"));
+}
+
 } // namespace
 
 TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
@@ -175,10 +223,68 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
   metricGrid->setColumnStretch(0, 1);
   metricGrid->setColumnStretch(1, 1);
 
-  metricGrid->addWidget(makeMetricCard("SPEED", "--", "", content), 0, 0);
-  metricGrid->addWidget(makeMetricCard("ALT", "--", "", content), 0, 1);
-  metricGrid->addWidget(makeMetricCard("PITCH", "--", "", content), 1, 0);
-  metricGrid->addWidget(makeMetricCard("ROLL", "--", "", content), 1, 1);
+  metricGrid->addWidget(makeMetricCard("SPEED", "--", "", &speedValueLabel_, content), 0, 0);
+  metricGrid->addWidget(makeMetricCard("ALT", "--", "m", &altitudeValueLabel_, content), 0, 1);
+  metricGrid->addWidget(makeMetricCard("PITCH", "--", "deg", &pitchValueLabel_, content), 1, 0);
+  metricGrid->addWidget(makeMetricCard("ROLL", "--", "deg", &rollValueLabel_, content), 1, 1);
+
+  auto* telemetryDetailsFrame = new QFrame(content);
+  telemetryDetailsFrame->setFrameShape(QFrame::StyledPanel);
+  telemetryDetailsFrame->setFrameShadow(QFrame::Plain);
+  telemetryDetailsFrame->setLineWidth(1);
+
+  auto* telemetryDetailsLayout = new QVBoxLayout(telemetryDetailsFrame);
+  telemetryDetailsLayout->setContentsMargins(18, 16, 18, 16);
+  telemetryDetailsLayout->setSpacing(theme::kPanelContentSpacing);
+
+  auto* telemetryDetailsTitle = new QLabel("Live Telemetry", telemetryDetailsFrame);
+  telemetryDetailsTitle->setFont(makeTelemetryHeadingFont(telemetryDetailsTitle));
+  telemetryDetailsLayout->addWidget(telemetryDetailsTitle);
+
+  auto* telemetryGrid = new QGridLayout;
+  telemetryGrid->setContentsMargins(0, 0, 0, 0);
+  telemetryGrid->setHorizontalSpacing(theme::kPanelContentSpacing);
+  telemetryGrid->setVerticalSpacing(theme::kCompactSpacing);
+  telemetryGrid->setColumnStretch(0, 1);
+  telemetryGrid->setColumnStretch(1, 1);
+
+  int row = 0;
+  addTelemetryDetailRow(telemetryGrid, row++, "Lat", &latitudeValueLabel_, "telemetryLatitudeValue",
+                        telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Lon", &longitudeValueLabel_,
+                        "telemetryLongitudeValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Abs Alt", &absoluteAltitudeValueLabel_,
+                        "telemetryAbsoluteAltitudeValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Rel Alt", &relativeAltitudeValueLabel_,
+                        "telemetryRelativeAltitudeValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Voltage", &voltageValueLabel_,
+                        "telemetryVoltageValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Remaining", &remainingValueLabel_,
+                        "telemetryRemainingValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "GPS Fix Type", &gpsFixTypeValueLabel_,
+                        "telemetryGpsFixTypeValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Satellites", &satellitesValueLabel_,
+                        "telemetrySatellitesValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "HDOP", &hdopValueLabel_, "telemetryHdopValue",
+                        telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "VDOP", &vdopValueLabel_, "telemetryVdopValue",
+                        telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Yaw", &yawValueLabel_, "telemetryYawValue",
+                        telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Home Lat", &homeLatitudeValueLabel_,
+                        "telemetryHomeLatitudeValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Home Lon", &homeLongitudeValueLabel_,
+                        "telemetryHomeLongitudeValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Home Alt", &homeAltitudeValueLabel_,
+                        "telemetryHomeAltitudeValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Home Valid", &homeValidValueLabel_,
+                        "telemetryHomeValidValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Mode", &modeValueLabel_, "telemetryModeValue",
+                        telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Timestamp", &timestampValueLabel_,
+                        "telemetryTimestampValue", telemetryDetailsFrame);
+
+  telemetryDetailsLayout->addLayout(telemetryGrid);
 
   auto* cameraFeed = makeFeedPlaceholder("CAMERA FEED", "OFFLINE", "NO VIDEO SOURCE",
                                          "Waiting for telemetry source", 320, content);
@@ -189,12 +295,114 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
   pfdFeed->setObjectName("telemetryPfdPlaceholder");
 
   contentLayout->addLayout(metricGrid);
+  contentLayout->addWidget(telemetryDetailsFrame);
   contentLayout->addWidget(cameraFeed);
   contentLayout->addWidget(pfdFeed);
   contentLayout->addStretch();
 
   scrollArea->setWidget(content);
   layout->addWidget(scrollArea);
+
+  clearTelemetry();
+}
+
+void TelemetryPanel::clearTelemetry() {
+  const auto resetLabel = [](QLabel* label, const QString& value = "--") {
+    if (label != nullptr) {
+      label->setText(value);
+    }
+  };
+
+  resetLabel(speedValueLabel_);
+  resetLabel(altitudeValueLabel_);
+  resetLabel(pitchValueLabel_);
+  resetLabel(rollValueLabel_);
+  resetLabel(latitudeValueLabel_);
+  resetLabel(longitudeValueLabel_);
+  resetLabel(absoluteAltitudeValueLabel_);
+  resetLabel(relativeAltitudeValueLabel_);
+  resetLabel(voltageValueLabel_);
+  resetLabel(remainingValueLabel_);
+  resetLabel(gpsFixTypeValueLabel_);
+  resetLabel(satellitesValueLabel_);
+  resetLabel(hdopValueLabel_);
+  resetLabel(vdopValueLabel_);
+  resetLabel(yawValueLabel_);
+  resetLabel(homeLatitudeValueLabel_);
+  resetLabel(homeLongitudeValueLabel_);
+  resetLabel(homeAltitudeValueLabel_);
+  resetLabel(homeValidValueLabel_);
+  resetLabel(modeValueLabel_);
+  resetLabel(timestampValueLabel_);
+}
+
+void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
+  clearTelemetry();
+
+  if (speedValueLabel_ != nullptr) {
+    speedValueLabel_->setText("--");
+  }
+  if (altitudeValueLabel_ != nullptr && telemetry.absoluteAltitudeMeters.has_value()) {
+    altitudeValueLabel_->setText(QString::number(*telemetry.absoluteAltitudeMeters, 'f', 2));
+  }
+  if (pitchValueLabel_ != nullptr && telemetry.pitchDeg.has_value()) {
+    pitchValueLabel_->setText(QString::number(*telemetry.pitchDeg, 'f', 2));
+  }
+  if (rollValueLabel_ != nullptr && telemetry.rollDeg.has_value()) {
+    rollValueLabel_->setText(QString::number(*telemetry.rollDeg, 'f', 2));
+  }
+
+  if (latitudeValueLabel_ != nullptr && telemetry.latitudeDeg.has_value()) {
+    latitudeValueLabel_->setText(formatDecimal(*telemetry.latitudeDeg, 6));
+  }
+  if (longitudeValueLabel_ != nullptr && telemetry.longitudeDeg.has_value()) {
+    longitudeValueLabel_->setText(formatDecimal(*telemetry.longitudeDeg, 6));
+  }
+  if (absoluteAltitudeValueLabel_ != nullptr && telemetry.absoluteAltitudeMeters.has_value()) {
+    absoluteAltitudeValueLabel_->setText(formatDecimal(*telemetry.absoluteAltitudeMeters, 2, " m"));
+  }
+  if (relativeAltitudeValueLabel_ != nullptr && telemetry.relativeAltitudeMeters.has_value()) {
+    relativeAltitudeValueLabel_->setText(formatDecimal(*telemetry.relativeAltitudeMeters, 2, " m"));
+  }
+  if (voltageValueLabel_ != nullptr && telemetry.voltageVolts.has_value()) {
+    voltageValueLabel_->setText(formatDecimal(*telemetry.voltageVolts, 2, " V"));
+  }
+  if (remainingValueLabel_ != nullptr && telemetry.remainingPercent.has_value()) {
+    remainingValueLabel_->setText(formatDecimal(*telemetry.remainingPercent, 1, " %"));
+  }
+  if (gpsFixTypeValueLabel_ != nullptr && telemetry.gpsFixType.has_value()) {
+    gpsFixTypeValueLabel_->setText(formatInteger(*telemetry.gpsFixType));
+  }
+  if (satellitesValueLabel_ != nullptr && telemetry.satellites.has_value()) {
+    satellitesValueLabel_->setText(formatInteger(*telemetry.satellites));
+  }
+  if (hdopValueLabel_ != nullptr && telemetry.hdop.has_value()) {
+    hdopValueLabel_->setText(formatDecimal(*telemetry.hdop, 2));
+  }
+  if (vdopValueLabel_ != nullptr && telemetry.vdop.has_value()) {
+    vdopValueLabel_->setText(formatDecimal(*telemetry.vdop, 2));
+  }
+  if (yawValueLabel_ != nullptr && telemetry.yawDeg.has_value()) {
+    yawValueLabel_->setText(formatDecimal(*telemetry.yawDeg, 2));
+  }
+  if (homeLatitudeValueLabel_ != nullptr && telemetry.homeLatitudeDeg.has_value()) {
+    homeLatitudeValueLabel_->setText(formatDecimal(*telemetry.homeLatitudeDeg, 6));
+  }
+  if (homeLongitudeValueLabel_ != nullptr && telemetry.homeLongitudeDeg.has_value()) {
+    homeLongitudeValueLabel_->setText(formatDecimal(*telemetry.homeLongitudeDeg, 6));
+  }
+  if (homeAltitudeValueLabel_ != nullptr && telemetry.homeAltitudeMeters.has_value()) {
+    homeAltitudeValueLabel_->setText(formatDecimal(*telemetry.homeAltitudeMeters, 2, " m"));
+  }
+  if (homeValidValueLabel_ != nullptr && telemetry.homeValid.has_value()) {
+    homeValidValueLabel_->setText(formatBoolean(*telemetry.homeValid));
+  }
+  if (modeValueLabel_ != nullptr && telemetry.flightMode.has_value()) {
+    modeValueLabel_->setText(QString::fromStdString(*telemetry.flightMode));
+  }
+  if (timestampValueLabel_ != nullptr && telemetry.timestampMs.has_value()) {
+    timestampValueLabel_->setText(formatTimestamp(*telemetry.timestampMs));
+  }
 }
 
 } // namespace e2c::ui::panels

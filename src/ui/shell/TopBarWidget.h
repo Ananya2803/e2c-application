@@ -22,6 +22,7 @@ class TopBarWidget : public QWidget {
 
 public:
   explicit TopBarWidget(QWidget* parent = nullptr);
+  void setLinkStatus(const QString& statusText);
 
 signals:
   void currentViewChanged(const QString& workspaceId);
@@ -29,6 +30,7 @@ signals:
 private:
   void updateClock();
 
+  QLabel* linkStatusLabel_ = nullptr;
   QLabel* clockLabel_ = nullptr;
   QTabBar* views_ = nullptr;
 };

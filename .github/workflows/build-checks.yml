@@ -26,15 +26,18 @@ jobs:
             clang-format \
             cmake \
             git \
-            libgrpc++-dev \
-            libprotobuf-dev \
             libtool \
             ninja-build \
             pkg-config \
-            protobuf-compiler \
-            protobuf-compiler-grpc \
-            qt6-base-dev \
-            qt6-webengine-dev
+            protobuf-compiler
+
+      - name: Install Qt SDK
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: '6.8.3'
+          modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc'
+          install-deps: 'true'
+          cache: 'true'
 
       - name: Verify formatting
         run: |
@@ -42,4 +45,4 @@ jobs:
           git diff --exit-code
 
       - name: Verify build and tests
-        run: ./scripts/build.sh --no-run --skip-grpc-setup
+        run: ./scripts/build.sh --prefix "$QT_ROOT_DIR" --no-run

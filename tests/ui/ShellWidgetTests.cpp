@@ -45,6 +45,7 @@ private slots:
   void mainWindowSwitchesToVideoWorkspace();
   void videoWorkspaceShowsMultiStreamPlaceholders();
   void telemetryPanelShowsTelemetryPlaceholders();
+  void telemetryPanelDisplaysLiveTelemetryValues();
   void rightSidebarShowsControlAndTelemetryTabs();
 };
 
@@ -257,7 +258,7 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
            QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
   QCOMPARE(assetTypeCombo->currentText(), QString::fromStdString(defaultAssetType.displayName));
   QCOMPARE(sysIdSpinBox->value(), 4);
-  QCOMPARE(linkTypeCombo->currentText(), QString("UDP"));
+  QCOMPARE(linkTypeCombo->currentText(), QString("TCP"));
   QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
   QCOMPARE(portSpinBox->value(), 14550);
 }
@@ -407,6 +408,50 @@ void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
   QVERIFY(texts.contains("ATTITUDE / PFD"));
   QVERIFY(widget.findChild<QWidget*>("telemetryCameraPlaceholder") != nullptr);
   QVERIFY(widget.findChild<QWidget*>("telemetryPfdPlaceholder") != nullptr);
+}
+
+void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
+  e2c::ui::panels::TelemetryPanel widget;
+  e2c::application::vehicle::TelemetrySnapshot telemetry;
+  telemetry.latitudeDeg = -35.363262;
+  telemetry.longitudeDeg = 149.165237;
+  telemetry.absoluteAltitudeMeters = 584.08;
+  telemetry.relativeAltitudeMeters = -0.00;
+  telemetry.voltageVolts = 12.60;
+  telemetry.remainingPercent = 10000.0;
+  telemetry.gpsFixType = 6;
+  telemetry.satellites = 10;
+  telemetry.hdop = 1.21;
+  telemetry.vdop = 2.00;
+  telemetry.rollDeg = 0.07;
+  telemetry.pitchDeg = 0.05;
+  telemetry.yawDeg = -5.14;
+  telemetry.homeLatitudeDeg = -35.363262;
+  telemetry.homeLongitudeDeg = 149.165237;
+  telemetry.homeAltitudeMeters = 584.09;
+  telemetry.homeValid = true;
+  telemetry.flightMode = "STABILIZED";
+  telemetry.timestampMs = 1775205275189ULL;
+
+  widget.setTelemetry(telemetry);
+
+  auto* latitudeValue = widget.findChild<QLabel*>("telemetryLatitudeValue");
+  auto* voltageValue = widget.findChild<QLabel*>("telemetryVoltageValue");
+  auto* modeValue = widget.findChild<QLabel*>("telemetryModeValue");
+  auto* homeValidValue = widget.findChild<QLabel*>("telemetryHomeValidValue");
+  auto* timestampValue = widget.findChild<QLabel*>("telemetryTimestampValue");
+
+  QVERIFY(latitudeValue != nullptr);
+  QVERIFY(voltageValue != nullptr);
+  QVERIFY(modeValue != nullptr);
+  QVERIFY(homeValidValue != nullptr);
+  QVERIFY(timestampValue != nullptr);
+
+  QCOMPARE(latitudeValue->text(), QString("-35.363262"));
+  QCOMPARE(voltageValue->text(), QString("12.60 V"));
+  QCOMPARE(modeValue->text(), QString("STABILIZED"));
+  QCOMPARE(homeValidValue->text(), QString("True"));
+  QVERIFY(timestampValue->text().contains("UTC"));
 }
 
 void ShellWidgetTests::rightSidebarShowsControlAndTelemetryTabs() {

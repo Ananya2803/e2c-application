@@ -1,5 +1,6 @@
 #include "ui/main_window/MainWindow.h"
 
+#include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
 #include "ui/dialogs/AddAssetDialog.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/MapWorkspacePanel.h"
@@ -11,15 +12,33 @@
 
 #include <QFont>
 #include <QLabel>
+#include <QUuid>
 #include <QStackedWidget>
 #include <QSplitter>
+#include <QTimer>
 #include <QtGlobal>
 #include <QVBoxLayout>
 #include <QWidget>
 
 namespace e2c::ui::main_window {
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+namespace {
+
+bool assetLinksMatch(const models::AssetLink& lhs, const models::AssetLink& rhs) {
+  if (!lhs.id.isEmpty() && !rhs.id.isEmpty()) {
+    return lhs.id == rhs.id;
+  }
+
+  return lhs.callsign == rhs.callsign && lhs.assetTypeId == rhs.assetTypeId &&
+         lhs.sysId == rhs.sysId && lhs.linkType == rhs.linkType && lhs.targetIp == rhs.targetIp &&
+         lhs.port == rhs.port;
+}
+
+} // namespace
+
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent),
+      vehicleCommandApi_(std::make_unique<infrastructure::vehicle::QGrpcVehicleCommandApi>()) {
   setWindowTitle("e2c");
   resize(1600, 920);
   setCentralWidget(buildCentralShell());
@@ -32,12 +51,17 @@ QWidget* MainWindow::buildCentralShell() {
   layout->setContentsMargins(theme::kShellPadding, theme::kShellPadding, theme::kShellPadding,
                              theme::kShellPadding);
   layout->setSpacing(theme::kShellSpacing);
-  auto* topBar = new shell::TopBarWidget(root);
-  connect(topBar, &shell::TopBarWidget::currentViewChanged, this,
+  topBar_ = new shell::TopBarWidget(root);
+  connect(topBar_, &shell::TopBarWidget::currentViewChanged, this,
           &MainWindow::setCurrentWorkspaceView);
-  layout->addWidget(topBar);
+  layout->addWidget(topBar_);
   layout->addWidget(buildWorkspace(), 1);
   layout->addWidget(new shell::StatusStripWidget(root));
+
+  telemetryRefreshTimer_ = new QTimer(root);
+  telemetryRefreshTimer_->setInterval(500);
+  connect(telemetryRefreshTimer_, &QTimer::timeout, this, &MainWindow::refreshTelemetryPanel);
+  telemetryRefreshTimer_->start();
 
   return root;
 }
@@ -163,12 +187,53 @@ void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
 }
 
 void MainWindow::showAddAssetDialog() {
-  dialogs::AddAssetDialog dialog(this);
+  dialogs::AddAssetDialog dialog(vehicleCommandApi_.get(), this);
   if (dialog.exec() != QDialog::Accepted || assetPanel_ == nullptr) {
     return;
   }
 
-  assetPanel_->addAsset(dialog.assetLink());
+  auto asset = dialog.assetLink();
+  if (asset.id.isEmpty()) {
+    asset.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  }
+  assetPanel_->addAsset(asset);
+  connectedAsset_ = asset;
+  if (topBar_ != nullptr) {
+    topBar_->setLinkStatus(QString("connected to %1").arg(asset.callsign));
+  }
+  refreshTelemetryPanel();
+}
+
+void MainWindow::refreshTelemetryPanel() {
+  if (rightSidebar_ == nullptr || vehicleCommandApi_ == nullptr) {
+    return;
+  }
+
+  if (assetPanel_ == nullptr) {
+    rightSidebar_->clearTelemetry();
+    return;
+  }
+
+  const auto telemetry = vehicleCommandApi_->latestTelemetry();
+  if (!telemetry.has_value()) {
+    if (connectedAsset_.has_value()) {
+      connectedAsset_.reset();
+      if (topBar_ != nullptr) {
+        topBar_->setLinkStatus("disconnected");
+      }
+    }
+    rightSidebar_->clearTelemetry();
+    return;
+  }
+
+  const auto selectedAsset = assetPanel_->selectedAsset();
+  if (!selectedAsset.has_value() || !connectedAsset_.has_value() ||
+      !assetLinksMatch(*selectedAsset, *connectedAsset_)) {
+    rightSidebar_->clearTelemetry();
+    return;
+  }
+
+  rightSidebar_->setTelemetry(*telemetry);
 }
 
 } // namespace e2c::ui::main_window

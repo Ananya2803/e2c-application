@@ -6,11 +6,9 @@ source "$ROOT_DIR/scripts/lib/common.sh"
 BUILD_TYPE="Debug"
 BUILD_DIR=""
 PREFIX_PATH="${CMAKE_PREFIX_PATH:-}"
-GRPC_ROOT="${E2C_GRPC_ROOT:-$ROOT_DIR/.deps/grpc}"
 JOBS=""
 RUN_APP=1
 RUN_TESTS=1
-SETUP_GRPC=1
 
 # usage prints the help message describing supported command-line options for ./scripts/build.sh.
 usage() {
@@ -22,9 +20,7 @@ Options:
   --release            Configure a Release build
   --build-dir <path>   Override the build directory
   --prefix <path>      Set CMAKE_PREFIX_PATH for Qt discovery
-  --grpc-root <path>   Override the repo-local gRPC install prefix
   --jobs <count>       Build with a specific parallel job count
-  --skip-grpc-setup    Reuse the configured local gRPC path without bootstrapping it
   --no-tests           Build without running the test suite
   --no-run             Build without launching the app
   --help               Show this help text
@@ -108,18 +104,9 @@ while [[ $# -gt 0 ]]; do
     PREFIX_PATH="$2"
     shift 2
     ;;
-  --grpc-root)
-    e2c_require_option_value "$1" "${2-}"
-    GRPC_ROOT="$2"
-    shift 2
-    ;;
   --jobs)
     JOBS="$2"
     shift 2
-    ;;
-  --skip-grpc-setup)
-    SETUP_GRPC=0
-    shift
     ;;
   --no-tests)
     RUN_TESTS=0
@@ -145,14 +132,8 @@ if [[ -z "$BUILD_DIR" ]]; then
   BUILD_DIR="$ROOT_DIR/build/$(printf '%s' "$BUILD_TYPE" | tr '[:upper:]' '[:lower:]')"
 fi
 
-GRPC_ROOT="$(e2c_normalize_path_from_root "$GRPC_ROOT")"
-
 if [[ -z "$JOBS" ]]; then
   JOBS="$(e2c_detect_jobs)"
-fi
-
-if [[ "$SETUP_GRPC" -eq 1 ]]; then
-  "$ROOT_DIR/scripts/setup-grpc.sh" --install-dir "$GRPC_ROOT" --jobs "$JOBS"
 fi
 
 APP_NAME="$(project_name)"
@@ -171,8 +152,6 @@ CONFIGURE_ARGS=(
   -S "$ROOT_DIR"
   -B "$BUILD_DIR"
   -DCMAKE_BUILD_TYPE="$BUILD_TYPE"
-  -DE2C_ENABLE_GRPC=ON
-  -DE2C_GRPC_ROOT="$GRPC_ROOT"
 )
 
 if [[ -n "$PREFIX_PATH" ]]; then

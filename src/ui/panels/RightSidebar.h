@@ -1,12 +1,14 @@
 #pragma once
 
+#include "application/vehicle/VehicleCommandApi.h"
 #include "ui/models/AssetLink.h"
 
 #include <QWidget>
 
 namespace e2c::ui::panels {
 class ControlPanel;
-}
+class TelemetryPanel;
+} // namespace e2c::ui::panels
 
 namespace e2c::ui::panels {
 
@@ -18,6 +20,8 @@ public:
 
   void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
+  void clearTelemetry();
+  void setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry);
 
 signals:
   void controlActionRequested(const QString& actionId, const models::AssetLink& asset);
@@ -25,6 +29,7 @@ signals:
 
 private:
   ControlPanel* controlPanel_ = nullptr;
+  TelemetryPanel* telemetryPanel_ = nullptr;
 };
 
 } // namespace e2c::ui::panels
