@@ -62,9 +62,8 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
     filterTabs_->setTabData(tabIndex, QString::fromStdString(assetType.id));
   }
 
-  connect(filterTabs_, &QTabBar::currentChanged, this, [this](int index) {
-    refreshAssetList(filterTabs_->tabData(index).toString());
-  });
+  connect(filterTabs_, &QTabBar::currentChanged, this,
+          [this](int index) { refreshAssetList(filterTabs_->tabData(index).toString()); });
   rosterLayout->addWidget(filterTabs_);
 
   assetList_ = new QListWidget(rosterBox);
