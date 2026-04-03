@@ -16,6 +16,8 @@ public:
   explicit MapWorkspacePanel(QWidget* parent = nullptr);
 
   void setAssetLocation(const models::AssetLink& asset, double latitude, double longitude);
+  void setAssetHomeLocation(const models::AssetLink& asset, double latitude, double longitude);
+  void clearAssetHomeLocation(const models::AssetLink& asset);
   void setSelectedAsset(const models::AssetLink& asset);
   void clearPlotPoints();
   const std::vector<domain::navigation::GeoPoint>& plottedWaypoints() const;

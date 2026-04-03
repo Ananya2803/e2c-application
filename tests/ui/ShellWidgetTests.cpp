@@ -319,32 +319,40 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QVERIFY(tacticalActions != nullptr);
 
   widget.setSelectedAsset({"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550});
-  QCOMPARE(modeSelector->count(), 4);
+  QCOMPARE(modeSelector->count(), 3);
   QCOMPARE(modeSelector->itemText(0), QString("Loiter"));
-  QCOMPARE(modeSelector->itemText(3), QString("RTL"));
+  QCOMPARE(modeSelector->itemText(2), QString("RTL"));
   QVERIFY(tacticalActions->button("takeoff") != nullptr);
   QVERIFY(tacticalActions->button("rtl") != nullptr);
   QCOMPARE(tacticalActions->button("takeoff")->text(), QString("Takeoff"));
   QCOMPARE(tacticalActions->button("rtl")->text(), QString("RTL"));
   QVERIFY(tacticalActions->button("startPatrol") == nullptr);
+  QVERIFY(modeSelector->findText("Guided") < 0);
 
   widget.setSelectedAsset({"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760});
+  QCOMPARE(modeSelector->count(), 3);
   QCOMPARE(modeSelector->itemText(0), QString("Patrol"));
-  QCOMPARE(modeSelector->itemText(3), QString("RTB"));
+  QCOMPARE(modeSelector->itemText(2), QString("RTB"));
   QVERIFY(tacticalActions->button("startPatrol") != nullptr);
   QVERIFY(tacticalActions->button("rtb") != nullptr);
   QCOMPARE(tacticalActions->button("startPatrol")->text(), QString("Start Patrol"));
   QCOMPARE(tacticalActions->button("rtb")->text(), QString("RTB"));
   QVERIFY(tacticalActions->button("takeoff") == nullptr);
+  QVERIFY(tacticalActions->button("intercept") == nullptr);
+  QVERIFY(modeSelector->findText("Intercept") < 0);
 
   widget.setSelectedAsset({"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200});
+  QCOMPARE(modeSelector->count(), 3);
   QCOMPARE(modeSelector->itemText(0), QString("Survey"));
-  QCOMPARE(modeSelector->itemText(3), QString("Dive"));
+  QCOMPARE(modeSelector->itemText(2), QString("Surface"));
   QVERIFY(tacticalActions->button("surface") != nullptr);
   QVERIFY(tacticalActions->button("abortDive") != nullptr);
   QCOMPARE(tacticalActions->button("surface")->text(), QString("Surface"));
   QCOMPARE(tacticalActions->button("abortDive")->text(), QString("Abort Dive"));
   QVERIFY(tacticalActions->button("startPatrol") == nullptr);
+  QVERIFY(tacticalActions->button("diveToDepth") == nullptr);
+  QVERIFY(tacticalActions->button("pingSonar") == nullptr);
+  QVERIFY(modeSelector->findText("Dive") < 0);
 
   widget.clearSelectedAsset();
   QCOMPARE(modeSelector->count(), 0);

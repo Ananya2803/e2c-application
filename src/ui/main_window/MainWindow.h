@@ -42,9 +42,14 @@ private:
   QWidget* buildWorkspace();
   void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
+  void handleControlAction(const QString& actionId, const models::AssetLink& asset);
+  void handleModeChange(const QString& mode, const models::AssetLink& asset);
+  void handleMapWaypointPlotted(double latitude, double longitude);
   void refreshTelemetryPanel();
   AssetConnection* findConnection(const models::AssetLink& asset);
   const AssetConnection* findConnection(const models::AssetLink& asset) const;
+  void showCommandResult(const QString& commandLabel, const models::AssetLink& asset,
+                         const application::vehicle::CommandResult& result);
   void updateLinkStatus();
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
@@ -55,6 +60,7 @@ private:
   QStackedWidget* workspaceStack_ = nullptr;
   QHash<QString, QWidget*> workspacesById_;
   std::vector<AssetConnection> assetConnections_;
+  std::optional<models::AssetLink> pendingHomePointSelectionAsset_;
   std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
 };
 

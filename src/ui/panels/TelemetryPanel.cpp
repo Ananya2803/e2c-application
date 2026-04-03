@@ -339,8 +339,8 @@ void TelemetryPanel::clearTelemetry() {
 void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
   clearTelemetry();
 
-  if (speedValueLabel_ != nullptr) {
-    speedValueLabel_->setText("--");
+  if (speedValueLabel_ != nullptr && telemetry.groundSpeedMetersPerSecond.has_value()) {
+    speedValueLabel_->setText(QString::number(*telemetry.groundSpeedMetersPerSecond, 'f', 2));
   }
   if (altitudeValueLabel_ != nullptr && telemetry.absoluteAltitudeMeters.has_value()) {
     altitudeValueLabel_->setText(QString::number(*telemetry.absoluteAltitudeMeters, 'f', 2));

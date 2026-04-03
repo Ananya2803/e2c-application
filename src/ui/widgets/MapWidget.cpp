@@ -158,6 +158,21 @@ QString buildMapHtml(double latitude, double longitude) {
         font-weight: 700;
       }
 
+      .home-marker {
+        width: 32px;
+        height: 32px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .home-marker svg {
+        width: 32px;
+        height: 32px;
+        overflow: visible;
+        filter: drop-shadow(0 8px 18px rgba(8, 15, 30, 0.38));
+      }
+
       @keyframes asset-pulse {
         0% {
           opacity: 0.65;
@@ -196,8 +211,6 @@ QString buildMapHtml(double latitude, double longitude) {
     <script>
       const initialLatitude = %1;
       const initialLongitude = %2;
-      const homeLatitude = %4;
-      const homeLongitude = %5;
       const map = L.map('map', {
         zoomControl: false,
         attributionControl: true
@@ -229,8 +242,26 @@ QString buildMapHtml(double latitude, double longitude) {
         iconSize: [34, 34],
         iconAnchor: [17, 17]
       });
+      const homeMarkerIcon = L.divIcon({
+        className: '',
+        html: `
+          <div class="home-marker" aria-label="Home position">
+            <svg viewBox="0 0 64 64" role="img" focusable="false">
+              <path d="M12 31L32 14L52 31V53H38V41H26V53H12Z"
+                    fill="#f8fafc"
+                    stroke="#f97316"
+                    stroke-width="3"
+                    stroke-linejoin="round"></path>
+              <circle cx="32" cy="32" r="25" fill="none" stroke="#f97316" stroke-width="2"
+                      stroke-dasharray="4 5" opacity="0.65"></circle>
+            </svg>
+          </div>`,
+        iconSize: [32, 32],
+        iconAnchor: [16, 0]
+      });
 
       const routeLayer = L.layerGroup().addTo(map);
+      const homeLayer = L.layerGroup().addTo(map);
       const routePolyline = L.polyline([], {
         color: '#0ea5e9',
         weight: 3,
@@ -238,6 +269,7 @@ QString buildMapHtml(double latitude, double longitude) {
         dashArray: '8 8'
       }).addTo(map);
       const assetMarkers = new Map();
+      const homeMarkers = new Map();
       const routePoints = [];
       const plotPointButton = document.getElementById('plotPointButton');
       const assetTransitionDurationMs = 650;
@@ -318,6 +350,11 @@ QString buildMapHtml(double latitude, double longitude) {
         tooltipContent.textContent = callsign;
         return tooltipContent;
       };
+      const buildHomeTooltipContent = (callsign) => {
+        const tooltipContent = document.createElement('span');
+        tooltipContent.textContent = callsign ? `${callsign} home` : 'Home';
+        return tooltipContent;
+      };
       const ensureAssetMarker = (assetId, callsign, latitude, longitude) => {
         if (assetMarkers.has(assetId)) {
           const markerEntry = assetMarkers.get(assetId);
@@ -331,13 +368,45 @@ QString buildMapHtml(double latitude, double longitude) {
 
         const marker = L.marker([latitude, longitude], {
           icon: assetMarkerIcon,
-          keyboard: false
+          keyboard: false,
+          zIndexOffset: 1000
         }).addTo(map);
         marker.bindTooltip(buildTooltipContent(callsign), { direction: 'top' });
 
         const markerEntry = { marker, callsign };
         assetMarkers.set(assetId, markerEntry);
         return markerEntry;
+      };
+      const ensureHomeMarker = (assetId, callsign, latitude, longitude) => {
+        if (homeMarkers.has(assetId)) {
+          const markerEntry = homeMarkers.get(assetId);
+          if (markerEntry.callsign !== callsign) {
+            markerEntry.callsign = callsign;
+            markerEntry.marker.unbindTooltip();
+            markerEntry.marker.bindTooltip(buildHomeTooltipContent(callsign), {
+              direction: 'top'
+            });
+          }
+          return markerEntry;
+        }
+
+        const marker = L.marker([latitude, longitude], {
+          icon: homeMarkerIcon,
+          keyboard: false,
+          zIndexOffset: -1000
+        }).addTo(homeLayer);
+        marker.bindTooltip(buildHomeTooltipContent(callsign), { direction: 'top' });
+
+        const markerEntry = { marker, callsign };
+        homeMarkers.set(assetId, markerEntry);
+        return markerEntry;
+      };
+      const getActiveHomeMarkerEntry = () => {
+        if (activeAssetId && homeMarkers.has(activeAssetId)) {
+          return homeMarkers.get(activeAssetId);
+        }
+
+        return null;
       };
       const buildRoutePointIcon = (index) => L.divIcon({
         className: '',
@@ -424,6 +493,28 @@ QString buildMapHtml(double latitude, double longitude) {
           });
         }
       };
+      window.upsertHomeLocation = ({ id, callsign, latitude, longitude }) => {
+        if (!id) {
+          return;
+        }
+
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 ||
+            latitude > 90 || longitude < -180 || longitude > 180) {
+          return;
+        }
+
+        const markerEntry = ensureHomeMarker(id, callsign || id, latitude, longitude);
+        markerEntry.marker.setLatLng(L.latLng(latitude, longitude));
+      };
+      window.clearHomeLocation = (assetId) => {
+        if (!assetId || !homeMarkers.has(assetId)) {
+          return;
+        }
+
+        const markerEntry = homeMarkers.get(assetId);
+        homeLayer.removeLayer(markerEntry.marker);
+        homeMarkers.delete(assetId);
+      };
 
       window.zoomMapIn = () => map.zoomIn();
       window.zoomMapOut = () => map.zoomOut();
@@ -461,8 +552,14 @@ QString buildMapHtml(double latitude, double longitude) {
         updateRoutePath();
       };
       window.addRoutePoint = (latitude, longitude) => addRoutePoint(latitude, longitude);
-      window.goHome = () => map.setView([homeLatitude, homeLongitude], %6,
-                                        { animate: true });
+      window.goHome = () => {
+        const activeHomeMarkerEntry = getActiveHomeMarkerEntry();
+        if (!activeHomeMarkerEntry) {
+          return;
+        }
+
+        map.setView(activeHomeMarkerEntry.marker.getLatLng(), %3, { animate: true });
+      };
 
       document.getElementById('zoomInButton').addEventListener('click',
                                                                window.zoomMapIn);
@@ -505,9 +602,6 @@ QString buildMapHtml(double latitude, double longitude) {
 )HTML")
       .arg(latitude, 0, 'f', 6)
       .arg(longitude, 0, 'f', 6)
-      .arg(kDefaultZoom)
-      .arg(kDefaultLatitude, 0, 'f', 6)
-      .arg(kDefaultLongitude, 0, 'f', 6)
       .arg(kDefaultZoom);
 }
 
@@ -525,6 +619,7 @@ MapWidget::MapWidget(QWidget* parent)
     if (ok) {
       syncActiveAsset();
       syncAllAssetLocations();
+      syncAllAssetHomeLocations();
     }
   });
 
@@ -555,6 +650,29 @@ void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign
   }
 }
 
+void MapWidget::setAssetHomeLocation(const QString& assetId, const QString& callsign,
+                                     double latitude, double longitude) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  homeMarkerStates_[assetId] = HomeMarkerState{callsign, latitude, longitude};
+  if (mapReady_) {
+    syncAssetHomeLocation(assetId);
+  }
+}
+
+void MapWidget::clearAssetHomeLocation(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  homeMarkerStates_.remove(assetId);
+  if (mapReady_) {
+    runMapScript(QStringLiteral("window.clearHomeLocation(%1);").arg(toJsStringLiteral(assetId)));
+  }
+}
+
 void MapWidget::setActiveAsset(const QString& assetId) {
   activeAssetId_ = assetId;
 
@@ -566,6 +684,28 @@ void MapWidget::setActiveAsset(const QString& assetId) {
 
   if (mapReady_) {
     syncActiveAsset();
+  }
+}
+
+void MapWidget::syncAssetHomeLocation(const QString& assetId) {
+  if (!homeMarkerStates_.contains(assetId)) {
+    return;
+  }
+
+  const auto& markerState = homeMarkerStates_[assetId];
+  const QString scriptPayload =
+      QString::fromUtf8(QJsonDocument(QJsonObject{{"id", assetId},
+                                                  {"callsign", markerState.callsign},
+                                                  {"latitude", markerState.latitude},
+                                                  {"longitude", markerState.longitude}})
+                            .toJson(QJsonDocument::Compact));
+  runMapScript(QStringLiteral("window.upsertHomeLocation(%1);").arg(scriptPayload));
+}
+
+void MapWidget::syncAllAssetHomeLocations() {
+  for (auto markerStateIt = homeMarkerStates_.cbegin(); markerStateIt != homeMarkerStates_.cend();
+       ++markerStateIt) {
+    syncAssetHomeLocation(markerStateIt.key());
   }
 }
 

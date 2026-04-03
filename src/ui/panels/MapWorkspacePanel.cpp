@@ -34,6 +34,29 @@ void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double 
   mapWidget_->setAssetLocation(asset.id, asset.callsign, latitude, longitude);
 }
 
+void MapWorkspacePanel::setAssetHomeLocation(const models::AssetLink& asset, double latitude,
+                                             double longitude) {
+  if (mapWidget_ == nullptr || asset.id.isEmpty()) {
+    return;
+  }
+
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
+      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+    return;
+  }
+
+  const QString markerLabel = asset.callsign.trimmed().isEmpty() ? asset.id : asset.callsign;
+  mapWidget_->setAssetHomeLocation(asset.id, markerLabel, latitude, longitude);
+}
+
+void MapWorkspacePanel::clearAssetHomeLocation(const models::AssetLink& asset) {
+  if (mapWidget_ == nullptr || asset.id.isEmpty()) {
+    return;
+  }
+
+  mapWidget_->clearAssetHomeLocation(asset.id);
+}
+
 void MapWorkspacePanel::setSelectedAsset(const models::AssetLink& asset) {
   if (mapWidget_ == nullptr || asset.id.isEmpty()) {
     return;
