@@ -470,6 +470,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
       result = {false, "Live vehicle position is unavailable, so home cannot be set here."};
     } else {
       result = connection->api->setHome(*currentPosition);
+      if (result.accepted && mapWorkspacePanel_ != nullptr) {
+        mapWorkspacePanel_->setAssetHomeLocation(asset, currentPosition->latitude,
+                                                 currentPosition->longitude);
+      }
     }
   } else if (actionId == "homeRtl" || actionId == "rtl" || actionId == "rtb") {
     result = connection->api->setReturnMode();
@@ -562,6 +566,9 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
   }
 
   const auto result = connection->api->setHome({latitude, longitude, altitudeMeters});
+  if (result.accepted && mapWorkspacePanel_ != nullptr) {
+    mapWorkspacePanel_->setAssetHomeLocation(asset, latitude, longitude);
+  }
   showCommandResult("Set Home", asset, result);
   if (result.accepted) {
     refreshTelemetryPanel();
@@ -592,6 +599,13 @@ void MainWindow::refreshTelemetryPanel() {
 
       mapWorkspacePanel_->setAssetLocation(assetConnection.asset, *telemetry->latitudeDeg,
                                            *telemetry->longitudeDeg);
+
+      if (telemetry->homeValid.has_value() && !*telemetry->homeValid) {
+        mapWorkspacePanel_->clearAssetHomeLocation(assetConnection.asset);
+      } else if (telemetry->homeLatitudeDeg.has_value() && telemetry->homeLongitudeDeg.has_value()) {
+        mapWorkspacePanel_->setAssetHomeLocation(assetConnection.asset, *telemetry->homeLatitudeDeg,
+                                                 *telemetry->homeLongitudeDeg);
+      }
     }
   }
 
