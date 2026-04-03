@@ -9,6 +9,7 @@
 #include <memory>
 
 class QStackedWidget;
+class QTimer;
 
 namespace e2c::ui::panels {
 class AssetRosterPanel;
@@ -32,10 +33,12 @@ private:
   QWidget* buildWorkspace();
   void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
+  void refreshTelemetryPanel();
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
   panels::RightSidebar* rightSidebar_ = nullptr;
   shell::TopBarWidget* topBar_ = nullptr;
+  QTimer* telemetryRefreshTimer_ = nullptr;
   QStackedWidget* workspaceStack_ = nullptr;
   QHash<QString, QWidget*> workspacesById_;
   std::unique_ptr<application::vehicle::VehicleCommandApi> vehicleCommandApi_;

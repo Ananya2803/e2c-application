@@ -44,6 +44,7 @@ public:
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) override;
   application::vehicle::CommandResult startMission() override;
   application::vehicle::CommandResult deleteMission() override;
+  std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry() const override;
 
 private:
   application::vehicle::CommandResult notImplemented(const char* actionName) const;

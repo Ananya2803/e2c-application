@@ -23,18 +23,19 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
           &RightSidebar::controlActionRequested);
   connect(controlPanel_, &ControlPanel::modeChangeRequested, this,
           &RightSidebar::modeChangeRequested);
+  telemetryPanel_ = new TelemetryPanel(tabs);
   tabs->addTab(controlPanel_, "Control");
-  tabs->addTab(new TelemetryPanel(tabs), "Telemetry");
+  tabs->addTab(telemetryPanel_, "Telemetry");
 
   layout->addWidget(tabs);
 }
 
 void RightSidebar::clearSelectedAsset() {
-  if (controlPanel_ == nullptr) {
-    return;
+  if (controlPanel_ != nullptr) {
+    controlPanel_->clearSelectedAsset();
   }
 
-  controlPanel_->clearSelectedAsset();
+  clearTelemetry();
 }
 
 void RightSidebar::setSelectedAsset(const models::AssetLink& asset) {
@@ -43,6 +44,22 @@ void RightSidebar::setSelectedAsset(const models::AssetLink& asset) {
   }
 
   controlPanel_->setSelectedAsset(asset);
+}
+
+void RightSidebar::clearTelemetry() {
+  if (telemetryPanel_ == nullptr) {
+    return;
+  }
+
+  telemetryPanel_->clearTelemetry();
+}
+
+void RightSidebar::setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
+  if (telemetryPanel_ == nullptr) {
+    return;
+  }
+
+  telemetryPanel_->setTelemetry(telemetry);
 }
 
 } // namespace e2c::ui::panels

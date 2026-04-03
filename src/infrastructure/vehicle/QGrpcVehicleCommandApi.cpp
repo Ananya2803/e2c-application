@@ -13,10 +13,12 @@
 #include <QtCore/QEventLoop>
 #include <QtCore/QObject>
 #include <QtCore/QPointer>
+#include <QtCore/QTimer>
 #include <QtCore/QUrl>
 
 #include <chrono>
 #include <cstdint>
+#include <limits>
 #include <utility>
 
 namespace e2c::infrastructure::vehicle {
@@ -51,7 +53,6 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
   disconnect();
 
   QGrpcChannelOptions channelOptions;
-  channelOptions.setDeadlineTimeout(kConnectTimeout);
 
   auto channel = std::make_shared<QGrpcHttp2Channel>(endpoint, channelOptions);
   auto client = std::make_unique<drone::DroneService::Client>();
@@ -60,7 +61,6 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
   }
 
   QGrpcCallOptions callOptions;
-  callOptions.setDeadlineTimeout(kConnectTimeout);
 
   drone::FetchTelemetryStreamRequest request;
   request.setRateHz(kTelemetryHandshakeRateHz);
@@ -75,9 +75,22 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
   QEventLoop eventLoop;
   QObject handshakeContext;
   bool handshakeComplete = false;
+  QTimer handshakeTimer;
+  handshakeTimer.setSingleShot(true);
+
+  QObject::connect(&handshakeTimer, &QTimer::timeout, &handshakeContext, [&]() {
+    if (handshakeComplete) {
+      return;
+    }
+
+    result = makeRejectedResult(
+        QString("Telemetry stream handshake timed out for %1.").arg(endpoint.authority()));
+    eventLoop.quit();
+  });
 
   QObject::connect(
       telemetryStream.get(), &QGrpcServerStream::messageReceived, &handshakeContext, [&]() {
+        handshakeTimer.stop();
         const auto response = telemetryStream->read<drone::FetchTelemetryStreamResponse>();
         if (!response.has_value()) {
           result =
@@ -119,15 +132,18 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
                   ? QString("Telemetry stream handshake failed for %1.").arg(endpoint.authority())
                   : status.message();
           result = makeRejectedResult(errorMessage);
+          handshakeTimer.stop();
           eventLoop.quit();
           return;
         }
 
         result = makeRejectedResult(
             "The telemetry stream closed before the first telemetry packet arrived.");
+        handshakeTimer.stop();
         eventLoop.quit();
       });
 
+  handshakeTimer.start(kConnectTimeout);
   eventLoop.exec();
 
   if (!result.accepted) {
@@ -220,6 +236,75 @@ CommandResult QGrpcVehicleCommandApi::startMission() {
 
 CommandResult QGrpcVehicleCommandApi::deleteMission() {
   return notImplemented("Delete mission");
+}
+
+std::optional<application::vehicle::TelemetrySnapshot> QGrpcVehicleCommandApi::latestTelemetry() const {
+  if (!latestTelemetry_.has_value()) {
+    return std::nullopt;
+  }
+
+  const auto& telemetry = *latestTelemetry_;
+  application::vehicle::TelemetrySnapshot snapshot;
+
+  if (telemetry.hasPosition()) {
+    const auto& position = telemetry.position();
+    snapshot.latitudeDeg = position.latDeg();
+    snapshot.longitudeDeg = position.lonDeg();
+    snapshot.absoluteAltitudeMeters = position.absAltM();
+    snapshot.relativeAltitudeMeters = position.relAltM();
+  }
+
+  if (telemetry.hasBattery()) {
+    const auto& battery = telemetry.battery();
+    snapshot.voltageVolts = battery.voltageV();
+    snapshot.remainingPercent = battery.remainingPercent();
+  }
+
+  auto parseCounterBytes = [](const QByteArray& bytes) -> int {
+    if (bytes.isEmpty()) {
+      return 0;
+    }
+
+    bool ok = false;
+    const int textValue = QString::fromLatin1(bytes).trimmed().toInt(&ok);
+    if (ok) {
+      return textValue;
+    }
+
+    int rawValue = 0;
+    for (unsigned char byte : bytes) {
+      rawValue = (rawValue << 8) | byte;
+    }
+    return rawValue;
+  };
+
+  if (telemetry.hasGpsInfo()) {
+    const auto& gpsInfo = telemetry.gpsInfo();
+    snapshot.gpsFixType = parseCounterBytes(gpsInfo.fixType());
+    snapshot.satellites = parseCounterBytes(gpsInfo.numSatellites());
+    snapshot.hdop = gpsInfo.hdop();
+    snapshot.vdop = gpsInfo.vdop();
+  }
+
+  if (telemetry.hasAttitude()) {
+    const auto& attitude = telemetry.attitude();
+    snapshot.rollDeg = attitude.rollDeg();
+    snapshot.pitchDeg = attitude.pitchDeg();
+    snapshot.yawDeg = attitude.yawDeg();
+  }
+
+  if (telemetry.hasHomePosition()) {
+    const auto& homePosition = telemetry.homePosition();
+    snapshot.homeLatitudeDeg = homePosition.latDeg();
+    snapshot.homeLongitudeDeg = homePosition.lonDeg();
+    snapshot.homeAltitudeMeters = homePosition.altM();
+    snapshot.homeValid = homePosition.valid() != 0;
+  }
+
+  snapshot.flightMode = telemetry.flightMode().toStdString();
+  snapshot.timestampMs = telemetry.timestampMs();
+
+  return snapshot;
 }
 
 CommandResult QGrpcVehicleCommandApi::notImplemented(const char* actionName) const {

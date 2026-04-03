@@ -14,6 +14,7 @@
 #include <QLabel>
 #include <QStackedWidget>
 #include <QSplitter>
+#include <QTimer>
 #include <QtGlobal>
 #include <QVBoxLayout>
 #include <QWidget>
@@ -41,6 +42,11 @@ QWidget* MainWindow::buildCentralShell() {
   layout->addWidget(topBar_);
   layout->addWidget(buildWorkspace(), 1);
   layout->addWidget(new shell::StatusStripWidget(root));
+
+  telemetryRefreshTimer_ = new QTimer(root);
+  telemetryRefreshTimer_->setInterval(500);
+  connect(telemetryRefreshTimer_, &QTimer::timeout, this, &MainWindow::refreshTelemetryPanel);
+  telemetryRefreshTimer_->start();
 
   return root;
 }
@@ -176,6 +182,21 @@ void MainWindow::showAddAssetDialog() {
   if (topBar_ != nullptr) {
     topBar_->setLinkStatus(QString("connected to %1").arg(asset.callsign));
   }
+  refreshTelemetryPanel();
+}
+
+void MainWindow::refreshTelemetryPanel() {
+  if (rightSidebar_ == nullptr || vehicleCommandApi_ == nullptr) {
+    return;
+  }
+
+  const auto telemetry = vehicleCommandApi_->latestTelemetry();
+  if (!telemetry.has_value()) {
+    rightSidebar_->clearTelemetry();
+    return;
+  }
+
+  rightSidebar_->setTelemetry(*telemetry);
 }
 
 } // namespace e2c::ui::main_window
