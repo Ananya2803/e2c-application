@@ -28,7 +28,13 @@ std::vector<models::AssetLink> seedAssets() {
   };
 }
 
-} // namespace
+} /**
+ * @brief Constructs the AssetRosterPanel and initializes its UI and state.
+ *
+ * Initializes the panel's asset list with seed data, builds the UI (section heading,
+ * filter tabs, asset list widget, and "Add New Asset" button), wires selection and
+ * tab-change signals, and sets the initial filter to show all assets.
+ */
 
 AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   assets_ = seedAssets();
@@ -101,6 +107,16 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   refreshAssetList();
 }
 
+/**
+ * @brief Adds an asset to the roster and refreshes the visible asset list.
+ *
+ * If the provided asset has an empty `id`, a new UUID (without braces) is assigned.
+ * The asset is inserted at the front of the internal list, the filter tab is reset
+ * to "All" (tab index 0) while tab signals are blocked, the current selection is cleared,
+ * and the displayed list is refreshed without an asset-type filter.
+ *
+ * @param asset AssetLink to add; a new UUID will be generated if `asset.id` is empty.
+ */
 void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
   auto assetToAdd = asset;
   if (assetToAdd.id.isEmpty()) {
@@ -118,6 +134,11 @@ void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
   refreshAssetList(QString());
 }
 
+/**
+ * @brief Retrieves the currently selected asset from the roster.
+ *
+ * @return std::optional<models::AssetLink> The selected asset when the internal selection index is within range, `std::nullopt` when no asset is selected or the index is out of range.
+ */
 std::optional<models::AssetLink> AssetRosterPanel::selectedAsset() const {
   if (selectedAssetIndex_ < 0 || selectedAssetIndex_ >= static_cast<int>(assets_.size())) {
     return std::nullopt;
