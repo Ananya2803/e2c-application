@@ -1,12 +1,14 @@
 #pragma once
 
 #include "application/vehicle/VehicleCommandApi.h"
+#include "ui/models/AssetLink.h"
 
 #include <QHash>
 #include <QMainWindow>
 #include <QString>
 
 #include <memory>
+#include <optional>
 
 class QStackedWidget;
 class QTimer;
@@ -42,6 +44,7 @@ private:
   QStackedWidget* workspaceStack_ = nullptr;
   QHash<QString, QWidget*> workspacesById_;
   std::unique_ptr<application::vehicle::VehicleCommandApi> vehicleCommandApi_;
+  std::optional<models::AssetLink> connectedAsset_;
 };
 
 } // namespace e2c::ui::main_window

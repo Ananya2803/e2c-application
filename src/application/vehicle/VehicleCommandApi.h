@@ -16,25 +16,25 @@ struct CommandResult {
 };
 
 struct TelemetrySnapshot {
-  double latitudeDeg = 0.0;
-  double longitudeDeg = 0.0;
-  double absoluteAltitudeMeters = 0.0;
-  double relativeAltitudeMeters = 0.0;
-  double voltageVolts = 0.0;
-  double remainingPercent = 0.0;
-  int gpsFixType = 0;
-  int satellites = 0;
-  double hdop = 0.0;
-  double vdop = 0.0;
-  double rollDeg = 0.0;
-  double pitchDeg = 0.0;
-  double yawDeg = 0.0;
-  double homeLatitudeDeg = 0.0;
-  double homeLongitudeDeg = 0.0;
-  double homeAltitudeMeters = 0.0;
-  bool homeValid = false;
-  std::string flightMode;
-  std::uint64_t timestampMs = 0;
+  std::optional<double> latitudeDeg;
+  std::optional<double> longitudeDeg;
+  std::optional<double> absoluteAltitudeMeters;
+  std::optional<double> relativeAltitudeMeters;
+  std::optional<double> voltageVolts;
+  std::optional<double> remainingPercent;
+  std::optional<int> gpsFixType;
+  std::optional<int> satellites;
+  std::optional<double> hdop;
+  std::optional<double> vdop;
+  std::optional<double> rollDeg;
+  std::optional<double> pitchDeg;
+  std::optional<double> yawDeg;
+  std::optional<double> homeLatitudeDeg;
+  std::optional<double> homeLongitudeDeg;
+  std::optional<double> homeAltitudeMeters;
+  std::optional<bool> homeValid;
+  std::optional<std::string> flightMode;
+  std::optional<std::uint64_t> timestampMs;
 };
 
 class VehicleCommandApi {
@@ -49,7 +49,7 @@ public:
   virtual CommandResult takeoff(double altitudeMeters) = 0;
   virtual CommandResult setLandMode() = 0;
   virtual CommandResult setReturnMode() = 0;
-  virtual CommandResult setholdMode() = 0;
+  virtual CommandResult setHoldMode() = 0;
   virtual CommandResult setMissionMode() = 0;
   virtual CommandResult setGuidedMode() = 0;
 

@@ -103,7 +103,9 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 
 void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
   assets_.push_back(asset);
-  selectedAssetIndex_ = static_cast<int>(assets_.size()) - 1;
+  if (currentFilterAssetTypeId_.isEmpty() || asset.assetTypeId == currentFilterAssetTypeId_) {
+    selectedAssetIndex_ = static_cast<int>(assets_.size()) - 1;
+  }
   refreshAssetList(currentFilterAssetTypeId_);
 }
 

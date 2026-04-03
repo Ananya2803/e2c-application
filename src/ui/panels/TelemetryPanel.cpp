@@ -337,69 +337,73 @@ void TelemetryPanel::clearTelemetry() {
 }
 
 void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
+  clearTelemetry();
+
   if (speedValueLabel_ != nullptr) {
     speedValueLabel_->setText("--");
   }
-  if (altitudeValueLabel_ != nullptr) {
-    altitudeValueLabel_->setText(QString::number(telemetry.absoluteAltitudeMeters, 'f', 2));
+  if (altitudeValueLabel_ != nullptr && telemetry.absoluteAltitudeMeters.has_value()) {
+    altitudeValueLabel_->setText(QString::number(*telemetry.absoluteAltitudeMeters, 'f', 2));
   }
-  if (pitchValueLabel_ != nullptr) {
-    pitchValueLabel_->setText(QString::number(telemetry.pitchDeg, 'f', 2));
+  if (pitchValueLabel_ != nullptr && telemetry.pitchDeg.has_value()) {
+    pitchValueLabel_->setText(QString::number(*telemetry.pitchDeg, 'f', 2));
   }
-  if (rollValueLabel_ != nullptr) {
-    rollValueLabel_->setText(QString::number(telemetry.rollDeg, 'f', 2));
+  if (rollValueLabel_ != nullptr && telemetry.rollDeg.has_value()) {
+    rollValueLabel_->setText(QString::number(*telemetry.rollDeg, 'f', 2));
   }
 
-  if (latitudeValueLabel_ != nullptr) {
-    latitudeValueLabel_->setText(formatDecimal(telemetry.latitudeDeg, 6));
+  if (latitudeValueLabel_ != nullptr && telemetry.latitudeDeg.has_value()) {
+    latitudeValueLabel_->setText(formatDecimal(*telemetry.latitudeDeg, 6));
   }
-  if (longitudeValueLabel_ != nullptr) {
-    longitudeValueLabel_->setText(formatDecimal(telemetry.longitudeDeg, 6));
+  if (longitudeValueLabel_ != nullptr && telemetry.longitudeDeg.has_value()) {
+    longitudeValueLabel_->setText(formatDecimal(*telemetry.longitudeDeg, 6));
   }
-  if (absoluteAltitudeValueLabel_ != nullptr) {
-    absoluteAltitudeValueLabel_->setText(formatDecimal(telemetry.absoluteAltitudeMeters, 2, " m"));
+  if (absoluteAltitudeValueLabel_ != nullptr && telemetry.absoluteAltitudeMeters.has_value()) {
+    absoluteAltitudeValueLabel_->setText(
+        formatDecimal(*telemetry.absoluteAltitudeMeters, 2, " m"));
   }
-  if (relativeAltitudeValueLabel_ != nullptr) {
-    relativeAltitudeValueLabel_->setText(formatDecimal(telemetry.relativeAltitudeMeters, 2, " m"));
+  if (relativeAltitudeValueLabel_ != nullptr && telemetry.relativeAltitudeMeters.has_value()) {
+    relativeAltitudeValueLabel_->setText(
+        formatDecimal(*telemetry.relativeAltitudeMeters, 2, " m"));
   }
-  if (voltageValueLabel_ != nullptr) {
-    voltageValueLabel_->setText(formatDecimal(telemetry.voltageVolts, 2, " V"));
+  if (voltageValueLabel_ != nullptr && telemetry.voltageVolts.has_value()) {
+    voltageValueLabel_->setText(formatDecimal(*telemetry.voltageVolts, 2, " V"));
   }
-  if (remainingValueLabel_ != nullptr) {
-    remainingValueLabel_->setText(formatDecimal(telemetry.remainingPercent, 1, " %"));
+  if (remainingValueLabel_ != nullptr && telemetry.remainingPercent.has_value()) {
+    remainingValueLabel_->setText(formatDecimal(*telemetry.remainingPercent, 1, " %"));
   }
-  if (gpsFixTypeValueLabel_ != nullptr) {
-    gpsFixTypeValueLabel_->setText(formatInteger(telemetry.gpsFixType));
+  if (gpsFixTypeValueLabel_ != nullptr && telemetry.gpsFixType.has_value()) {
+    gpsFixTypeValueLabel_->setText(formatInteger(*telemetry.gpsFixType));
   }
-  if (satellitesValueLabel_ != nullptr) {
-    satellitesValueLabel_->setText(formatInteger(telemetry.satellites));
+  if (satellitesValueLabel_ != nullptr && telemetry.satellites.has_value()) {
+    satellitesValueLabel_->setText(formatInteger(*telemetry.satellites));
   }
-  if (hdopValueLabel_ != nullptr) {
-    hdopValueLabel_->setText(formatDecimal(telemetry.hdop, 2));
+  if (hdopValueLabel_ != nullptr && telemetry.hdop.has_value()) {
+    hdopValueLabel_->setText(formatDecimal(*telemetry.hdop, 2));
   }
-  if (vdopValueLabel_ != nullptr) {
-    vdopValueLabel_->setText(formatDecimal(telemetry.vdop, 2));
+  if (vdopValueLabel_ != nullptr && telemetry.vdop.has_value()) {
+    vdopValueLabel_->setText(formatDecimal(*telemetry.vdop, 2));
   }
-  if (yawValueLabel_ != nullptr) {
-    yawValueLabel_->setText(formatDecimal(telemetry.yawDeg, 2));
+  if (yawValueLabel_ != nullptr && telemetry.yawDeg.has_value()) {
+    yawValueLabel_->setText(formatDecimal(*telemetry.yawDeg, 2));
   }
-  if (homeLatitudeValueLabel_ != nullptr) {
-    homeLatitudeValueLabel_->setText(formatDecimal(telemetry.homeLatitudeDeg, 6));
+  if (homeLatitudeValueLabel_ != nullptr && telemetry.homeLatitudeDeg.has_value()) {
+    homeLatitudeValueLabel_->setText(formatDecimal(*telemetry.homeLatitudeDeg, 6));
   }
-  if (homeLongitudeValueLabel_ != nullptr) {
-    homeLongitudeValueLabel_->setText(formatDecimal(telemetry.homeLongitudeDeg, 6));
+  if (homeLongitudeValueLabel_ != nullptr && telemetry.homeLongitudeDeg.has_value()) {
+    homeLongitudeValueLabel_->setText(formatDecimal(*telemetry.homeLongitudeDeg, 6));
   }
-  if (homeAltitudeValueLabel_ != nullptr) {
-    homeAltitudeValueLabel_->setText(formatDecimal(telemetry.homeAltitudeMeters, 2, " m"));
+  if (homeAltitudeValueLabel_ != nullptr && telemetry.homeAltitudeMeters.has_value()) {
+    homeAltitudeValueLabel_->setText(formatDecimal(*telemetry.homeAltitudeMeters, 2, " m"));
   }
-  if (homeValidValueLabel_ != nullptr) {
-    homeValidValueLabel_->setText(formatBoolean(telemetry.homeValid));
+  if (homeValidValueLabel_ != nullptr && telemetry.homeValid.has_value()) {
+    homeValidValueLabel_->setText(formatBoolean(*telemetry.homeValid));
   }
-  if (modeValueLabel_ != nullptr) {
-    modeValueLabel_->setText(QString::fromStdString(telemetry.flightMode));
+  if (modeValueLabel_ != nullptr && telemetry.flightMode.has_value()) {
+    modeValueLabel_->setText(QString::fromStdString(*telemetry.flightMode));
   }
-  if (timestampValueLabel_ != nullptr) {
-    timestampValueLabel_->setText(formatTimestamp(telemetry.timestampMs));
+  if (timestampValueLabel_ != nullptr && telemetry.timestampMs.has_value()) {
+    timestampValueLabel_->setText(formatTimestamp(*telemetry.timestampMs));
   }
 }
 

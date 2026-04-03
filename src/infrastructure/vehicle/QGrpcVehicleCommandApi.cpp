@@ -170,6 +170,15 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
                      latestTelemetry_ = response->data();
                    });
 
+  QObject::connect(telemetryStream_.get(), &QGrpcOperation::finished, telemetryStream_.get(),
+                   [this](const QGrpcStatus&) {
+                     if (telemetryStream_ == nullptr) {
+                       return;
+                     }
+
+                     latestTelemetry_.reset();
+                   });
+
   return result;
 }
 
@@ -205,7 +214,7 @@ CommandResult QGrpcVehicleCommandApi::setReturnMode() {
   return notImplemented("Return");
 }
 
-CommandResult QGrpcVehicleCommandApi::setholdMode() {
+CommandResult QGrpcVehicleCommandApi::setHoldMode() {
   return notImplemented("Hold");
 }
 
@@ -302,8 +311,12 @@ QGrpcVehicleCommandApi::latestTelemetry() const {
     snapshot.homeValid = homePosition.valid() != 0;
   }
 
-  snapshot.flightMode = telemetry.flightMode().toStdString();
-  snapshot.timestampMs = telemetry.timestampMs();
+  if (!telemetry.flightMode().isEmpty()) {
+    snapshot.flightMode = telemetry.flightMode().toStdString();
+  }
+  if (telemetry.timestampMs() != 0) {
+    snapshot.timestampMs = telemetry.timestampMs();
+  }
 
   return snapshot;
 }

@@ -201,7 +201,7 @@ void AddAssetDialog::accept() {
     return;
   }
 
-  if (asset.linkType != "TCP") {
+  if (vehicleCommandApi_ != nullptr && asset.linkType != "TCP") {
     QMessageBox::warning(this, "Unsupported Link Type",
                          "QgRPC currently supports TCP vehicle endpoints only.");
     return;

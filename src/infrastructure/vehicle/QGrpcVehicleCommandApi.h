@@ -31,7 +31,7 @@ public:
   application::vehicle::CommandResult takeoff(double altitudeMeters) override;
   application::vehicle::CommandResult setLandMode() override;
   application::vehicle::CommandResult setReturnMode() override;
-  application::vehicle::CommandResult setholdMode() override;
+  application::vehicle::CommandResult setHoldMode() override;
   application::vehicle::CommandResult setMissionMode() override;
   application::vehicle::CommandResult setGuidedMode() override;
 

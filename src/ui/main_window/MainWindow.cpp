@@ -21,6 +21,16 @@
 
 namespace e2c::ui::main_window {
 
+namespace {
+
+bool assetLinksMatch(const models::AssetLink& lhs, const models::AssetLink& rhs) {
+  return lhs.callsign == rhs.callsign && lhs.assetTypeId == rhs.assetTypeId &&
+         lhs.sysId == rhs.sysId && lhs.linkType == rhs.linkType && lhs.targetIp == rhs.targetIp &&
+         lhs.port == rhs.port;
+}
+
+} // namespace
+
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent),
       vehicleCommandApi_(std::make_unique<infrastructure::vehicle::QGrpcVehicleCommandApi>()) {
@@ -179,6 +189,7 @@ void MainWindow::showAddAssetDialog() {
 
   const auto asset = dialog.assetLink();
   assetPanel_->addAsset(asset);
+  connectedAsset_ = asset;
   if (topBar_ != nullptr) {
     topBar_->setLinkStatus(QString("connected to %1").arg(asset.callsign));
   }
@@ -187,6 +198,18 @@ void MainWindow::showAddAssetDialog() {
 
 void MainWindow::refreshTelemetryPanel() {
   if (rightSidebar_ == nullptr || vehicleCommandApi_ == nullptr) {
+    return;
+  }
+
+  if (assetPanel_ == nullptr) {
+    rightSidebar_->clearTelemetry();
+    return;
+  }
+
+  const auto selectedAsset = assetPanel_->selectedAsset();
+  if (!selectedAsset.has_value() || !connectedAsset_.has_value() ||
+      !assetLinksMatch(*selectedAsset, *connectedAsset_)) {
+    rightSidebar_->clearTelemetry();
     return;
   }
 
