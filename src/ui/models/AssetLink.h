@@ -12,6 +12,7 @@ struct AssetLink {
   QString linkType;
   QString targetIp;
   int port = 14550;
+  QString id;
 };
 
 } // namespace e2c::ui::models

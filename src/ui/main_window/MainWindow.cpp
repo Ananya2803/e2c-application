@@ -12,6 +12,7 @@
 
 #include <QFont>
 #include <QLabel>
+#include <QUuid>
 #include <QStackedWidget>
 #include <QSplitter>
 #include <QTimer>
@@ -24,6 +25,10 @@ namespace e2c::ui::main_window {
 namespace {
 
 bool assetLinksMatch(const models::AssetLink& lhs, const models::AssetLink& rhs) {
+  if (!lhs.id.isEmpty() && !rhs.id.isEmpty()) {
+    return lhs.id == rhs.id;
+  }
+
   return lhs.callsign == rhs.callsign && lhs.assetTypeId == rhs.assetTypeId &&
          lhs.sysId == rhs.sysId && lhs.linkType == rhs.linkType && lhs.targetIp == rhs.targetIp &&
          lhs.port == rhs.port;
@@ -187,7 +192,10 @@ void MainWindow::showAddAssetDialog() {
     return;
   }
 
-  const auto asset = dialog.assetLink();
+  auto asset = dialog.assetLink();
+  if (asset.id.isEmpty()) {
+    asset.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  }
   assetPanel_->addAsset(asset);
   connectedAsset_ = asset;
   if (topBar_ != nullptr) {
@@ -206,15 +214,21 @@ void MainWindow::refreshTelemetryPanel() {
     return;
   }
 
-  const auto selectedAsset = assetPanel_->selectedAsset();
-  if (!selectedAsset.has_value() || !connectedAsset_.has_value() ||
-      !assetLinksMatch(*selectedAsset, *connectedAsset_)) {
+  const auto telemetry = vehicleCommandApi_->latestTelemetry();
+  if (!telemetry.has_value()) {
+    if (connectedAsset_.has_value()) {
+      connectedAsset_.reset();
+      if (topBar_ != nullptr) {
+        topBar_->setLinkStatus("disconnected");
+      }
+    }
     rightSidebar_->clearTelemetry();
     return;
   }
 
-  const auto telemetry = vehicleCommandApi_->latestTelemetry();
-  if (!telemetry.has_value()) {
+  const auto selectedAsset = assetPanel_->selectedAsset();
+  if (!selectedAsset.has_value() || !connectedAsset_.has_value() ||
+      !assetLinksMatch(*selectedAsset, *connectedAsset_)) {
     rightSidebar_->clearTelemetry();
     return;
   }
