@@ -18,7 +18,6 @@
 
 #include <chrono>
 #include <cstdint>
-#include <limits>
 #include <utility>
 
 namespace e2c::infrastructure::vehicle {

@@ -35,7 +35,7 @@ private slots:
   void assetRosterListsSeedAssets();
   void assetRosterShowsActiveFilter();
   void assetRosterFiltersByType();
-  void assetRosterAppendsAddedAsset();
+  void assetRosterPrependsAndSelectsAddedAsset();
   void assetRosterEmitsAddAssetRequested();
   void assetRosterUpdatesSelectedVehicle();
   void addAssetDialogShowsDefaultConnectionForm();
@@ -149,7 +149,7 @@ void ShellWidgetTests::assetRosterFiltersByType() {
   QCOMPARE(assetList->count(), 3);
 }
 
-void ShellWidgetTests::assetRosterAppendsAddedAsset() {
+void ShellWidgetTests::assetRosterPrependsAndSelectsAddedAsset() {
   e2c::ui::panels::AssetRosterPanel widget;
 
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
@@ -158,14 +158,20 @@ void ShellWidgetTests::assetRosterAppendsAddedAsset() {
   QVERIFY(assetList != nullptr);
   QVERIFY(filterTabs != nullptr);
 
+  filterTabs->setCurrentIndex(2);
   widget.addAsset({"UAV-BRAVO-02", "uav", 7, "UDP", "10.0.0.42", 14551});
 
   QCOMPARE(assetList->count(), 4);
-  QCOMPARE(assetList->item(3)->text(), QString("UAV-BRAVO-02"));
+  QCOMPARE(filterTabs->currentIndex(), 0);
+  QCOMPARE(assetList->item(0)->text(), QString("UAV-BRAVO-02"));
 
   filterTabs->setCurrentIndex(1);
   QCOMPARE(assetList->count(), 2);
-  QCOMPARE(assetList->item(1)->text(), QString("UAV-BRAVO-02"));
+  QCOMPARE(assetList->item(0)->text(), QString("UAV-BRAVO-02"));
+
+  const auto selectedAsset = widget.selectedAsset();
+  QVERIFY(selectedAsset.has_value());
+  QCOMPARE(selectedAsset->callsign, QString("UAV-BRAVO-02"));
 }
 
 void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
@@ -260,7 +266,7 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   QCOMPARE(sysIdSpinBox->value(), 4);
   QCOMPARE(linkTypeCombo->currentText(), QString("TCP"));
   QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
-  QCOMPARE(portSpinBox->value(), 14550);
+  QCOMPARE(portSpinBox->value(), 50051);
 }
 
 void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
@@ -269,11 +275,13 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
   auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
   auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
   auto* targetIpEdit = dialog.findChild<QLineEdit*>("targetIpEdit");
+  auto* portSpinBox = dialog.findChild<QSpinBox*>("portSpinBox");
   auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
 
   QVERIFY(callsignEdit != nullptr);
   QVERIFY(linkTypeCombo != nullptr);
   QVERIFY(targetIpEdit != nullptr);
+  QVERIFY(portSpinBox != nullptr);
   QVERIFY(buttonBox != nullptr);
 
   auto* connectButton = buttonBox->button(QDialogButtonBox::Ok);
@@ -285,10 +293,16 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
   targetIpEdit->clear();
   QVERIFY(!connectButton->isEnabled());
 
+  linkTypeCombo->setCurrentText("UDP");
+  QCOMPARE(portSpinBox->value(), 14550);
+  QVERIFY(!connectButton->isEnabled());
+
   linkTypeCombo->setCurrentText("Serial");
+  QCOMPARE(portSpinBox->value(), 115200);
   QVERIFY(connectButton->isEnabled());
 
   linkTypeCombo->setCurrentText("TCP");
+  QCOMPARE(portSpinBox->value(), 50051);
   QVERIFY(!connectButton->isEnabled());
 
   targetIpEdit->setText("10.0.0.8");

@@ -9,7 +9,52 @@
 #include <vector>
 
 class QListWidget;
+class QTabBar;
 
+/**
+ * Construct an AssetRosterPanel and initialize its UI controls and internal state.
+ * @param parent Optional parent widget for ownership and parenting.
+ */
+
+/**
+ * Add an AssetLink to the panel's internal collection and update the visible list and selection as
+ * needed.
+ * @param asset AssetLink to add to the roster.
+ */
+
+/**
+ * Get the currently selected asset.
+ * @returns The selected AssetLink if an asset is selected, `std::nullopt` otherwise.
+ */
+
+/**
+ * Emit the appropriate selection-related signal based on the current selection state.
+ */
+
+/**
+ * Rebuild or update the displayed list of assets, optionally constrained to a specific asset type.
+ * @param assetTypeId If non-empty, only assets matching this type will be shown; if empty, uses the
+ * current filter.
+ */
+
+/**
+ * Set the selected asset index, update the UI selection to match, and notify observers of the
+ * change.
+ * @param assetIndex Index into the internal asset vector to select, or -1 to clear selection.
+ */
+
+/**
+ * Emitted when the user requests adding a new asset (for example via the UI).
+ */
+
+/**
+ * Emitted when the selected asset changes to a valid asset.
+ * @param asset The newly selected asset.
+ */
+
+/**
+ * Emitted when the selection is cleared or becomes invalid.
+ */
 namespace e2c::ui::panels {
 
 class AssetRosterPanel : public QWidget {
@@ -32,6 +77,7 @@ private:
   void setSelectedAssetIndex(int assetIndex);
 
   QListWidget* assetList_ = nullptr;
+  QTabBar* filterTabs_ = nullptr;
   QString currentFilterAssetTypeId_;
   std::vector<models::AssetLink> assets_;
   int selectedAssetIndex_ = -1;

@@ -35,6 +35,18 @@ bool requiresTargetEndpoint(const QString& linkType) {
   return linkType == "UDP" || linkType == "TCP";
 }
 
+int getDefaultPortForLinkType(const QString& linkType) {
+  if (linkType == "UDP") {
+    return 14550;
+  }
+
+  if (linkType == "Serial") {
+    return 115200;
+  }
+
+  return 50051;
+}
+
 QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
@@ -135,8 +147,8 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   auto* portLabel = new QLabel("Port", this);
   portSpinBox_ = new QSpinBox(this);
   portSpinBox_->setObjectName("portSpinBox");
-  portSpinBox_->setRange(1, 65535);
-  portSpinBox_->setValue(14550);
+  portSpinBox_->setRange(1, 921600);
+  portSpinBox_->setValue(getDefaultPortForLinkType(linkTypeCombo_->currentText()));
   portSpinBox_->setMinimumHeight(32);
 
   connectionLayout->addWidget(linkTypeLabel, 0, 0);
@@ -166,8 +178,12 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connect(buttonBox, &QDialogButtonBox::accepted, this, &AddAssetDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
   connect(callsignEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
-  connect(linkTypeCombo_, &QComboBox::currentTextChanged, this,
-          &AddAssetDialog::updateAcceptButtonState);
+  connect(linkTypeCombo_, &QComboBox::currentTextChanged, this, [this](const QString& linkType) {
+    if (portSpinBox_ != nullptr) {
+      portSpinBox_->setValue(getDefaultPortForLinkType(linkType));
+    }
+    updateAcceptButtonState();
+  });
   connect(targetIpEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
 
   auto* buttonRow = new QHBoxLayout;
@@ -178,6 +194,20 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   updateAcceptButtonState();
 }
 
+/**
+ * @brief Assembles an AssetLink from the dialog's current input fields.
+ *
+ * Trims the callsign and target IP text. If a widget pointer is null, uses sensible defaults:
+ * empty string for callsign, asset type, link type, and target IP; `1` for sysId; `50051` for port.
+ *
+ * @return models::AssetLink A structure with the following fields populated from the dialog:
+ * - callsign: trimmed text from the callsign field or empty string if unavailable.
+ * - assetType: current asset type id (as string) or empty string if unavailable.
+ * - sysId: numeric SysID from the spin box or `1` if unavailable.
+ * - linkType: current link type text or empty string if unavailable.
+ * - targetIp: trimmed text from the target IP field or empty string if unavailable.
+ * - port: numeric port from the spin box or `50051` if unavailable.
+ */
 models::AssetLink AddAssetDialog::assetLink() const {
   return {
       callsignEdit_ != nullptr ? callsignEdit_->text().trimmed() : QString(),
@@ -185,7 +215,10 @@ models::AssetLink AddAssetDialog::assetLink() const {
       sysIdSpinBox_ != nullptr ? sysIdSpinBox_->value() : 1,
       linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText() : QString(),
       targetIpEdit_ != nullptr ? targetIpEdit_->text().trimmed() : QString(),
-      portSpinBox_ != nullptr ? portSpinBox_->value() : 14550,
+      portSpinBox_ != nullptr
+          ? portSpinBox_->value()
+          : getDefaultPortForLinkType(linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText()
+                                                                : QString()),
   };
 }
 
