@@ -430,10 +430,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
   const QString commandLabel = controlActionLabel(actionId);
   AssetConnection* connection = findConnection(asset);
   if (connection == nullptr || connection->api == nullptr) {
-    showCommandResult(commandLabel, asset,
-                      {false, QString("No live command link is available for %1.")
-                                  .arg(asset.callsign)
-                                  .toStdString()});
+    showCommandResult(
+        commandLabel, asset,
+        {false,
+         QString("No live command link is available for %1.").arg(asset.callsign).toStdString()});
     return;
   }
 
@@ -446,9 +446,9 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 
     pendingHomePointSelectionAsset_ = asset;
     mapWorkspacePanel_->setPlotModeEnabled(true);
-    QMessageBox::information(this, "Select Home Point",
-                             QString("Click a point on the map to set the RTL home point for %1.")
-                                 .arg(asset.callsign));
+    QMessageBox::information(
+        this, "Select Home Point",
+        QString("Click a point on the map to set the RTL home point for %1.").arg(asset.callsign));
     return;
   }
 
@@ -507,10 +507,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& asset) {
   AssetConnection* connection = findConnection(asset);
   if (connection == nullptr || connection->api == nullptr) {
-    showCommandResult(mode, asset,
-                      {false, QString("No live command link is available for %1.")
-                                  .arg(asset.callsign)
-                                  .toStdString()});
+    showCommandResult(
+        mode, asset,
+        {false,
+         QString("No live command link is available for %1.").arg(asset.callsign).toStdString()});
     return;
   }
 
@@ -549,10 +549,10 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
 
   AssetConnection* connection = findConnection(asset);
   if (connection == nullptr || connection->api == nullptr) {
-    showCommandResult("Set Home", asset,
-                      {false, QString("No live command link is available for %1.")
-                                  .arg(asset.callsign)
-                                  .toStdString()});
+    showCommandResult(
+        "Set Home", asset,
+        {false,
+         QString("No live command link is available for %1.").arg(asset.callsign).toStdString()});
     return;
   }
 
@@ -561,8 +561,7 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
     altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
   }
 
-  const auto result =
-      connection->api->setHome({latitude, longitude, altitudeMeters});
+  const auto result = connection->api->setHome({latitude, longitude, altitudeMeters});
   showCommandResult("Set Home", asset, result);
   if (result.accepted) {
     refreshTelemetryPanel();
@@ -666,11 +665,10 @@ void MainWindow::updateLinkStatus() {
 void MainWindow::showCommandResult(const QString& commandLabel, const models::AssetLink& asset,
                                    const application::vehicle::CommandResult& result) {
   const QString detail = QString::fromStdString(result.message).trimmed();
-  const QString message =
-      detail.isEmpty()
-          ? QString("%1: %2 command %3.")
-                .arg(asset.callsign, commandLabel, result.accepted ? "accepted" : "failed")
-          : QString("%1: %2").arg(asset.callsign, detail);
+  const QString message = detail.isEmpty() ? QString("%1: %2 command %3.")
+                                                 .arg(asset.callsign, commandLabel,
+                                                      result.accepted ? "accepted" : "failed")
+                                           : QString("%1: %2").arg(asset.callsign, detail);
 
   if (result.accepted) {
     QMessageBox::information(this, QString("%1 Sent").arg(commandLabel), message);

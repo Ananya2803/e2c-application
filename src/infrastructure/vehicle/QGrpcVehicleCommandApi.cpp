@@ -50,11 +50,10 @@ CommandResult makeCommandResult(const QString& actionName, const Response& respo
   const int resultCode = static_cast<int>(response.resultCode());
   QString message = response.message();
   if (message.isEmpty()) {
-    message = response.success()
-                  ? QString("%1 command accepted.").arg(actionName)
-                  : QString("%1 command was rejected (result code %2).")
-                        .arg(actionName)
-                        .arg(resultCode);
+    message =
+        response.success()
+            ? QString("%1 command accepted.").arg(actionName)
+            : QString("%1 command was rejected (result code %2).").arg(actionName).arg(resultCode);
   } else if (!response.success() && resultCode != 0 &&
              !message.contains(QStringLiteral("result code"), Qt::CaseInsensitive)) {
     message = QString("%1 (result code %2)").arg(message).arg(resultCode);
@@ -81,29 +80,27 @@ CommandResult invokeUnaryCommand(drone::DroneService::Client* client, bool conne
   QEventLoop eventLoop;
   QObject completionContext;
 
-  QObject::connect(reply.get(), &QGrpcOperation::finished, &completionContext,
-                   [&](const QGrpcStatus& status) {
-                     if (!status.isOk()) {
-                       const QString errorMessage =
-                           status.message().isEmpty()
-                               ? QString("%1 request failed.").arg(actionName)
-                               : status.message();
-                       result = makeRejectedResult(errorMessage);
-                       eventLoop.quit();
-                       return;
-                     }
+  QObject::connect(
+      reply.get(), &QGrpcOperation::finished, &completionContext, [&](const QGrpcStatus& status) {
+        if (!status.isOk()) {
+          const QString errorMessage = status.message().isEmpty()
+                                           ? QString("%1 request failed.").arg(actionName)
+                                           : status.message();
+          result = makeRejectedResult(errorMessage);
+          eventLoop.quit();
+          return;
+        }
 
-                     const auto response = reply->template read<Response>();
-                     if (!response.has_value()) {
-                       result = makeRejectedResult(
-                           QString("%1 response could not be decoded.").arg(actionName));
-                       eventLoop.quit();
-                       return;
-                     }
+        const auto response = reply->template read<Response>();
+        if (!response.has_value()) {
+          result = makeRejectedResult(QString("%1 response could not be decoded.").arg(actionName));
+          eventLoop.quit();
+          return;
+        }
 
-                     result = makeCommandResult(actionName, *response);
-                     eventLoop.quit();
-                   });
+        result = makeCommandResult(actionName, *response);
+        eventLoop.quit();
+      });
 
   eventLoop.exec();
   return result;
@@ -505,8 +502,8 @@ CommandResult QGrpcVehicleCommandApi::setHome(const domain::navigation::GeoPoint
       });
 }
 
-CommandResult QGrpcVehicleCommandApi::gotoLocation(
-    const domain::navigation::GeoPoint& targetLocation) {
+CommandResult
+QGrpcVehicleCommandApi::gotoLocation(const domain::navigation::GeoPoint& targetLocation) {
   if (!isValidLatitude(targetLocation.latitude) || !isValidLongitude(targetLocation.longitude) ||
       !std::isfinite(targetLocation.altitudeMeters)) {
     return makeRejectedResult("Enter a valid target location before sending the command.");
