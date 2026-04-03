@@ -11,7 +11,7 @@ struct AssetLink {
   int sysId = 1;
   QString linkType;
   QString targetIp;
-  int port = 14550;
+  int port = 50051;
   QString id;
 };
 

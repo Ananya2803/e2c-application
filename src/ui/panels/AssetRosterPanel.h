@@ -9,6 +9,7 @@
 #include <vector>
 
 class QListWidget;
+class QTabBar;
 
 namespace e2c::ui::panels {
 
@@ -32,6 +33,7 @@ private:
   void setSelectedAssetIndex(int assetIndex);
 
   QListWidget* assetList_ = nullptr;
+  QTabBar* filterTabs_ = nullptr;
   QString currentFilterAssetTypeId_;
   std::vector<models::AssetLink> assets_;
   int selectedAssetIndex_ = -1;

@@ -136,7 +136,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   portSpinBox_ = new QSpinBox(this);
   portSpinBox_->setObjectName("portSpinBox");
   portSpinBox_->setRange(1, 65535);
-  portSpinBox_->setValue(14550);
+  portSpinBox_->setValue(50051);
   portSpinBox_->setMinimumHeight(32);
 
   connectionLayout->addWidget(linkTypeLabel, 0, 0);
@@ -185,7 +185,7 @@ models::AssetLink AddAssetDialog::assetLink() const {
       sysIdSpinBox_ != nullptr ? sysIdSpinBox_->value() : 1,
       linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText() : QString(),
       targetIpEdit_ != nullptr ? targetIpEdit_->text().trimmed() : QString(),
-      portSpinBox_ != nullptr ? portSpinBox_->value() : 14550,
+      portSpinBox_ != nullptr ? portSpinBox_->value() : 50051,
   };
 }
 

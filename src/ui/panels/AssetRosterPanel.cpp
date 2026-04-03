@@ -48,24 +48,24 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
                                    theme::kPanelContentPadding, theme::kPanelContentPadding);
   rosterLayout->setSpacing(theme::kPanelContentSpacing);
 
-  auto* filterTabs = new QTabBar(rosterBox);
-  filterTabs->setObjectName("assetFilterTabs");
-  filterTabs->setDrawBase(false);
-  filterTabs->setExpanding(false);
-  filterTabs->setUsesScrollButtons(true);
-  filterTabs->setElideMode(Qt::ElideRight);
-  filterTabs->addTab("All");
-  filterTabs->setTabData(0, QString());
+  filterTabs_ = new QTabBar(rosterBox);
+  filterTabs_->setObjectName("assetFilterTabs");
+  filterTabs_->setDrawBase(false);
+  filterTabs_->setExpanding(false);
+  filterTabs_->setUsesScrollButtons(true);
+  filterTabs_->setElideMode(Qt::ElideRight);
+  filterTabs_->addTab("All");
+  filterTabs_->setTabData(0, QString());
 
   for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
-    const int tabIndex = filterTabs->addTab(QString::fromStdString(assetType.displayName));
-    filterTabs->setTabData(tabIndex, QString::fromStdString(assetType.id));
+    const int tabIndex = filterTabs_->addTab(QString::fromStdString(assetType.displayName));
+    filterTabs_->setTabData(tabIndex, QString::fromStdString(assetType.id));
   }
 
-  connect(filterTabs, &QTabBar::currentChanged, this, [this, filterTabs](int index) {
-    refreshAssetList(filterTabs->tabData(index).toString());
+  connect(filterTabs_, &QTabBar::currentChanged, this, [this](int index) {
+    refreshAssetList(filterTabs_->tabData(index).toString());
   });
-  rosterLayout->addWidget(filterTabs);
+  rosterLayout->addWidget(filterTabs_);
 
   assetList_ = new QListWidget(rosterBox);
   assetList_->setObjectName("assetRosterList");
@@ -98,7 +98,7 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(rosterBox, 1);
   layout->addWidget(addAssetButton);
 
-  filterTabs->setCurrentIndex(0);
+  filterTabs_->setCurrentIndex(0);
   refreshAssetList();
 }
 
@@ -108,11 +108,15 @@ void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
     assetToAdd.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
   }
 
-  assets_.push_back(assetToAdd);
-  if (currentFilterAssetTypeId_.isEmpty() || asset.assetTypeId == currentFilterAssetTypeId_) {
-    selectedAssetIndex_ = static_cast<int>(assets_.size()) - 1;
+  assets_.insert(assets_.begin(), assetToAdd);
+
+  if (filterTabs_ != nullptr) {
+    const QSignalBlocker blocker(filterTabs_);
+    filterTabs_->setCurrentIndex(0);
   }
-  refreshAssetList(currentFilterAssetTypeId_);
+
+  selectedAssetIndex_ = -1;
+  refreshAssetList(QString());
 }
 
 std::optional<models::AssetLink> AssetRosterPanel::selectedAsset() const {
