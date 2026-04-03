@@ -43,6 +43,33 @@ QGrpcVehicleCommandApi::QGrpcVehicleCommandApi() = default;
 
 QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() = default;
 
+void QGrpcVehicleCommandApi::attachTelemetryStreamHandlers() {
+  QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived, telemetryStream_.get(),
+                   [this]() {
+                     if (telemetryStream_ == nullptr) {
+                       return;
+                     }
+
+                     const auto response =
+                         telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
+                     if (!response.has_value() || !response->success() || !response->hasData()) {
+                       return;
+                     }
+
+                     latestTelemetry_ = response->data();
+                   });
+
+  QObject::connect(telemetryStream_.get(), &QGrpcOperation::finished, telemetryStream_.get(),
+                   [this](const QGrpcStatus&) {
+                     if (telemetryStream_ == nullptr) {
+                       return;
+                     }
+
+                     connected_ = false;
+                     latestTelemetry_.reset();
+                   });
+}
+
 CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionString) {
   const QUrl endpoint = QUrl(QString::fromStdString(connectionString));
   if (!endpoint.isValid() || endpoint.host().isEmpty() || endpoint.port() <= 0) {
@@ -153,35 +180,144 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
   client_ = std::move(client);
   telemetryStream_ = std::move(telemetryStream);
   connectedEndpoint_ = endpoint.toString().toStdString();
-
-  QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived,
-                   telemetryStream_.get(), [this]() {
-                     if (telemetryStream_ == nullptr) {
-                       return;
-                     }
-
-                     const auto response =
-                         telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
-                     if (!response.has_value() || !response->success() || !response->hasData()) {
-                       return;
-                     }
-
-                     latestTelemetry_ = response->data();
-                   });
-
-  QObject::connect(telemetryStream_.get(), &QGrpcOperation::finished, telemetryStream_.get(),
-                   [this](const QGrpcStatus&) {
-                     if (telemetryStream_ == nullptr) {
-                       return;
-                     }
-
-                     latestTelemetry_.reset();
-                   });
+  connected_ = true;
+  attachTelemetryStreamHandlers();
 
   return result;
 }
 
+void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, QObject* context,
+                                          ConnectCallback callback) {
+  const QUrl endpoint = QUrl(QString::fromStdString(connectionString));
+  if (!endpoint.isValid() || endpoint.host().isEmpty() || endpoint.port() <= 0) {
+    if (callback) {
+      callback(makeRejectedResult("Enter a valid gRPC endpoint with host and port."));
+    }
+    return;
+  }
+
+  disconnect();
+
+  QGrpcChannelOptions channelOptions;
+  channel_ = std::make_shared<QGrpcHttp2Channel>(endpoint, channelOptions);
+  client_ = std::make_unique<drone::DroneService::Client>();
+  if (!client_->attachChannel(channel_)) {
+    const auto result =
+        makeRejectedResult("Unable to attach the generated gRPC client to the channel.");
+    disconnect();
+    if (callback) {
+      callback(result);
+    }
+    return;
+  }
+
+  QGrpcCallOptions callOptions;
+
+  drone::FetchTelemetryStreamRequest request;
+  request.setRateHz(kTelemetryHandshakeRateHz);
+
+  telemetryStream_ = client_->FetchTelemetryStream(request, callOptions);
+  if (telemetryStream_ == nullptr) {
+    const auto result = makeRejectedResult("Unable to create the telemetry stream request.");
+    disconnect();
+    if (callback) {
+      callback(result);
+    }
+    return;
+  }
+
+  auto* handshakeContext = new QObject(context);
+  auto* handshakeTimer = new QTimer(handshakeContext);
+  handshakeTimer->setSingleShot(true);
+  auto handshakeComplete = std::make_shared<bool>(false);
+
+  auto finishHandshake =
+      [this, endpoint, callback = std::move(callback), handshakeContext, handshakeTimer,
+       handshakeComplete](CommandResult result, bool accepted) mutable {
+        if (*handshakeComplete) {
+          return;
+        }
+
+        *handshakeComplete = true;
+        handshakeTimer->stop();
+        if (!accepted) {
+          disconnect();
+        } else {
+          connectedEndpoint_ = endpoint.toString().toStdString();
+          connected_ = true;
+          attachTelemetryStreamHandlers();
+        }
+
+        if (callback) {
+          callback(result);
+        }
+
+        handshakeContext->deleteLater();
+      };
+
+  QObject::connect(handshakeTimer, &QTimer::timeout, handshakeContext, [finishHandshake, endpoint]() mutable {
+    finishHandshake(
+        makeRejectedResult(
+            QString("Telemetry stream handshake timed out for %1.").arg(endpoint.authority())),
+        false);
+  });
+
+  QObject::connect(
+      telemetryStream_.get(), &QGrpcServerStream::messageReceived, handshakeContext,
+      [this, finishHandshake, endpoint]() mutable {
+        if (telemetryStream_ == nullptr) {
+          finishHandshake(makeRejectedResult("The telemetry stream closed before the handshake."),
+                          false);
+          return;
+        }
+
+        const auto response = telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
+        if (!response.has_value()) {
+          finishHandshake(
+              makeRejectedResult("Received a telemetry event but could not decode the payload."),
+              false);
+          return;
+        }
+
+        if (response->hasData()) {
+          latestTelemetry_ = response->data();
+        }
+
+        if (!response->success()) {
+          finishHandshake(
+              makeRejectedResult(QString("Telemetry stream rejected the request (result code %1).")
+                                     .arg(static_cast<int>(response->resultCode()))),
+              false);
+          return;
+        }
+
+        finishHandshake(
+            makeAcceptedResult(QString("Telemetry stream connected at %1.").arg(endpoint.authority())),
+            true);
+      });
+
+  QObject::connect(
+      telemetryStream_.get(), &QGrpcOperation::finished, handshakeContext,
+      [finishHandshake, endpoint, handshakeTimer](const QGrpcStatus& status) mutable {
+        if (!status.isOk()) {
+          const QString errorMessage =
+              status.message().isEmpty()
+                  ? QString("Telemetry stream handshake failed for %1.").arg(endpoint.authority())
+                  : status.message();
+          finishHandshake(makeRejectedResult(errorMessage), false);
+          return;
+        }
+
+        finishHandshake(
+            makeRejectedResult("The telemetry stream closed before the first telemetry packet arrived."),
+            false);
+      });
+
+  handshakeTimer->start(kConnectTimeout);
+}
+
 CommandResult QGrpcVehicleCommandApi::disconnect() {
+  connected_ = false;
   latestTelemetry_.reset();
   if (telemetryStream_ != nullptr) {
     telemetryStream_->cancel();
@@ -244,6 +380,10 @@ CommandResult QGrpcVehicleCommandApi::startMission() {
 
 CommandResult QGrpcVehicleCommandApi::deleteMission() {
   return notImplemented("Delete mission");
+}
+
+bool QGrpcVehicleCommandApi::isConnected() const {
+  return connected_;
 }
 
 std::optional<application::vehicle::TelemetrySnapshot>

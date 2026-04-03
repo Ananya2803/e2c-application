@@ -61,6 +61,7 @@ public:
   virtual CommandResult startMission() = 0;
   virtual CommandResult deleteMission() = 0;
 
+  virtual bool isConnected() const = 0;
   virtual std::optional<TelemetrySnapshot> latestTelemetry() const = 0;
 };
 

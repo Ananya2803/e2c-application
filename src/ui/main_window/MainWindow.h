@@ -55,6 +55,7 @@ private:
   QStackedWidget* workspaceStack_ = nullptr;
   QHash<QString, QWidget*> workspacesById_;
   std::vector<AssetConnection> assetConnections_;
+  std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
 };
 
 } // namespace e2c::ui::main_window

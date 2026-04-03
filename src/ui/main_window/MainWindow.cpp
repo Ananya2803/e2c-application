@@ -13,7 +13,9 @@
 #include <QFont>
 #include <QLabel>
 #include <QMessageBox>
+#include <QProgressDialog>
 #include <QUuid>
+#include <QPointer>
 #include <QStackedWidget>
 #include <QSplitter>
 #include <QTimer>
@@ -52,6 +54,10 @@ QString linkStatusText(int connectedCount, const std::optional<models::AssetLink
   }
 
   if (selectedAsset.has_value()) {
+    if (connectedCount == 1) {
+      return "1 link connected";
+    }
+
     return QString("%1 links connected").arg(connectedCount);
   }
 
@@ -226,6 +232,12 @@ void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
 }
 
 void MainWindow::showAddAssetDialog() {
+  if (pendingConnectionApi_ != nullptr) {
+    QMessageBox::information(this, "Connection In Progress",
+                             "Wait for the current vehicle connection to finish first.");
+    return;
+  }
+
   dialogs::AddAssetDialog dialog(nullptr, this);
   if (dialog.exec() != QDialog::Accepted || assetPanel_ == nullptr) {
     return;
@@ -236,20 +248,50 @@ void MainWindow::showAddAssetDialog() {
     asset.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
   }
 
-  std::unique_ptr<application::vehicle::VehicleCommandApi> vehicleCommandApi;
   if (asset.linkType == "TCP") {
-    vehicleCommandApi = std::make_unique<infrastructure::vehicle::QGrpcVehicleCommandApi>();
-    const auto connectionResult =
-        vehicleCommandApi->connect(grpcEndpointForAsset(asset).toStdString());
-    if (!connectionResult.accepted) {
-      QMessageBox::warning(this, "Connection Failed",
-                           QString::fromStdString(connectionResult.message));
-      return;
-    }
+    auto* progressDialog = new QProgressDialog(
+        QString("Connecting to %1...").arg(asset.callsign), QString(), 0, 0, this);
+    progressDialog->setWindowTitle("Connecting");
+    progressDialog->setWindowModality(Qt::WindowModal);
+    progressDialog->setCancelButton(nullptr);
+    progressDialog->setMinimumDuration(0);
+    progressDialog->setAutoClose(false);
+    progressDialog->setAutoReset(false);
+    progressDialog->show();
+
+    auto* vehicleCommandApi = new infrastructure::vehicle::QGrpcVehicleCommandApi();
+    pendingConnectionApi_.reset(vehicleCommandApi);
+
+    QPointer<QProgressDialog> progressDialogGuard(progressDialog);
+    vehicleCommandApi->connectAsync(
+        grpcEndpointForAsset(asset).toStdString(), this,
+        [this, asset, progressDialogGuard](application::vehicle::CommandResult connectionResult) {
+          if (progressDialogGuard != nullptr) {
+            progressDialogGuard->close();
+            progressDialogGuard->deleteLater();
+          }
+
+          auto vehicleCommandApi = std::move(pendingConnectionApi_);
+          if (!connectionResult.accepted) {
+            QMessageBox::warning(this, "Connection Failed",
+                                 QString::fromStdString(connectionResult.message));
+            return;
+          }
+
+          if (assetPanel_ == nullptr) {
+            return;
+          }
+
+          assetPanel_->addAsset(asset);
+          assetConnections_.push_back({asset, std::move(vehicleCommandApi)});
+          updateLinkStatus();
+          refreshTelemetryPanel();
+        });
+    return;
   }
 
   assetPanel_->addAsset(asset);
-  assetConnections_.push_back({asset, std::move(vehicleCommandApi)});
+  assetConnections_.push_back({asset, nullptr});
   updateLinkStatus();
   refreshTelemetryPanel();
 }
@@ -264,19 +306,21 @@ void MainWindow::refreshTelemetryPanel() {
     return;
   }
 
-  for (const auto& assetConnection : assetConnections_) {
-    if (assetConnection.api == nullptr) {
-      continue;
-    }
+  if (mapWorkspacePanel_ != nullptr) {
+    for (const auto& assetConnection : assetConnections_) {
+      if (assetConnection.api == nullptr) {
+        continue;
+      }
 
-    const auto telemetry = assetConnection.api->latestTelemetry();
-    if (!telemetry.has_value() || mapWorkspacePanel_ == nullptr ||
-        !telemetry->latitudeDeg.has_value() || !telemetry->longitudeDeg.has_value()) {
-      continue;
-    }
+      const auto telemetry = assetConnection.api->latestTelemetry();
+      if (!telemetry.has_value() || !telemetry->latitudeDeg.has_value() ||
+          !telemetry->longitudeDeg.has_value()) {
+        continue;
+      }
 
-    mapWorkspacePanel_->setAssetLocation(assetConnection.asset, *telemetry->latitudeDeg,
-                                         *telemetry->longitudeDeg);
+      mapWorkspacePanel_->setAssetLocation(assetConnection.asset, *telemetry->latitudeDeg,
+                                           *telemetry->longitudeDeg);
+    }
   }
 
   const auto selectedAsset = assetPanel_->selectedAsset();
@@ -327,7 +371,7 @@ void MainWindow::updateLinkStatus() {
 
   int connectedCount = 0;
   for (const auto& assetConnection : assetConnections_) {
-    if (assetConnection.api != nullptr) {
+    if (assetConnection.api != nullptr && assetConnection.api->isConnected()) {
       ++connectedCount;
     }
   }
@@ -337,7 +381,8 @@ void MainWindow::updateLinkStatus() {
   std::optional<models::AssetLink> connectedSelectedAsset;
   if (selectedAsset.has_value()) {
     if (const auto* selectedConnection = findConnection(*selectedAsset);
-        selectedConnection != nullptr && selectedConnection->api != nullptr) {
+        selectedConnection != nullptr && selectedConnection->api != nullptr &&
+        selectedConnection->api->isConnected()) {
       connectedSelectedAsset = selectedConnection->asset;
     }
   }
