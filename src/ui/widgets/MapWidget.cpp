@@ -567,12 +567,11 @@ void MapWidget::syncAssetLocation(const QString& assetId) {
 
   const auto& markerState = assetMarkerStates_[assetId];
   const QString scriptPayload =
-      QString::fromUtf8(
-          QJsonDocument(QJsonObject{{"id", assetId},
-                                    {"callsign", markerState.callsign},
-                                    {"latitude", markerState.latitude},
-                                    {"longitude", markerState.longitude}})
-              .toJson(QJsonDocument::Compact));
+      QString::fromUtf8(QJsonDocument(QJsonObject{{"id", assetId},
+                                                  {"callsign", markerState.callsign},
+                                                  {"latitude", markerState.latitude},
+                                                  {"longitude", markerState.longitude}})
+                            .toJson(QJsonDocument::Compact));
   runMapScript(QStringLiteral("window.upsertAssetLocation(%1);").arg(scriptPayload));
 }
 
