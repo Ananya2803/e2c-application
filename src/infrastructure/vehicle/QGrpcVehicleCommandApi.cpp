@@ -238,7 +238,8 @@ CommandResult QGrpcVehicleCommandApi::deleteMission() {
   return notImplemented("Delete mission");
 }
 
-std::optional<application::vehicle::TelemetrySnapshot> QGrpcVehicleCommandApi::latestTelemetry() const {
+std::optional<application::vehicle::TelemetrySnapshot>
+QGrpcVehicleCommandApi::latestTelemetry() const {
   if (!latestTelemetry_.has_value()) {
     return std::nullopt;
   }

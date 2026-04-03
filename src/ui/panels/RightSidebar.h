@@ -8,7 +8,7 @@
 namespace e2c::ui::panels {
 class ControlPanel;
 class TelemetryPanel;
-}
+} // namespace e2c::ui::panels
 
 namespace e2c::ui::panels {
 
