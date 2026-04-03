@@ -71,10 +71,12 @@ QWidget* MainWindow::buildFlyWorkspace() {
   QWidget* primaryWorkspace = nullptr;
 
   if (qEnvironmentVariableIsSet("E2C_DISABLE_WEBENGINE_IN_TESTS")) {
+    mapWorkspacePanel_ = nullptr;
     primaryWorkspace = buildPlaceholderWorkspace("Fly View", "Fly workspace placeholder.");
     primaryWorkspace->setParent(flyWorkspace);
   } else {
-    primaryWorkspace = new panels::MapWorkspacePanel(flyWorkspace);
+    mapWorkspacePanel_ = new panels::MapWorkspacePanel(flyWorkspace);
+    primaryWorkspace = mapWorkspacePanel_;
   }
 
   rightSidebar_ = new panels::RightSidebar(flyWorkspace);
@@ -157,11 +159,18 @@ QWidget* MainWindow::buildWorkspace() {
           &MainWindow::showAddAssetDialog);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar_,
           &panels::RightSidebar::setSelectedAsset);
+  if (mapWorkspacePanel_ != nullptr) {
+    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, mapWorkspacePanel_,
+            &panels::MapWorkspacePanel::setSelectedAsset);
+  }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
           &panels::RightSidebar::clearSelectedAsset);
 
   if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
     rightSidebar_->setSelectedAsset(*selectedAsset);
+    if (mapWorkspacePanel_ != nullptr) {
+      mapWorkspacePanel_->setSelectedAsset(*selectedAsset);
+    }
   } else {
     rightSidebar_->clearSelectedAsset();
   }
@@ -224,6 +233,12 @@ void MainWindow::refreshTelemetryPanel() {
     }
     rightSidebar_->clearTelemetry();
     return;
+  }
+
+  if (mapWorkspacePanel_ != nullptr && telemetry->latitudeDeg.has_value() &&
+      telemetry->longitudeDeg.has_value() && connectedAsset_.has_value()) {
+    mapWorkspacePanel_->setAssetLocation(*connectedAsset_, *telemetry->latitudeDeg,
+                                         *telemetry->longitudeDeg);
   }
 
   const auto selectedAsset = assetPanel_->selectedAsset();

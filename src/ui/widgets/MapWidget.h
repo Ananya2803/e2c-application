@@ -1,5 +1,7 @@
 #pragma once
 
+#include <QHash>
+#include <QString>
 #include <QWebEngineView>
 
 class QWebChannel;
@@ -12,7 +14,9 @@ class MapWidget : public QWebEngineView {
 public:
   explicit MapWidget(QWidget* parent = nullptr);
 
-  void centerOn(double latitude, double longitude);
+  void setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
+                        double longitude);
+  void setActiveAsset(const QString& assetId);
   bool clearPlotPoints();
   void setPlotModeEnabled(bool enabled);
   void zoomIn();
@@ -26,10 +30,20 @@ public:
 
 private:
   void initializeMap();
-  void syncAssetLocation();
+  void syncAssetLocation(const QString& assetId);
+  void syncAllAssetLocations();
+  void syncActiveAsset();
   bool runMapScript(const QString& script);
 
+  struct AssetMarkerState {
+    QString callsign;
+    double latitude = 0.0;
+    double longitude = 0.0;
+  };
+
   QWebChannel* webChannel_ = nullptr;
+  QHash<QString, AssetMarkerState> assetMarkerStates_;
+  QString activeAssetId_;
   double latitude_ = 0.0;
   double longitude_ = 0.0;
   bool mapReady_ = false;
