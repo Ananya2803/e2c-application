@@ -49,6 +49,8 @@ public:
   application::vehicle::CommandResult
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) override;
   application::vehicle::CommandResult startMission() override;
+  application::vehicle::CommandResult pauseMission() override;
+  application::vehicle::CommandResult resumeMission() override;
   application::vehicle::CommandResult deleteMission() override;
   bool isConnected() const override;
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry() const override;

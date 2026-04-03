@@ -11,6 +11,7 @@
 #include "ui/theme/UiTokens.h"
 
 #include <QFont>
+#include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
 #include <QProgressDialog>
@@ -22,6 +23,8 @@
 #include <QtGlobal>
 #include <QVBoxLayout>
 #include <QWidget>
+
+#include <cmath>
 
 namespace e2c::ui::main_window {
 
@@ -39,6 +42,125 @@ bool assetLinksMatch(const models::AssetLink& lhs, const models::AssetLink& rhs)
 
 QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
+}
+
+QString controlActionLabel(const QString& actionId) {
+  if (actionId == "armSystem") {
+    return "Arm System";
+  }
+
+  if (actionId == "safe") {
+    return "Safe";
+  }
+
+  if (actionId == "pauseMission") {
+    return "Pause";
+  }
+
+  if (actionId == "resumeMission") {
+    return "Resume";
+  }
+
+  if (actionId == "clearQueue") {
+    return "Clear Queue";
+  }
+
+  if (actionId == "setHere") {
+    return "Set Here";
+  }
+
+  if (actionId == "onMap") {
+    return "On Map";
+  }
+
+  if (actionId == "homeRtl") {
+    return "RTL";
+  }
+
+  if (actionId == "takeoff") {
+    return "Takeoff";
+  }
+
+  if (actionId == "land") {
+    return "Land";
+  }
+
+  if (actionId == "loiter") {
+    return "Loiter";
+  }
+
+  if (actionId == "rtl") {
+    return "RTL";
+  }
+
+  if (actionId == "startPatrol") {
+    return "Start Patrol";
+  }
+
+  if (actionId == "holdStation") {
+    return "Hold Station";
+  }
+
+  if (actionId == "intercept") {
+    return "Intercept";
+  }
+
+  if (actionId == "rtb") {
+    return "RTB";
+  }
+
+  if (actionId == "surface") {
+    return "Surface";
+  }
+
+  if (actionId == "diveToDepth") {
+    return "Dive To Depth";
+  }
+
+  if (actionId == "pingSonar") {
+    return "Ping Sonar";
+  }
+
+  if (actionId == "abortDive") {
+    return "Abort Dive";
+  }
+
+  return actionId;
+}
+
+application::vehicle::CommandResult unsupportedCommandResult(const QString& commandLabel) {
+  return {false, QString("%1 is not supported by the current vehicle command API.")
+                     .arg(commandLabel)
+                     .toStdString()};
+}
+
+double commandAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
+  if (telemetry.absoluteAltitudeMeters.has_value() &&
+      std::isfinite(*telemetry.absoluteAltitudeMeters)) {
+    return *telemetry.absoluteAltitudeMeters;
+  }
+
+  if (telemetry.homeAltitudeMeters.has_value() && std::isfinite(*telemetry.homeAltitudeMeters)) {
+    return *telemetry.homeAltitudeMeters;
+  }
+
+  return 0.0;
+}
+
+std::optional<domain::navigation::GeoPoint>
+vehiclePositionFromTelemetry(const application::vehicle::VehicleCommandApi& api) {
+  const auto telemetry = api.latestTelemetry();
+  if (!telemetry.has_value() || !telemetry->latitudeDeg.has_value() ||
+      !telemetry->longitudeDeg.has_value()) {
+    return std::nullopt;
+  }
+
+  if (!std::isfinite(*telemetry->latitudeDeg) || !std::isfinite(*telemetry->longitudeDeg)) {
+    return std::nullopt;
+  }
+
+  return domain::navigation::GeoPoint{*telemetry->latitudeDeg, *telemetry->longitudeDeg,
+                                      commandAltitudeFromTelemetry(*telemetry)};
 }
 
 QString linkStatusText(int connectedCount, const std::optional<models::AssetLink>& selectedAsset,
@@ -201,6 +323,14 @@ QWidget* MainWindow::buildWorkspace() {
           &panels::RightSidebar::clearSelectedAsset);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this,
           [this]() { refreshTelemetryPanel(); });
+  connect(rightSidebar_, &panels::RightSidebar::controlActionRequested, this,
+          &MainWindow::handleControlAction);
+  connect(rightSidebar_, &panels::RightSidebar::modeChangeRequested, this,
+          &MainWindow::handleModeChange);
+  if (mapWorkspacePanel_ != nullptr) {
+    connect(mapWorkspacePanel_, &panels::MapWorkspacePanel::waypointPlotted, this,
+            &MainWindow::handleMapWaypointPlotted);
+  }
 
   if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
     rightSidebar_->setSelectedAsset(*selectedAsset);
@@ -296,6 +426,149 @@ void MainWindow::showAddAssetDialog() {
   refreshTelemetryPanel();
 }
 
+void MainWindow::handleControlAction(const QString& actionId, const models::AssetLink& asset) {
+  const QString commandLabel = controlActionLabel(actionId);
+  AssetConnection* connection = findConnection(asset);
+  if (connection == nullptr || connection->api == nullptr) {
+    showCommandResult(commandLabel, asset,
+                      {false, QString("No live command link is available for %1.")
+                                  .arg(asset.callsign)
+                                  .toStdString()});
+    return;
+  }
+
+  if (actionId == "onMap") {
+    if (mapWorkspacePanel_ == nullptr) {
+      showCommandResult(commandLabel, asset,
+                        {false, "Map home-point selection is unavailable in this workspace."});
+      return;
+    }
+
+    pendingHomePointSelectionAsset_ = asset;
+    mapWorkspacePanel_->setPlotModeEnabled(true);
+    QMessageBox::information(this, "Select Home Point",
+                             QString("Click a point on the map to set the RTL home point for %1.")
+                                 .arg(asset.callsign));
+    return;
+  }
+
+  application::vehicle::CommandResult result;
+
+  if (actionId == "armSystem") {
+    result = connection->api->arm(false);
+  } else if (actionId == "safe") {
+    result = connection->api->disarm(false);
+  } else if (actionId == "pauseMission") {
+    result = connection->api->pauseMission();
+  } else if (actionId == "resumeMission") {
+    result = connection->api->resumeMission();
+  } else if (actionId == "clearQueue") {
+    result = connection->api->deleteMission();
+  } else if (actionId == "setHere") {
+    const auto currentPosition = vehiclePositionFromTelemetry(*connection->api);
+    if (!currentPosition.has_value()) {
+      result = {false, "Live vehicle position is unavailable, so home cannot be set here."};
+    } else {
+      result = connection->api->setHome(*currentPosition);
+    }
+  } else if (actionId == "homeRtl" || actionId == "rtl" || actionId == "rtb") {
+    result = connection->api->setReturnMode();
+  } else if (actionId == "takeoff") {
+    bool accepted = false;
+    const double altitudeMeters = QInputDialog::getDouble(
+        this, "Takeoff Altitude",
+        QString("Enter the takeoff altitude for %1 in meters.").arg(asset.callsign), 10.0, 1.0,
+        500.0, 1, &accepted);
+    if (!accepted) {
+      return;
+    }
+
+    result = connection->api->takeoff(altitudeMeters);
+  } else if (actionId == "land" || actionId == "surface") {
+    result = connection->api->setLandMode();
+  } else if (actionId == "loiter" || actionId == "holdStation" || actionId == "abortDive") {
+    result = connection->api->setHoldMode();
+  } else if (actionId == "startPatrol") {
+    result = connection->api->startMission();
+  } else if (actionId == "intercept") {
+    result = connection->api->setGuidedMode();
+  } else if (actionId == "diveToDepth" || actionId == "pingSonar") {
+    result = unsupportedCommandResult(commandLabel);
+  } else {
+    result = unsupportedCommandResult(commandLabel);
+  }
+
+  showCommandResult(commandLabel, asset, result);
+  if (result.accepted) {
+    refreshTelemetryPanel();
+  }
+}
+
+void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& asset) {
+  AssetConnection* connection = findConnection(asset);
+  if (connection == nullptr || connection->api == nullptr) {
+    showCommandResult(mode, asset,
+                      {false, QString("No live command link is available for %1.")
+                                  .arg(asset.callsign)
+                                  .toStdString()});
+    return;
+  }
+
+  application::vehicle::CommandResult result = unsupportedCommandResult(mode);
+
+  if (mode == "Loiter" || mode == "Hold Station" || mode == "Station Keep") {
+    result = connection->api->setHoldMode();
+  } else if (mode == "Guided" || mode == "Intercept" || mode == "Dive") {
+    result = connection->api->setGuidedMode();
+  } else if (mode == "Mission" || mode == "Patrol" || mode == "Survey") {
+    result = connection->api->setMissionMode();
+  } else if (mode == "RTL" || mode == "RTB") {
+    result = connection->api->setReturnMode();
+  } else if (mode == "Surface") {
+    result = connection->api->setLandMode();
+  }
+
+  showCommandResult(mode, asset, result);
+  if (result.accepted) {
+    refreshTelemetryPanel();
+  }
+}
+
+void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
+  if (!pendingHomePointSelectionAsset_.has_value()) {
+    return;
+  }
+
+  const auto asset = *pendingHomePointSelectionAsset_;
+  pendingHomePointSelectionAsset_.reset();
+
+  if (mapWorkspacePanel_ != nullptr) {
+    mapWorkspacePanel_->setPlotModeEnabled(false);
+    mapWorkspacePanel_->clearPlotPoints();
+  }
+
+  AssetConnection* connection = findConnection(asset);
+  if (connection == nullptr || connection->api == nullptr) {
+    showCommandResult("Set Home", asset,
+                      {false, QString("No live command link is available for %1.")
+                                  .arg(asset.callsign)
+                                  .toStdString()});
+    return;
+  }
+
+  double altitudeMeters = 0.0;
+  if (const auto telemetry = connection->api->latestTelemetry(); telemetry.has_value()) {
+    altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
+  }
+
+  const auto result =
+      connection->api->setHome({latitude, longitude, altitudeMeters});
+  showCommandResult("Set Home", asset, result);
+  if (result.accepted) {
+    refreshTelemetryPanel();
+  }
+}
+
 void MainWindow::refreshTelemetryPanel() {
   if (rightSidebar_ == nullptr) {
     return;
@@ -388,6 +661,23 @@ void MainWindow::updateLinkStatus() {
   }
 
   topBar_->setLinkStatus(linkStatusText(connectedCount, selectedAsset, connectedSelectedAsset));
+}
+
+void MainWindow::showCommandResult(const QString& commandLabel, const models::AssetLink& asset,
+                                   const application::vehicle::CommandResult& result) {
+  const QString detail = QString::fromStdString(result.message).trimmed();
+  const QString message =
+      detail.isEmpty()
+          ? QString("%1: %2 command %3.")
+                .arg(asset.callsign, commandLabel, result.accepted ? "accepted" : "failed")
+          : QString("%1: %2").arg(asset.callsign, detail);
+
+  if (result.accepted) {
+    QMessageBox::information(this, QString("%1 Sent").arg(commandLabel), message);
+    return;
+  }
+
+  QMessageBox::warning(this, QString("%1 Failed").arg(commandLabel), message);
 }
 
 } // namespace e2c::ui::main_window

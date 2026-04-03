@@ -4,6 +4,7 @@
 #include "drone/drone_service_client.grpc.qpb.h"
 
 #include <QtGrpc/qabstractgrpcchannel.h>
+#include <QtGrpc/qgrpccallreply.h>
 #include <QtGrpc/qgrpccalloptions.h>
 #include <QtGrpc/qgrpcchanneloptions.h>
 #include <QtGrpc/qgrpchttp2channel.h>
@@ -17,6 +18,7 @@
 #include <QtCore/QUrl>
 
 #include <chrono>
+#include <cmath>
 #include <cstdint>
 #include <utility>
 
@@ -28,6 +30,12 @@ using application::vehicle::CommandResult;
 
 constexpr auto kConnectTimeout = std::chrono::seconds(3);
 constexpr std::int32_t kTelemetryHandshakeRateHz = 2;
+constexpr std::uint32_t kHomePositionValid = 1U;
+constexpr std::uint32_t kMissionCurrentFalse = 0U;
+constexpr std::uint32_t kMissionAutoContinueTrue = 1U;
+constexpr std::uint32_t kMissionFrameGlobalRelativeAlt = 3U;
+constexpr std::uint32_t kMissionCommandNavWaypoint = 16U;
+constexpr std::uint32_t kMissionTypeStandard = 0U;
 
 CommandResult makeRejectedResult(QString message) {
   return {false, message.toStdString()};
@@ -35,6 +43,78 @@ CommandResult makeRejectedResult(QString message) {
 
 CommandResult makeAcceptedResult(QString message) {
   return {true, message.toStdString()};
+}
+
+template <typename Response>
+CommandResult makeCommandResult(const QString& actionName, const Response& response) {
+  const int resultCode = static_cast<int>(response.resultCode());
+  QString message = response.message();
+  if (message.isEmpty()) {
+    message = response.success()
+                  ? QString("%1 command accepted.").arg(actionName)
+                  : QString("%1 command was rejected (result code %2).")
+                        .arg(actionName)
+                        .arg(resultCode);
+  } else if (!response.success() && resultCode != 0 &&
+             !message.contains(QStringLiteral("result code"), Qt::CaseInsensitive)) {
+    message = QString("%1 (result code %2)").arg(message).arg(resultCode);
+  }
+
+  return {response.success(), message.toStdString()};
+}
+
+template <typename Request, typename Response, typename Invoker>
+CommandResult invokeUnaryCommand(drone::DroneService::Client* client, bool connected,
+                                 const QString& actionName, const Request& request,
+                                 Invoker&& invoker) {
+  if (!connected || client == nullptr) {
+    return makeRejectedResult("Connect to a vehicle before sending commands.");
+  }
+
+  auto reply = invoker(*client, request);
+  if (reply == nullptr) {
+    return makeRejectedResult(QString("%1 request could not be created.").arg(actionName));
+  }
+
+  CommandResult result =
+      makeRejectedResult(QString("%1 request did not complete.").arg(actionName));
+  QEventLoop eventLoop;
+  QObject completionContext;
+
+  QObject::connect(reply.get(), &QGrpcOperation::finished, &completionContext,
+                   [&](const QGrpcStatus& status) {
+                     if (!status.isOk()) {
+                       const QString errorMessage =
+                           status.message().isEmpty()
+                               ? QString("%1 request failed.").arg(actionName)
+                               : status.message();
+                       result = makeRejectedResult(errorMessage);
+                       eventLoop.quit();
+                       return;
+                     }
+
+                     const auto response = reply->template read<Response>();
+                     if (!response.has_value()) {
+                       result = makeRejectedResult(
+                           QString("%1 response could not be decoded.").arg(actionName));
+                       eventLoop.quit();
+                       return;
+                     }
+
+                     result = makeCommandResult(actionName, *response);
+                     eventLoop.quit();
+                   });
+
+  eventLoop.exec();
+  return result;
+}
+
+bool isValidLatitude(double latitude) {
+  return std::isfinite(latitude) && latitude >= -90.0 && latitude <= 90.0;
+}
+
+bool isValidLongitude(double longitude) {
+  return std::isfinite(longitude) && longitude >= -180.0 && longitude <= 180.0;
 }
 
 } // namespace
@@ -331,57 +411,172 @@ CommandResult QGrpcVehicleCommandApi::disconnect() {
   return makeAcceptedResult("Disconnected.");
 }
 
-CommandResult QGrpcVehicleCommandApi::arm(bool) {
-  return notImplemented("Arm");
+CommandResult QGrpcVehicleCommandApi::arm(bool force) {
+  drone::ArmRequest request;
+  request.setForce(force ? 1U : 0U);
+
+  return invokeUnaryCommand<drone::ArmRequest, drone::ArmResponse>(
+      client_.get(), connected_, "Arm", request,
+      [](drone::DroneService::Client& client, const drone::ArmRequest& rpcRequest) {
+        return client.Arm(rpcRequest);
+      });
 }
 
-CommandResult QGrpcVehicleCommandApi::disarm(bool) {
-  return notImplemented("Disarm");
+CommandResult QGrpcVehicleCommandApi::disarm(bool force) {
+  drone::DisarmRequest request;
+  request.setForce(force ? 1U : 0U);
+
+  return invokeUnaryCommand<drone::DisarmRequest, drone::DisarmResponse>(
+      client_.get(), connected_, "Disarm", request,
+      [](drone::DroneService::Client& client, const drone::DisarmRequest& rpcRequest) {
+        return client.Disarm(rpcRequest);
+      });
 }
 
-CommandResult QGrpcVehicleCommandApi::takeoff(double) {
-  return notImplemented("Takeoff");
+CommandResult QGrpcVehicleCommandApi::takeoff(double altitudeMeters) {
+  if (!std::isfinite(altitudeMeters) || altitudeMeters <= 0.0) {
+    return makeRejectedResult("Enter a takeoff altitude greater than zero.");
+  }
+
+  drone::TakeoffRequest request;
+  request.setAltitude(static_cast<float>(altitudeMeters));
+
+  return invokeUnaryCommand<drone::TakeoffRequest, drone::TakeoffResponse>(
+      client_.get(), connected_, "Takeoff", request,
+      [](drone::DroneService::Client& client, const drone::TakeoffRequest& rpcRequest) {
+        return client.Takeoff(rpcRequest);
+      });
 }
 
 CommandResult QGrpcVehicleCommandApi::setLandMode() {
-  return notImplemented("Land");
+  drone::LandRequest request;
+  return invokeUnaryCommand<drone::LandRequest, drone::LandResponse>(
+      client_.get(), connected_, "Land", request,
+      [](drone::DroneService::Client& client, const drone::LandRequest& rpcRequest) {
+        return client.Land(rpcRequest);
+      });
 }
 
 CommandResult QGrpcVehicleCommandApi::setReturnMode() {
-  return notImplemented("Return");
+  drone::ReturnRequest request;
+  return invokeUnaryCommand<drone::ReturnRequest, drone::ReturnResponse>(
+      client_.get(), connected_, "Return", request,
+      [](drone::DroneService::Client& client, const drone::ReturnRequest& rpcRequest) {
+        return client.Return(rpcRequest);
+      });
 }
 
 CommandResult QGrpcVehicleCommandApi::setHoldMode() {
-  return notImplemented("Hold");
+  drone::HoldRequest request;
+  return invokeUnaryCommand<drone::HoldRequest, drone::HoldResponse>(
+      client_.get(), connected_, "Hold", request,
+      [](drone::DroneService::Client& client, const drone::HoldRequest& rpcRequest) {
+        return client.Hold(rpcRequest);
+      });
 }
 
 CommandResult QGrpcVehicleCommandApi::setMissionMode() {
-  return notImplemented("Mission");
+  return startMission();
 }
 
 CommandResult QGrpcVehicleCommandApi::setGuidedMode() {
-  return notImplemented("Guided");
+  return notImplemented("Guided mode");
 }
 
-CommandResult QGrpcVehicleCommandApi::setHome(const domain::navigation::GeoPoint&) {
-  return notImplemented("Set home");
+CommandResult QGrpcVehicleCommandApi::setHome(const domain::navigation::GeoPoint& homePosition) {
+  if (!isValidLatitude(homePosition.latitude) || !isValidLongitude(homePosition.longitude) ||
+      !std::isfinite(homePosition.altitudeMeters)) {
+    return makeRejectedResult("Enter a valid home position before sending the command.");
+  }
+
+  drone::HomePosition mslPosition;
+  mslPosition.setLatDeg(static_cast<float>(homePosition.latitude));
+  mslPosition.setLonDeg(static_cast<float>(homePosition.longitude));
+  mslPosition.setAltM(static_cast<float>(homePosition.altitudeMeters));
+  mslPosition.setValid(kHomePositionValid);
+
+  drone::SetHomeRequest request;
+  request.setMslPosition(std::move(mslPosition));
+
+  return invokeUnaryCommand<drone::SetHomeRequest, drone::SetHomeResponse>(
+      client_.get(), connected_, "Set home", request,
+      [](drone::DroneService::Client& client, const drone::SetHomeRequest& rpcRequest) {
+        return client.SetHome(rpcRequest);
+      });
 }
 
-CommandResult QGrpcVehicleCommandApi::gotoLocation(const domain::navigation::GeoPoint&) {
-  return notImplemented("Goto location");
+CommandResult QGrpcVehicleCommandApi::gotoLocation(
+    const domain::navigation::GeoPoint& targetLocation) {
+  if (!isValidLatitude(targetLocation.latitude) || !isValidLongitude(targetLocation.longitude) ||
+      !std::isfinite(targetLocation.altitudeMeters)) {
+    return makeRejectedResult("Enter a valid target location before sending the command.");
+  }
+
+  drone::MissionItem item;
+  item.setSeq(0U);
+  item.setFrame(kMissionFrameGlobalRelativeAlt);
+  item.setCommand(kMissionCommandNavWaypoint);
+  item.setCurrent(kMissionCurrentFalse);
+  item.setAutocontinue(kMissionAutoContinueTrue);
+  item.setParam1(0.0F);
+  item.setParam2(0.0F);
+  item.setParam3(0.0F);
+  item.setParam4(0.0F);
+  item.setX(static_cast<std::int32_t>(std::llround(targetLocation.latitude * 1e7)));
+  item.setY(static_cast<std::int32_t>(std::llround(targetLocation.longitude * 1e7)));
+  item.setZ(static_cast<float>(targetLocation.altitudeMeters));
+  item.setMissionType(kMissionTypeStandard);
+
+  drone::GotoLocationRequest request;
+  request.setItem(std::move(item));
+
+  return invokeUnaryCommand<drone::GotoLocationRequest, drone::GotoLocationResponse>(
+      client_.get(), connected_, "Goto location", request,
+      [](drone::DroneService::Client& client, const drone::GotoLocationRequest& rpcRequest) {
+        return client.GotoLocation(rpcRequest);
+      });
 }
 
 CommandResult
 QGrpcVehicleCommandApi::uploadMission(const std::vector<domain::mission::MissionItem>&) {
-  return notImplemented("Upload mission");
+  return makeRejectedResult(
+      "Upload mission requires full MAVLink mission item fields in the domain model.");
 }
 
 CommandResult QGrpcVehicleCommandApi::startMission() {
-  return notImplemented("Start mission");
+  drone::StartMissionRequest request;
+  return invokeUnaryCommand<drone::StartMissionRequest, drone::StartMissionResponse>(
+      client_.get(), connected_, "Start mission", request,
+      [](drone::DroneService::Client& client, const drone::StartMissionRequest& rpcRequest) {
+        return client.StartMission(rpcRequest);
+      });
+}
+
+CommandResult QGrpcVehicleCommandApi::pauseMission() {
+  drone::PauseMissionRequest request;
+  return invokeUnaryCommand<drone::PauseMissionRequest, drone::PauseMissionResponse>(
+      client_.get(), connected_, "Pause mission", request,
+      [](drone::DroneService::Client& client, const drone::PauseMissionRequest& rpcRequest) {
+        return client.PauseMission(rpcRequest);
+      });
+}
+
+CommandResult QGrpcVehicleCommandApi::resumeMission() {
+  drone::ResumeMissionRequest request;
+  return invokeUnaryCommand<drone::ResumeMissionRequest, drone::ResumeMissionResponse>(
+      client_.get(), connected_, "Resume mission", request,
+      [](drone::DroneService::Client& client, const drone::ResumeMissionRequest& rpcRequest) {
+        return client.ResumeMission(rpcRequest);
+      });
 }
 
 CommandResult QGrpcVehicleCommandApi::deleteMission() {
-  return notImplemented("Delete mission");
+  drone::DeleteMissionRequest request;
+  return invokeUnaryCommand<drone::DeleteMissionRequest, drone::DeleteMissionResponse>(
+      client_.get(), connected_, "Delete mission", request,
+      [](drone::DroneService::Client& client, const drone::DeleteMissionRequest& rpcRequest) {
+        return client.DeleteMission(rpcRequest);
+      });
 }
 
 bool QGrpcVehicleCommandApi::isConnected() const {
@@ -403,6 +598,13 @@ QGrpcVehicleCommandApi::latestTelemetry() const {
     snapshot.longitudeDeg = position.lonDeg();
     snapshot.absoluteAltitudeMeters = position.absAltM();
     snapshot.relativeAltitudeMeters = position.relAltM();
+    snapshot.headingDeg = position.headingDeg();
+  }
+
+  if (telemetry.hasSpeed()) {
+    const auto& speed = telemetry.speed();
+    snapshot.groundSpeedMetersPerSecond = speed.groundSpeedMs();
+    snapshot.airspeedMetersPerSecond = speed.airspeedMs();
   }
 
   if (telemetry.hasBattery()) {
@@ -455,6 +657,7 @@ QGrpcVehicleCommandApi::latestTelemetry() const {
   if (!telemetry.flightMode().isEmpty()) {
     snapshot.flightMode = telemetry.flightMode().toStdString();
   }
+  snapshot.armed = telemetry.armed() != 0;
   if (telemetry.timestampMs() != 0) {
     snapshot.timestampMs = telemetry.timestampMs();
   }

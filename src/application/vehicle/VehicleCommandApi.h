@@ -20,6 +20,9 @@ struct TelemetrySnapshot {
   std::optional<double> longitudeDeg;
   std::optional<double> absoluteAltitudeMeters;
   std::optional<double> relativeAltitudeMeters;
+  std::optional<double> headingDeg;
+  std::optional<double> groundSpeedMetersPerSecond;
+  std::optional<double> airspeedMetersPerSecond;
   std::optional<double> voltageVolts;
   std::optional<double> remainingPercent;
   std::optional<int> gpsFixType;
@@ -33,6 +36,7 @@ struct TelemetrySnapshot {
   std::optional<double> homeLongitudeDeg;
   std::optional<double> homeAltitudeMeters;
   std::optional<bool> homeValid;
+  std::optional<bool> armed;
   std::optional<std::string> flightMode;
   std::optional<std::uint64_t> timestampMs;
 };
@@ -59,6 +63,8 @@ public:
   virtual CommandResult
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) = 0;
   virtual CommandResult startMission() = 0;
+  virtual CommandResult pauseMission() = 0;
+  virtual CommandResult resumeMission() = 0;
   virtual CommandResult deleteMission() = 0;
 
   virtual bool isConnected() const = 0;
