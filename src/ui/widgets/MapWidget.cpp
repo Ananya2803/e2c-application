@@ -402,6 +402,11 @@ QString buildMapHtml(double latitude, double longitude) {
           return;
         }
 
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 ||
+            latitude > 90 || longitude < -180 || longitude > 180) {
+          return;
+        }
+
         const targetLatLng = L.latLng(latitude, longitude);
         const markerEntry = ensureAssetMarker(id, callsign || id, latitude, longitude);
         animateAssetMarkerTo(id, markerEntry, targetLatLng);
