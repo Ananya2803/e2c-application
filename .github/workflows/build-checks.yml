@@ -42,4 +42,4 @@ jobs:
           git diff --exit-code
 
       - name: Verify build and tests
-        run: ./scripts/build.sh --no-run --skip-grpc-setup
+        run: ./scripts/build.sh --no-run
