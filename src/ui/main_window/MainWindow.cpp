@@ -46,16 +46,26 @@ QString grpcEndpointForAsset(const models::AssetLink& asset) {
 
 QString controlActionLabel(const QString& actionId) {
   static const QHash<QString, QString> kActionLabels = {
-      {"armSystem", "Arm System"},   {"safe", "Safe"},
-      {"pauseMission", "Pause"},     {"resumeMission", "Resume"},
-      {"clearQueue", "Clear Queue"}, {"setHere", "Set Here"},
-      {"onMap", "On Map"},           {"homeRtl", "RTL"},
-      {"takeoff", "Takeoff"},        {"land", "Land"},
-      {"loiter", "Loiter"},          {"rtl", "RTL"},
-      {"startPatrol", "Start Patrol"},{"holdStation", "Hold Station"},
-      {"intercept", "Intercept"},    {"rtb", "RTB"},
-      {"surface", "Surface"},        {"diveToDepth", "Dive To Depth"},
-      {"pingSonar", "Ping Sonar"},   {"abortDive", "Abort Dive"},
+      {"armSystem", "Arm System"},
+      {"safe", "Safe"},
+      {"pauseMission", "Pause"},
+      {"resumeMission", "Resume"},
+      {"clearQueue", "Clear Queue"},
+      {"setHere", "Set Here"},
+      {"onMap", "On Map"},
+      {"homeRtl", "RTL"},
+      {"takeoff", "Takeoff"},
+      {"land", "Land"},
+      {"loiter", "Loiter"},
+      {"rtl", "RTL"},
+      {"startPatrol", "Start Patrol"},
+      {"holdStation", "Hold Station"},
+      {"intercept", "Intercept"},
+      {"rtb", "RTB"},
+      {"surface", "Surface"},
+      {"diveToDepth", "Dive To Depth"},
+      {"pingSonar", "Ping Sonar"},
+      {"abortDive", "Abort Dive"},
   };
 
   const auto actionLabelIt = kActionLabels.constFind(actionId);
@@ -386,8 +396,8 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
     return;
   }
 
-  const auto finishCommand = [this, asset, commandLabel](
-                                 application::vehicle::CommandResult result) {
+  const auto finishCommand = [this, asset,
+                              commandLabel](application::vehicle::CommandResult result) {
     showCommandResult(commandLabel, asset, result);
     if (result.accepted) {
       refreshTelemetryPanel();

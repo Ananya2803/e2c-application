@@ -158,8 +158,8 @@ void invokeUnaryCommandAsync(drone::DroneService::Client* client, bool connected
   replyPtr->setParent(operationContext);
   auto completed = std::make_shared<bool>(false);
 
-  auto finish = [operationContext, timeoutTimer, completed, callback = std::move(callback)](
-                    CommandResult result) mutable {
+  auto finish = [operationContext, timeoutTimer, completed,
+                 callback = std::move(callback)](CommandResult result) mutable {
     if (*completed) {
       return;
     }
@@ -178,25 +178,25 @@ void invokeUnaryCommandAsync(drone::DroneService::Client* client, bool connected
                      finish(makeTimeoutResult(actionName));
                    });
 
-  QObject::connect(replyPtr, &QGrpcOperation::finished, operationContext,
-                   [replyPtr, actionName, finish](const QGrpcStatus& status) mutable {
-                     if (!status.isOk()) {
-                       const QString errorMessage = status.message().isEmpty()
-                                                        ? QString("%1 request failed.").arg(actionName)
-                                                        : status.message();
-                       finish(makeRejectedResult(errorMessage));
-                       return;
-                     }
+  QObject::connect(
+      replyPtr, &QGrpcOperation::finished, operationContext,
+      [replyPtr, actionName, finish](const QGrpcStatus& status) mutable {
+        if (!status.isOk()) {
+          const QString errorMessage = status.message().isEmpty()
+                                           ? QString("%1 request failed.").arg(actionName)
+                                           : status.message();
+          finish(makeRejectedResult(errorMessage));
+          return;
+        }
 
-                     const auto response = replyPtr->template read<Response>();
-                     if (!response.has_value()) {
-                       finish(makeRejectedResult(
-                           QString("%1 response could not be decoded.").arg(actionName)));
-                       return;
-                     }
+        const auto response = replyPtr->template read<Response>();
+        if (!response.has_value()) {
+          finish(makeRejectedResult(QString("%1 response could not be decoded.").arg(actionName)));
+          return;
+        }
 
-                     finish(makeCommandResult(actionName, *response));
-                   });
+        finish(makeCommandResult(actionName, *response));
+      });
 
   timeoutTimer->start(kUnaryCommandTimeout);
 }
