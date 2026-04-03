@@ -208,7 +208,8 @@ void AddAssetDialog::accept() {
   }
 
   if (vehicleCommandApi_ != nullptr) {
-    const auto connectionResult = vehicleCommandApi_->connect(grpcEndpointForAsset(asset).toStdString());
+    const auto connectionResult =
+        vehicleCommandApi_->connect(grpcEndpointForAsset(asset).toStdString());
     if (!connectionResult.accepted) {
       QMessageBox::warning(this, "Connection Failed",
                            QString::fromStdString(connectionResult.message));

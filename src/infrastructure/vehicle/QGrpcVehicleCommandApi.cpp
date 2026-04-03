@@ -76,57 +76,57 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
   QObject handshakeContext;
   bool handshakeComplete = false;
 
-  QObject::connect(telemetryStream.get(), &QGrpcServerStream::messageReceived, &handshakeContext,
-                   [&]() {
-                     const auto response =
-                         telemetryStream->read<drone::FetchTelemetryStreamResponse>();
-                     if (!response.has_value()) {
-                       result = makeRejectedResult(
-                           "Received a telemetry event but could not decode the payload.");
-                       handshakeComplete = true;
-                       eventLoop.quit();
-                       return;
-                     }
+  QObject::connect(
+      telemetryStream.get(), &QGrpcServerStream::messageReceived, &handshakeContext, [&]() {
+        const auto response = telemetryStream->read<drone::FetchTelemetryStreamResponse>();
+        if (!response.has_value()) {
+          result =
+              makeRejectedResult("Received a telemetry event but could not decode the payload.");
+          handshakeComplete = true;
+          eventLoop.quit();
+          return;
+        }
 
-                     if (response->hasData()) {
-                       latestTelemetry_ = response->data();
-                     }
+        if (response->hasData()) {
+          latestTelemetry_ = response->data();
+        }
 
-                     if (!response->success()) {
-                       result = makeRejectedResult(
-                           QString("Telemetry stream rejected the request (result code %1).")
-                               .arg(static_cast<int>(response->resultCode())));
-                       handshakeComplete = true;
-                       eventLoop.quit();
-                       return;
-                     }
+        if (!response->success()) {
+          result =
+              makeRejectedResult(QString("Telemetry stream rejected the request (result code %1).")
+                                     .arg(static_cast<int>(response->resultCode())));
+          handshakeComplete = true;
+          eventLoop.quit();
+          return;
+        }
 
-                     result = makeAcceptedResult(
-                         QString("Telemetry stream connected at %1.").arg(endpoint.authority()));
-                     handshakeComplete = true;
-                     eventLoop.quit();
-                   });
+        result = makeAcceptedResult(
+            QString("Telemetry stream connected at %1.").arg(endpoint.authority()));
+        handshakeComplete = true;
+        eventLoop.quit();
+      });
 
-  QObject::connect(telemetryStream.get(), &QGrpcOperation::finished, &handshakeContext,
-                   [&](const QGrpcStatus& status) {
-                     if (handshakeComplete) {
-                       return;
-                     }
+  QObject::connect(
+      telemetryStream.get(), &QGrpcOperation::finished, &handshakeContext,
+      [&](const QGrpcStatus& status) {
+        if (handshakeComplete) {
+          return;
+        }
 
-                     if (!status.isOk()) {
-                       const QString errorMessage = status.message().isEmpty()
-                                                        ? QString("Telemetry stream handshake failed for %1.")
-                                                              .arg(endpoint.authority())
-                                                        : status.message();
-                       result = makeRejectedResult(errorMessage);
-                       eventLoop.quit();
-                       return;
-                     }
+        if (!status.isOk()) {
+          const QString errorMessage =
+              status.message().isEmpty()
+                  ? QString("Telemetry stream handshake failed for %1.").arg(endpoint.authority())
+                  : status.message();
+          result = makeRejectedResult(errorMessage);
+          eventLoop.quit();
+          return;
+        }
 
-                     result = makeRejectedResult(
-                         "The telemetry stream closed before the first telemetry packet arrived.");
-                     eventLoop.quit();
-                   });
+        result = makeRejectedResult(
+            "The telemetry stream closed before the first telemetry packet arrived.");
+        eventLoop.quit();
+      });
 
   eventLoop.exec();
 
@@ -139,8 +139,8 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
   telemetryStream_ = std::move(telemetryStream);
   connectedEndpoint_ = endpoint.toString().toStdString();
 
-  QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived, telemetryStream_.get(),
-                   [this]() {
+  QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived,
+                   telemetryStream_.get(), [this]() {
                      if (telemetryStream_ == nullptr) {
                        return;
                      }
