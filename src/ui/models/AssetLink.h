@@ -3,6 +3,20 @@
 #include <QString>
 #include <QMetaType>
 
+/**
+ * Represents a network link to an asset including identification and connection parameters.
+ *
+ * Contains human- and system-facing identifiers plus addressing information required to
+ * connect to or reference the asset.
+ *
+ * @var QString callsign Human-readable callsign for the asset.
+ * @var QString assetTypeId Identifier of the asset's type.
+ * @var int sysId Numeric system identifier; defaults to 1.
+ * @var QString linkType Semantic type of the link (protocol or role).
+ * @var QString targetIp IP address or hostname of the target endpoint.
+ * @var int port Network port for the connection; defaults to 50051.
+ * @var QString id Unique identifier for this AssetLink instance.
+ */
 namespace e2c::ui::models {
 
 struct AssetLink {

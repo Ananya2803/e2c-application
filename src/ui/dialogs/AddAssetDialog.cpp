@@ -39,7 +39,18 @@ QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
 
-} // namespace
+} /**
+ * @brief Constructs the "Add New Asset Link" modal dialog, builds its UI, and wires validation and button handlers.
+ *
+ * The dialog includes sections for asset details (callsign, asset type, sysid) and connection settings
+ * (link type, target IP, port). The OK button is labeled "Connect" and is enabled only when required
+ * fields are valid. Signals from inputs and the dialog buttons are connected to their handlers.
+ *
+ * @param vehicleCommandApi Optional pointer to a vehicle command API; when non-null, the dialog will
+ *                         attempt to establish a gRPC connection using the entered TCP endpoint before
+ *                         accepting. If null, no connection attempt is made.
+ * @param parent Optional parent widget.
+ */
 
 AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleCommandApi,
                                QWidget* parent)
@@ -178,6 +189,20 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   updateAcceptButtonState();
 }
 
+/**
+ * @brief Assembles an AssetLink from the dialog's current input fields.
+ *
+ * Trims the callsign and target IP text. If a widget pointer is null, uses sensible defaults:
+ * empty string for callsign, asset type, link type, and target IP; `1` for sysId; `50051` for port.
+ *
+ * @return models::AssetLink A structure with the following fields populated from the dialog:
+ * - callsign: trimmed text from the callsign field or empty string if unavailable.
+ * - assetType: current asset type id (as string) or empty string if unavailable.
+ * - sysId: numeric SysID from the spin box or `1` if unavailable.
+ * - linkType: current link type text or empty string if unavailable.
+ * - targetIp: trimmed text from the target IP field or empty string if unavailable.
+ * - port: numeric port from the spin box or `50051` if unavailable.
+ */
 models::AssetLink AddAssetDialog::assetLink() const {
   return {
       callsignEdit_ != nullptr ? callsignEdit_->text().trimmed() : QString(),
