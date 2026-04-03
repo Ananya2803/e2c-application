@@ -255,8 +255,12 @@ QString buildMapHtml(double latitude, double longitude) {
             `${formatCoordinate(latLng.lat, 'N', 'S')} ${formatCoordinate(latLng.lng, 'E', 'W')}`;
       };
       const getActiveMarkerEntry = () => {
-        if (activeAssetId && assetMarkers.has(activeAssetId)) {
-          return assetMarkers.get(activeAssetId);
+        if (activeAssetId) {
+          if (assetMarkers.has(activeAssetId)) {
+            return assetMarkers.get(activeAssetId);
+          }
+
+          return null;
         }
 
         const firstMarkerEntry = assetMarkers.values().next();
@@ -309,13 +313,18 @@ QString buildMapHtml(double latitude, double longitude) {
 
         assetAnimationFrameIds.set(assetId, requestAnimationFrame(step));
       };
+      const buildTooltipContent = (callsign) => {
+        const tooltipContent = document.createElement('span');
+        tooltipContent.textContent = callsign;
+        return tooltipContent;
+      };
       const ensureAssetMarker = (assetId, callsign, latitude, longitude) => {
         if (assetMarkers.has(assetId)) {
           const markerEntry = assetMarkers.get(assetId);
           if (markerEntry.callsign !== callsign) {
             markerEntry.callsign = callsign;
             markerEntry.marker.unbindTooltip();
-            markerEntry.marker.bindTooltip(callsign, { direction: 'top' });
+            markerEntry.marker.bindTooltip(buildTooltipContent(callsign), { direction: 'top' });
           }
           return markerEntry;
         }
@@ -324,7 +333,7 @@ QString buildMapHtml(double latitude, double longitude) {
           icon: assetMarkerIcon,
           keyboard: false
         }).addTo(map);
-        marker.bindTooltip(callsign, { direction: 'top' });
+        marker.bindTooltip(buildTooltipContent(callsign), { direction: 'top' });
 
         const markerEntry = { marker, callsign };
         assetMarkers.set(assetId, markerEntry);
@@ -497,8 +506,8 @@ MapWidget::MapWidget(QWidget* parent)
   connect(this, &QWebEngineView::loadFinished, this, [this](bool ok) {
     mapReady_ = ok;
     if (ok) {
-      syncAllAssetLocations();
       syncActiveAsset();
+      syncAllAssetLocations();
     }
   });
 
