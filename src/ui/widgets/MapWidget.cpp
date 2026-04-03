@@ -433,6 +433,18 @@ QString buildMapHtml(double latitude, double longitude) {
       window.setActiveAsset = (assetId) => {
         activeAssetId = assetId || null;
         updateRoutePath();
+
+        const activeMarkerEntry = getActiveMarkerEntry();
+        if (!activeMarkerEntry) {
+          return;
+        }
+
+        map.panTo(activeMarkerEntry.marker.getLatLng(), {
+          animate: true,
+          duration: 0.6,
+          easeLinearity: 0.2,
+          noMoveStart: true
+        });
       };
       window.setPlotModeEnabled = (enabled) => {
         plotModeEnabled = Boolean(enabled);
@@ -522,12 +534,16 @@ void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign
 
   assetMarkerStates_[assetId] = AssetMarkerState{callsign, latitude, longitude};
 
+  bool claimedActiveAsset = false;
   if (activeAssetId_.isEmpty()) {
     activeAssetId_ = assetId;
+    claimedActiveAsset = true;
   }
 
-  latitude_ = latitude;
-  longitude_ = longitude;
+  if (claimedActiveAsset || assetId == activeAssetId_) {
+    latitude_ = latitude;
+    longitude_ = longitude;
+  }
 
   if (mapReady_) {
     syncAssetLocation(assetId);
