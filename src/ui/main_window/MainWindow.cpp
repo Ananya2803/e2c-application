@@ -249,8 +249,8 @@ void MainWindow::showAddAssetDialog() {
   }
 
   if (asset.linkType == "TCP") {
-    auto* progressDialog = new QProgressDialog(
-        QString("Connecting to %1...").arg(asset.callsign), QString(), 0, 0, this);
+    auto* progressDialog = new QProgressDialog(QString("Connecting to %1...").arg(asset.callsign),
+                                               QString(), 0, 0, this);
     progressDialog->setWindowTitle("Connecting");
     progressDialog->setWindowModality(Qt::WindowModal);
     progressDialog->setCancelButton(nullptr);

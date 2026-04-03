@@ -44,8 +44,8 @@ QGrpcVehicleCommandApi::QGrpcVehicleCommandApi() = default;
 QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() = default;
 
 void QGrpcVehicleCommandApi::attachTelemetryStreamHandlers() {
-  QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived, telemetryStream_.get(),
-                   [this]() {
+  QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived,
+                   telemetryStream_.get(), [this]() {
                      if (telemetryStream_ == nullptr) {
                        return;
                      }
@@ -231,36 +231,37 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   handshakeTimer->setSingleShot(true);
   auto handshakeComplete = std::make_shared<bool>(false);
 
-  auto finishHandshake =
-      [this, endpoint, callback = std::move(callback), handshakeContext, handshakeTimer,
-       handshakeComplete](CommandResult result, bool accepted) mutable {
-        if (*handshakeComplete) {
-          return;
-        }
+  auto finishHandshake = [this, endpoint, callback = std::move(callback), handshakeContext,
+                          handshakeTimer,
+                          handshakeComplete](CommandResult result, bool accepted) mutable {
+    if (*handshakeComplete) {
+      return;
+    }
 
-        *handshakeComplete = true;
-        handshakeTimer->stop();
-        if (!accepted) {
-          disconnect();
-        } else {
-          connectedEndpoint_ = endpoint.toString().toStdString();
-          connected_ = true;
-          attachTelemetryStreamHandlers();
-        }
+    *handshakeComplete = true;
+    handshakeTimer->stop();
+    if (!accepted) {
+      disconnect();
+    } else {
+      connectedEndpoint_ = endpoint.toString().toStdString();
+      connected_ = true;
+      attachTelemetryStreamHandlers();
+    }
 
-        if (callback) {
-          callback(result);
-        }
+    if (callback) {
+      callback(result);
+    }
 
-        handshakeContext->deleteLater();
-      };
+    handshakeContext->deleteLater();
+  };
 
-  QObject::connect(handshakeTimer, &QTimer::timeout, handshakeContext, [finishHandshake, endpoint]() mutable {
-    finishHandshake(
-        makeRejectedResult(
-            QString("Telemetry stream handshake timed out for %1.").arg(endpoint.authority())),
-        false);
-  });
+  QObject::connect(
+      handshakeTimer, &QTimer::timeout, handshakeContext, [finishHandshake, endpoint]() mutable {
+        finishHandshake(
+            makeRejectedResult(
+                QString("Telemetry stream handshake timed out for %1.").arg(endpoint.authority())),
+            false);
+      });
 
   QObject::connect(
       telemetryStream_.get(), &QGrpcServerStream::messageReceived, handshakeContext,
@@ -291,9 +292,9 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
           return;
         }
 
-        finishHandshake(
-            makeAcceptedResult(QString("Telemetry stream connected at %1.").arg(endpoint.authority())),
-            true);
+        finishHandshake(makeAcceptedResult(
+                            QString("Telemetry stream connected at %1.").arg(endpoint.authority())),
+                        true);
       });
 
   QObject::connect(
@@ -309,7 +310,8 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
         }
 
         finishHandshake(
-            makeRejectedResult("The telemetry stream closed before the first telemetry packet arrived."),
+            makeRejectedResult(
+                "The telemetry stream closed before the first telemetry packet arrived."),
             false);
       });
 

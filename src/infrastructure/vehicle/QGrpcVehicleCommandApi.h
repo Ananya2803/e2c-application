@@ -27,7 +27,8 @@ public:
   ~QGrpcVehicleCommandApi() override;
 
   application::vehicle::CommandResult connect(const std::string& connectionString) override;
-  void connectAsync(const std::string& connectionString, QObject* context, ConnectCallback callback);
+  void connectAsync(const std::string& connectionString, QObject* context,
+                    ConnectCallback callback);
   application::vehicle::CommandResult disconnect() override;
 
   application::vehicle::CommandResult arm(bool force) override;
