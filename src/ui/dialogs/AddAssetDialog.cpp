@@ -201,10 +201,10 @@ models::AssetLink AddAssetDialog::assetLink() const {
       sysIdSpinBox_ != nullptr ? sysIdSpinBox_->value() : 1,
       linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText() : QString(),
       targetIpEdit_ != nullptr ? targetIpEdit_->text().trimmed() : QString(),
-      portSpinBox_ != nullptr ? portSpinBox_->value()
-                              : getDefaultPortForLinkType(
-                                    linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText()
-                                                              : QString()),
+      portSpinBox_ != nullptr
+          ? portSpinBox_->value()
+          : getDefaultPortForLinkType(linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText()
+                                                                : QString()),
   };
 }
 
