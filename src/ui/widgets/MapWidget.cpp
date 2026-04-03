@@ -234,8 +234,10 @@ QString buildMapHtml(double latitude, double longitude) {
       }).addTo(map);
       const routePoints = [];
       const plotPointButton = document.getElementById('plotPointButton');
+      const assetTransitionDurationMs = 650;
       let plotModeEnabled = false;
       let mapWidgetBridge = null;
+      let assetAnimationFrameId = null;
 
       const coordinateDisplay = document.getElementById('coordinateDisplay');
       const formatCoordinate = (value, positiveDirection, negativeDirection) =>
@@ -250,6 +252,46 @@ QString buildMapHtml(double latitude, double longitude) {
             ? [assetMarker.getLatLng(), ...routePoints.map((point) => point.marker.getLatLng())]
             : [];
         routePolyline.setLatLngs(path);
+      };
+      const interpolate = (start, end, progress) => start + ((end - start) * progress);
+      const easeOutCubic = (progress) => 1 - Math.pow(1 - progress, 3);
+      const shouldAutoPanTo = (latLng) => !map.getBounds().pad(-0.35).contains(latLng);
+      const animateAssetMarkerTo = (targetLatLng) => {
+        const startLatLng = assetMarker.getLatLng();
+        const distance = startLatLng.distanceTo(targetLatLng);
+
+        if (distance < 0.5) {
+          assetMarker.setLatLng(targetLatLng);
+          updateRoutePath();
+          return;
+        }
+
+        if (assetAnimationFrameId !== null) {
+          cancelAnimationFrame(assetAnimationFrameId);
+          assetAnimationFrameId = null;
+        }
+
+        const animationStartTime = performance.now();
+        const step = (now) => {
+          const linearProgress =
+              Math.min(1, (now - animationStartTime) / assetTransitionDurationMs);
+          const easedProgress = easeOutCubic(linearProgress);
+          const nextLatLng = L.latLng(
+              interpolate(startLatLng.lat, targetLatLng.lat, easedProgress),
+              interpolate(startLatLng.lng, targetLatLng.lng, easedProgress));
+
+          assetMarker.setLatLng(nextLatLng);
+          updateRoutePath();
+
+          if (linearProgress < 1) {
+            assetAnimationFrameId = requestAnimationFrame(step);
+            return;
+          }
+
+          assetAnimationFrameId = null;
+        };
+
+        assetAnimationFrameId = requestAnimationFrame(step);
       };
       const buildRoutePointIcon = (index) => L.divIcon({
         className: '',
@@ -310,9 +352,17 @@ QString buildMapHtml(double latitude, double longitude) {
       };
 
       window.updateAssetLocation = (latitude, longitude) => {
-        assetMarker.setLatLng([latitude, longitude]);
-        map.setView([latitude, longitude], map.getZoom(), { animate: true });
-        updateRoutePath();
+        const targetLatLng = L.latLng(latitude, longitude);
+        animateAssetMarkerTo(targetLatLng);
+
+        if (shouldAutoPanTo(targetLatLng)) {
+          map.panTo(targetLatLng, {
+            animate: true,
+            duration: 0.6,
+            easeLinearity: 0.2,
+            noMoveStart: true
+          });
+        }
       };
 
       window.zoomMapIn = () => map.zoomIn();

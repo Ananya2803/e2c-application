@@ -2,6 +2,7 @@
 
 #include "ui/theme/UiTokens.h"
 
+#include <cmath>
 #include <QHBoxLayout>
 
 namespace e2c::ui::panels {
@@ -21,6 +22,11 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
 
 void MapWorkspacePanel::setAssetLocation(double latitude, double longitude) {
   if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
+      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
     return;
   }
 
