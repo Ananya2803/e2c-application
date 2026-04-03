@@ -275,11 +275,13 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
   auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
   auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
   auto* targetIpEdit = dialog.findChild<QLineEdit*>("targetIpEdit");
+  auto* portSpinBox = dialog.findChild<QSpinBox*>("portSpinBox");
   auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
 
   QVERIFY(callsignEdit != nullptr);
   QVERIFY(linkTypeCombo != nullptr);
   QVERIFY(targetIpEdit != nullptr);
+  QVERIFY(portSpinBox != nullptr);
   QVERIFY(buttonBox != nullptr);
 
   auto* connectButton = buttonBox->button(QDialogButtonBox::Ok);
@@ -291,10 +293,16 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
   targetIpEdit->clear();
   QVERIFY(!connectButton->isEnabled());
 
+  linkTypeCombo->setCurrentText("UDP");
+  QCOMPARE(portSpinBox->value(), 14550);
+  QVERIFY(!connectButton->isEnabled());
+
   linkTypeCombo->setCurrentText("Serial");
+  QCOMPARE(portSpinBox->value(), 115200);
   QVERIFY(connectButton->isEnabled());
 
   linkTypeCombo->setCurrentText("TCP");
+  QCOMPARE(portSpinBox->value(), 50051);
   QVERIFY(!connectButton->isEnabled());
 
   targetIpEdit->setText("10.0.0.8");
