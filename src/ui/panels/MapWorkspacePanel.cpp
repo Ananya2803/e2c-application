@@ -45,7 +45,7 @@ void MapWorkspacePanel::setAssetHomeLocation(const models::AssetLink& asset, dou
     return;
   }
 
-  const QString markerLabel = asset.callsign.isEmpty() ? asset.id : asset.callsign;
+  const QString markerLabel = asset.callsign.trimmed().isEmpty() ? asset.id : asset.callsign;
   mapWidget_->setAssetHomeLocation(asset.id, markerLabel, latitude, longitude);
 }
 

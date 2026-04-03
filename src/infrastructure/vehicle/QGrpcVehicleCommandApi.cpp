@@ -32,7 +32,7 @@ constexpr auto kConnectTimeout = std::chrono::seconds(3);
 constexpr auto kUnaryCommandTimeout = std::chrono::seconds(5);
 constexpr std::int32_t kTelemetryHandshakeRateHz = 2;
 constexpr std::uint32_t kHomePositionValid = 1U;
-constexpr std::uint32_t kMissionCurrentFalse = 0U;
+constexpr std::uint32_t kMissionCurrentTrue = 1U;
 constexpr std::uint32_t kMissionAutoContinueTrue = 1U;
 constexpr std::uint32_t kMissionFrameGlobalRelativeAlt = 3U;
 constexpr std::uint32_t kMissionCommandNavWaypoint = 16U;
@@ -706,7 +706,7 @@ QGrpcVehicleCommandApi::gotoLocation(const domain::navigation::GeoPoint& targetL
   item.setSeq(0U);
   item.setFrame(kMissionFrameGlobalRelativeAlt);
   item.setCommand(kMissionCommandNavWaypoint);
-  item.setCurrent(kMissionCurrentFalse);
+  item.setCurrent(kMissionCurrentTrue);
   item.setAutocontinue(kMissionAutoContinueTrue);
   item.setParam1(0.0F);
   item.setParam2(0.0F);

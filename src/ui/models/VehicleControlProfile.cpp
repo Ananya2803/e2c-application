@@ -21,7 +21,7 @@ VehicleControlProfile buildDefaultProfile() {
 
 VehicleControlProfile buildUavProfile() {
   auto profile = buildDefaultProfile();
-  profile.modeOptions = {"Loiter", "Guided", "Mission", "RTL"};
+  profile.modeOptions = {"Loiter", "Mission", "RTL"};
   profile.defaultMode = "Loiter";
   profile.tactical = {
       std::vector<ControlActionSpec>{
@@ -32,11 +32,10 @@ VehicleControlProfile buildUavProfile() {
 
 VehicleControlProfile buildUsvProfile() {
   auto profile = buildDefaultProfile();
-  profile.modeOptions = {"Patrol", "Hold Station", "Intercept", "RTB"};
+  profile.modeOptions = {"Patrol", "Hold Station", "RTB"};
   profile.defaultMode = "Patrol";
   profile.tactical = {std::vector<ControlActionSpec>{{"startPatrol", "Start Patrol"},
                                                      {"holdStation", "Hold Station"},
-                                                     {"intercept", "Intercept"},
                                                      {"rtb", "RTB"}},
                       2};
   return profile;
@@ -44,13 +43,10 @@ VehicleControlProfile buildUsvProfile() {
 
 VehicleControlProfile buildUuvProfile() {
   auto profile = buildDefaultProfile();
-  profile.modeOptions = {"Survey", "Station Keep", "Surface", "Dive"};
+  profile.modeOptions = {"Survey", "Station Keep", "Surface"};
   profile.defaultMode = "Survey";
-  profile.tactical = {std::vector<ControlActionSpec>{{"surface", "Surface"},
-                                                     {"diveToDepth", "Dive To Depth"},
-                                                     {"pingSonar", "Ping Sonar"},
-                                                     {"abortDive", "Abort Dive"}},
-                      2};
+  profile.tactical = {
+      std::vector<ControlActionSpec>{{"surface", "Surface"}, {"abortDive", "Abort Dive"}}, 2};
   return profile;
 }
 

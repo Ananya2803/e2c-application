@@ -78,17 +78,20 @@ application::vehicle::CommandResult unsupportedCommandResult(const QString& comm
                      .toStdString()};
 }
 
-double commandAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
+std::optional<double>
+commandAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
   if (telemetry.absoluteAltitudeMeters.has_value() &&
       std::isfinite(*telemetry.absoluteAltitudeMeters)) {
     return *telemetry.absoluteAltitudeMeters;
   }
 
-  if (telemetry.homeAltitudeMeters.has_value() && std::isfinite(*telemetry.homeAltitudeMeters)) {
-    return *telemetry.homeAltitudeMeters;
+  if (telemetry.homeAltitudeMeters.has_value() && telemetry.relativeAltitudeMeters.has_value() &&
+      std::isfinite(*telemetry.homeAltitudeMeters) &&
+      std::isfinite(*telemetry.relativeAltitudeMeters)) {
+    return *telemetry.homeAltitudeMeters + *telemetry.relativeAltitudeMeters;
   }
 
-  return 0.0;
+  return std::nullopt;
 }
 
 std::optional<domain::navigation::GeoPoint>
@@ -103,8 +106,13 @@ vehiclePositionFromTelemetry(const application::vehicle::VehicleCommandApi& api)
     return std::nullopt;
   }
 
+  const auto altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
+  if (!altitudeMeters.has_value()) {
+    return std::nullopt;
+  }
+
   return domain::navigation::GeoPoint{*telemetry->latitudeDeg, *telemetry->longitudeDeg,
-                                      commandAltitudeFromTelemetry(*telemetry)};
+                                      *altitudeMeters};
 }
 
 QString linkStatusText(int connectedCount, const std::optional<models::AssetLink>& selectedAsset,
@@ -558,13 +566,20 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
     return;
   }
 
-  double altitudeMeters = 0.0;
+  std::optional<double> altitudeMeters;
   if (const auto telemetry = connection->api->latestTelemetry(); telemetry.has_value()) {
     altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
   }
 
+  if (!altitudeMeters.has_value()) {
+    showCommandResult(
+        "Set Home", asset,
+        {false, "Vehicle MSL altitude is unavailable, so home cannot be set from the map."});
+    return;
+  }
+
   connection->api->setHomeAsync(
-      {latitude, longitude, altitudeMeters}, this,
+      {latitude, longitude, *altitudeMeters}, this,
       [this, asset, latitude, longitude](application::vehicle::CommandResult result) {
         if (result.accepted && mapWorkspacePanel_ != nullptr) {
           mapWorkspacePanel_->setAssetHomeLocation(asset, latitude, longitude);
