@@ -239,7 +239,8 @@ void MainWindow::showAddAssetDialog() {
   std::unique_ptr<application::vehicle::VehicleCommandApi> vehicleCommandApi;
   if (asset.linkType == "TCP") {
     vehicleCommandApi = std::make_unique<infrastructure::vehicle::QGrpcVehicleCommandApi>();
-    const auto connectionResult = vehicleCommandApi->connect(grpcEndpointForAsset(asset).toStdString());
+    const auto connectionResult =
+        vehicleCommandApi->connect(grpcEndpointForAsset(asset).toStdString());
     if (!connectionResult.accepted) {
       QMessageBox::warning(this, "Connection Failed",
                            QString::fromStdString(connectionResult.message));
@@ -308,7 +309,8 @@ MainWindow::AssetConnection* MainWindow::findConnection(const models::AssetLink&
   return nullptr;
 }
 
-const MainWindow::AssetConnection* MainWindow::findConnection(const models::AssetLink& asset) const {
+const MainWindow::AssetConnection*
+MainWindow::findConnection(const models::AssetLink& asset) const {
   for (const auto& assetConnection : assetConnections_) {
     if (assetLinksMatch(assetConnection.asset, asset)) {
       return &assetConnection;
