@@ -51,18 +51,7 @@ QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
 
-} /**
- * @brief Constructs the "Add New Asset Link" modal dialog, builds its UI, and wires validation and button handlers.
- *
- * The dialog includes sections for asset details (callsign, asset type, sysid) and connection settings
- * (link type, target IP, port). The OK button is labeled "Connect" and is enabled only when required
- * fields are valid. Signals from inputs and the dialog buttons are connected to their handlers.
- *
- * @param vehicleCommandApi Optional pointer to a vehicle command API; when non-null, the dialog will
- *                         attempt to establish a gRPC connection using the entered TCP endpoint before
- *                         accepting. If null, no connection attempt is made.
- * @param parent Optional parent widget.
- */
+} // namespace
 
 AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleCommandApi,
                                QWidget* parent)

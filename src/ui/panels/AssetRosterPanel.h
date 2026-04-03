@@ -17,7 +17,8 @@ class QTabBar;
  */
 
 /**
- * Add an AssetLink to the panel's internal collection and update the visible list and selection as needed.
+ * Add an AssetLink to the panel's internal collection and update the visible list and selection as
+ * needed.
  * @param asset AssetLink to add to the roster.
  */
 
@@ -32,11 +33,13 @@ class QTabBar;
 
 /**
  * Rebuild or update the displayed list of assets, optionally constrained to a specific asset type.
- * @param assetTypeId If non-empty, only assets matching this type will be shown; if empty, uses the current filter.
+ * @param assetTypeId If non-empty, only assets matching this type will be shown; if empty, uses the
+ * current filter.
  */
 
 /**
- * Set the selected asset index, update the UI selection to match, and notify observers of the change.
+ * Set the selected asset index, update the UI selection to match, and notify observers of the
+ * change.
  * @param assetIndex Index into the internal asset vector to select, or -1 to clear selection.
  */
 

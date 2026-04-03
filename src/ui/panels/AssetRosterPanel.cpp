@@ -28,13 +28,7 @@ std::vector<models::AssetLink> seedAssets() {
   };
 }
 
-} /**
- * @brief Constructs the AssetRosterPanel and initializes its UI and state.
- *
- * Initializes the panel's asset list with seed data, builds the UI (section heading,
- * filter tabs, asset list widget, and "Add New Asset" button), wires selection and
- * tab-change signals, and sets the initial filter to show all assets.
- */
+} // namespace
 
 AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   assets_ = seedAssets();
@@ -137,7 +131,8 @@ void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
 /**
  * @brief Retrieves the currently selected asset from the roster.
  *
- * @return std::optional<models::AssetLink> The selected asset when the internal selection index is within range, `std::nullopt` when no asset is selected or the index is out of range.
+ * @return std::optional<models::AssetLink> The selected asset when the internal selection index is
+ * within range, `std::nullopt` when no asset is selected or the index is out of range.
  */
 std::optional<models::AssetLink> AssetRosterPanel::selectedAsset() const {
   if (selectedAssetIndex_ < 0 || selectedAssetIndex_ >= static_cast<int>(assets_.size())) {
