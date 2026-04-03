@@ -1,6 +1,7 @@
 #pragma once
 
 #include "domain/navigation/GeoPoint.h"
+#include "ui/models/AssetLink.h"
 #include "ui/widgets/MapWidget.h"
 
 #include <vector>
@@ -14,7 +15,8 @@ class MapWorkspacePanel : public QWidget {
 public:
   explicit MapWorkspacePanel(QWidget* parent = nullptr);
 
-  void setAssetLocation(double latitude, double longitude);
+  void setAssetLocation(const models::AssetLink& asset, double latitude, double longitude);
+  void setSelectedAsset(const models::AssetLink& asset);
   void clearPlotPoints();
   const std::vector<domain::navigation::GeoPoint>& plottedWaypoints() const;
   void setPlotModeEnabled(bool enabled);

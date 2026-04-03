@@ -159,11 +159,18 @@ QWidget* MainWindow::buildWorkspace() {
           &MainWindow::showAddAssetDialog);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar_,
           &panels::RightSidebar::setSelectedAsset);
+  if (mapWorkspacePanel_ != nullptr) {
+    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, mapWorkspacePanel_,
+            &panels::MapWorkspacePanel::setSelectedAsset);
+  }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
           &panels::RightSidebar::clearSelectedAsset);
 
   if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
     rightSidebar_->setSelectedAsset(*selectedAsset);
+    if (mapWorkspacePanel_ != nullptr) {
+      mapWorkspacePanel_->setSelectedAsset(*selectedAsset);
+    }
   } else {
     rightSidebar_->clearSelectedAsset();
   }
@@ -228,16 +235,17 @@ void MainWindow::refreshTelemetryPanel() {
     return;
   }
 
+  if (mapWorkspacePanel_ != nullptr && telemetry->latitudeDeg.has_value() &&
+      telemetry->longitudeDeg.has_value() && connectedAsset_.has_value()) {
+    mapWorkspacePanel_->setAssetLocation(*connectedAsset_, *telemetry->latitudeDeg,
+                                         *telemetry->longitudeDeg);
+  }
+
   const auto selectedAsset = assetPanel_->selectedAsset();
   if (!selectedAsset.has_value() || !connectedAsset_.has_value() ||
       !assetLinksMatch(*selectedAsset, *connectedAsset_)) {
     rightSidebar_->clearTelemetry();
     return;
-  }
-
-  if (mapWorkspacePanel_ != nullptr && telemetry->latitudeDeg.has_value() &&
-      telemetry->longitudeDeg.has_value()) {
-    mapWorkspacePanel_->setAssetLocation(*telemetry->latitudeDeg, *telemetry->longitudeDeg);
   }
 
   rightSidebar_->setTelemetry(*telemetry);

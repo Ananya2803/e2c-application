@@ -20,8 +20,9 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(mapWidget_, 1);
 }
 
-void MapWorkspacePanel::setAssetLocation(double latitude, double longitude) {
-  if (mapWidget_ == nullptr) {
+void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double latitude,
+                                         double longitude) {
+  if (mapWidget_ == nullptr || asset.id.isEmpty()) {
     return;
   }
 
@@ -30,7 +31,15 @@ void MapWorkspacePanel::setAssetLocation(double latitude, double longitude) {
     return;
   }
 
-  mapWidget_->centerOn(latitude, longitude);
+  mapWidget_->setAssetLocation(asset.id, asset.callsign, latitude, longitude);
+}
+
+void MapWorkspacePanel::setSelectedAsset(const models::AssetLink& asset) {
+  if (mapWidget_ == nullptr || asset.id.isEmpty()) {
+    return;
+  }
+
+  mapWidget_->setActiveAsset(asset.id);
 }
 
 void MapWorkspacePanel::clearPlotPoints() {
