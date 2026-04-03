@@ -71,10 +71,12 @@ QWidget* MainWindow::buildFlyWorkspace() {
   QWidget* primaryWorkspace = nullptr;
 
   if (qEnvironmentVariableIsSet("E2C_DISABLE_WEBENGINE_IN_TESTS")) {
+    mapWorkspacePanel_ = nullptr;
     primaryWorkspace = buildPlaceholderWorkspace("Fly View", "Fly workspace placeholder.");
     primaryWorkspace->setParent(flyWorkspace);
   } else {
-    primaryWorkspace = new panels::MapWorkspacePanel(flyWorkspace);
+    mapWorkspacePanel_ = new panels::MapWorkspacePanel(flyWorkspace);
+    primaryWorkspace = mapWorkspacePanel_;
   }
 
   rightSidebar_ = new panels::RightSidebar(flyWorkspace);
@@ -231,6 +233,11 @@ void MainWindow::refreshTelemetryPanel() {
       !assetLinksMatch(*selectedAsset, *connectedAsset_)) {
     rightSidebar_->clearTelemetry();
     return;
+  }
+
+  if (mapWorkspacePanel_ != nullptr && telemetry->latitudeDeg.has_value() &&
+      telemetry->longitudeDeg.has_value()) {
+    mapWorkspacePanel_->setAssetLocation(*telemetry->latitudeDeg, *telemetry->longitudeDeg);
   }
 
   rightSidebar_->setTelemetry(*telemetry);

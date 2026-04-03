@@ -15,6 +15,7 @@ class QTimer;
 
 namespace e2c::ui::panels {
 class AssetRosterPanel;
+class MapWorkspacePanel;
 class RightSidebar;
 } // namespace e2c::ui::panels
 
@@ -38,6 +39,7 @@ private:
   void refreshTelemetryPanel();
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
+  panels::MapWorkspacePanel* mapWorkspacePanel_ = nullptr;
   panels::RightSidebar* rightSidebar_ = nullptr;
   shell::TopBarWidget* topBar_ = nullptr;
   QTimer* telemetryRefreshTimer_ = nullptr;

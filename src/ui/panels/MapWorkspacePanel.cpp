@@ -19,6 +19,14 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(mapWidget_, 1);
 }
 
+void MapWorkspacePanel::setAssetLocation(double latitude, double longitude) {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->centerOn(latitude, longitude);
+}
+
 void MapWorkspacePanel::clearPlotPoints() {
   if (mapWidget_ == nullptr) {
     return;

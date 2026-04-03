@@ -14,6 +14,7 @@ class MapWorkspacePanel : public QWidget {
 public:
   explicit MapWorkspacePanel(QWidget* parent = nullptr);
 
+  void setAssetLocation(double latitude, double longitude);
   void clearPlotPoints();
   const std::vector<domain::navigation::GeoPoint>& plottedWaypoints() const;
   void setPlotModeEnabled(bool enabled);
