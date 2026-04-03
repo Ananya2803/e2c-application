@@ -22,7 +22,8 @@ namespace e2c::infrastructure::vehicle {
 
 class QGrpcVehicleCommandApi : public application::vehicle::VehicleCommandApi {
 public:
-  using ConnectCallback = std::function<void(application::vehicle::CommandResult)>;
+  using ConnectCallback = application::vehicle::CommandCallback;
+  using CommandCallback = application::vehicle::CommandCallback;
 
   QGrpcVehicleCommandApi();
   ~QGrpcVehicleCommandApi() override;
@@ -33,25 +34,38 @@ public:
   application::vehicle::CommandResult disconnect() override;
 
   application::vehicle::CommandResult arm(bool force) override;
+  void armAsync(bool force, QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult disarm(bool force) override;
+  void disarmAsync(bool force, QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult takeoff(double altitudeMeters) override;
+  void takeoffAsync(double altitudeMeters, QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult setLandMode() override;
+  void setLandModeAsync(QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult setReturnMode() override;
+  void setReturnModeAsync(QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult setHoldMode() override;
+  void setHoldModeAsync(QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult setMissionMode() override;
+  void setMissionModeAsync(QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult setGuidedMode() override;
 
   application::vehicle::CommandResult
   setHome(const domain::navigation::GeoPoint& homePosition) override;
+  void setHomeAsync(const domain::navigation::GeoPoint& homePosition, QObject* context,
+                    CommandCallback callback) override;
   application::vehicle::CommandResult
   gotoLocation(const domain::navigation::GeoPoint& targetLocation) override;
 
   application::vehicle::CommandResult
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) override;
   application::vehicle::CommandResult startMission() override;
+  void startMissionAsync(QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult pauseMission() override;
+  void pauseMissionAsync(QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult resumeMission() override;
+  void resumeMissionAsync(QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult deleteMission() override;
+  void deleteMissionAsync(QObject* context, CommandCallback callback) override;
   bool isConnected() const override;
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry() const override;
 

@@ -3,10 +3,13 @@
 #include "domain/mission/MissionItem.h"
 #include "domain/navigation/GeoPoint.h"
 
+#include <functional>
 #include <cstdint>
 #include <optional>
 #include <string>
 #include <vector>
+
+class QObject;
 
 namespace e2c::application::vehicle {
 
@@ -14,6 +17,8 @@ struct CommandResult {
   bool accepted = false;
   std::string message;
 };
+
+using CommandCallback = std::function<void(CommandResult)>;
 
 struct TelemetrySnapshot {
   std::optional<double> latitudeDeg;
@@ -49,23 +54,36 @@ public:
   virtual CommandResult disconnect() = 0;
 
   virtual CommandResult arm(bool force) = 0;
+  virtual void armAsync(bool force, QObject* context, CommandCallback callback) = 0;
   virtual CommandResult disarm(bool force) = 0;
+  virtual void disarmAsync(bool force, QObject* context, CommandCallback callback) = 0;
   virtual CommandResult takeoff(double altitudeMeters) = 0;
+  virtual void takeoffAsync(double altitudeMeters, QObject* context, CommandCallback callback) = 0;
   virtual CommandResult setLandMode() = 0;
+  virtual void setLandModeAsync(QObject* context, CommandCallback callback) = 0;
   virtual CommandResult setReturnMode() = 0;
+  virtual void setReturnModeAsync(QObject* context, CommandCallback callback) = 0;
   virtual CommandResult setHoldMode() = 0;
+  virtual void setHoldModeAsync(QObject* context, CommandCallback callback) = 0;
   virtual CommandResult setMissionMode() = 0;
+  virtual void setMissionModeAsync(QObject* context, CommandCallback callback) = 0;
   virtual CommandResult setGuidedMode() = 0;
 
   virtual CommandResult setHome(const domain::navigation::GeoPoint& homePosition) = 0;
+  virtual void setHomeAsync(const domain::navigation::GeoPoint& homePosition, QObject* context,
+                            CommandCallback callback) = 0;
   virtual CommandResult gotoLocation(const domain::navigation::GeoPoint& targetLocation) = 0;
 
   virtual CommandResult
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) = 0;
   virtual CommandResult startMission() = 0;
+  virtual void startMissionAsync(QObject* context, CommandCallback callback) = 0;
   virtual CommandResult pauseMission() = 0;
+  virtual void pauseMissionAsync(QObject* context, CommandCallback callback) = 0;
   virtual CommandResult resumeMission() = 0;
+  virtual void resumeMissionAsync(QObject* context, CommandCallback callback) = 0;
   virtual CommandResult deleteMission() = 0;
+  virtual void deleteMissionAsync(QObject* context, CommandCallback callback) = 0;
 
   virtual bool isConnected() const = 0;
   virtual std::optional<TelemetrySnapshot> latestTelemetry() const = 0;

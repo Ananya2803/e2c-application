@@ -45,87 +45,21 @@ QString grpcEndpointForAsset(const models::AssetLink& asset) {
 }
 
 QString controlActionLabel(const QString& actionId) {
-  if (actionId == "armSystem") {
-    return "Arm System";
-  }
+  static const QHash<QString, QString> kActionLabels = {
+      {"armSystem", "Arm System"},   {"safe", "Safe"},
+      {"pauseMission", "Pause"},     {"resumeMission", "Resume"},
+      {"clearQueue", "Clear Queue"}, {"setHere", "Set Here"},
+      {"onMap", "On Map"},           {"homeRtl", "RTL"},
+      {"takeoff", "Takeoff"},        {"land", "Land"},
+      {"loiter", "Loiter"},          {"rtl", "RTL"},
+      {"startPatrol", "Start Patrol"},{"holdStation", "Hold Station"},
+      {"intercept", "Intercept"},    {"rtb", "RTB"},
+      {"surface", "Surface"},        {"diveToDepth", "Dive To Depth"},
+      {"pingSonar", "Ping Sonar"},   {"abortDive", "Abort Dive"},
+  };
 
-  if (actionId == "safe") {
-    return "Safe";
-  }
-
-  if (actionId == "pauseMission") {
-    return "Pause";
-  }
-
-  if (actionId == "resumeMission") {
-    return "Resume";
-  }
-
-  if (actionId == "clearQueue") {
-    return "Clear Queue";
-  }
-
-  if (actionId == "setHere") {
-    return "Set Here";
-  }
-
-  if (actionId == "onMap") {
-    return "On Map";
-  }
-
-  if (actionId == "homeRtl") {
-    return "RTL";
-  }
-
-  if (actionId == "takeoff") {
-    return "Takeoff";
-  }
-
-  if (actionId == "land") {
-    return "Land";
-  }
-
-  if (actionId == "loiter") {
-    return "Loiter";
-  }
-
-  if (actionId == "rtl") {
-    return "RTL";
-  }
-
-  if (actionId == "startPatrol") {
-    return "Start Patrol";
-  }
-
-  if (actionId == "holdStation") {
-    return "Hold Station";
-  }
-
-  if (actionId == "intercept") {
-    return "Intercept";
-  }
-
-  if (actionId == "rtb") {
-    return "RTB";
-  }
-
-  if (actionId == "surface") {
-    return "Surface";
-  }
-
-  if (actionId == "diveToDepth") {
-    return "Dive To Depth";
-  }
-
-  if (actionId == "pingSonar") {
-    return "Ping Sonar";
-  }
-
-  if (actionId == "abortDive") {
-    return "Abort Dive";
-  }
-
-  return actionId;
+  const auto actionLabelIt = kActionLabels.constFind(actionId);
+  return actionLabelIt == kActionLabels.cend() ? actionId : actionLabelIt.value();
 }
 
 application::vehicle::CommandResult unsupportedCommandResult(const QString& commandLabel) {
@@ -452,32 +386,65 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
     return;
   }
 
-  application::vehicle::CommandResult result;
+  const auto finishCommand = [this, asset, commandLabel](
+                                 application::vehicle::CommandResult result) {
+    showCommandResult(commandLabel, asset, result);
+    if (result.accepted) {
+      refreshTelemetryPanel();
+    }
+  };
 
   if (actionId == "armSystem") {
-    result = connection->api->arm(false);
-  } else if (actionId == "safe") {
-    result = connection->api->disarm(false);
-  } else if (actionId == "pauseMission") {
-    result = connection->api->pauseMission();
-  } else if (actionId == "resumeMission") {
-    result = connection->api->resumeMission();
-  } else if (actionId == "clearQueue") {
-    result = connection->api->deleteMission();
-  } else if (actionId == "setHere") {
+    connection->api->armAsync(false, this, finishCommand);
+    return;
+  }
+
+  if (actionId == "safe") {
+    connection->api->disarmAsync(false, this, finishCommand);
+    return;
+  }
+
+  if (actionId == "pauseMission") {
+    connection->api->pauseMissionAsync(this, finishCommand);
+    return;
+  }
+
+  if (actionId == "resumeMission") {
+    connection->api->resumeMissionAsync(this, finishCommand);
+    return;
+  }
+
+  if (actionId == "clearQueue") {
+    connection->api->deleteMissionAsync(this, finishCommand);
+    return;
+  }
+
+  if (actionId == "setHere") {
     const auto currentPosition = vehiclePositionFromTelemetry(*connection->api);
     if (!currentPosition.has_value()) {
-      result = {false, "Live vehicle position is unavailable, so home cannot be set here."};
-    } else {
-      result = connection->api->setHome(*currentPosition);
-      if (result.accepted && mapWorkspacePanel_ != nullptr) {
-        mapWorkspacePanel_->setAssetHomeLocation(asset, currentPosition->latitude,
-                                                 currentPosition->longitude);
-      }
+      finishCommand({false, "Live vehicle position is unavailable, so home cannot be set here."});
+      return;
     }
-  } else if (actionId == "homeRtl" || actionId == "rtl" || actionId == "rtb") {
-    result = connection->api->setReturnMode();
-  } else if (actionId == "takeoff") {
+
+    const auto homePosition = *currentPosition;
+    connection->api->setHomeAsync(
+        homePosition, this,
+        [this, asset, homePosition, finishCommand](application::vehicle::CommandResult result) {
+          if (result.accepted && mapWorkspacePanel_ != nullptr) {
+            mapWorkspacePanel_->setAssetHomeLocation(asset, homePosition.latitude,
+                                                     homePosition.longitude);
+          }
+          finishCommand(std::move(result));
+        });
+    return;
+  }
+
+  if (actionId == "homeRtl" || actionId == "rtl" || actionId == "rtb") {
+    connection->api->setReturnModeAsync(this, finishCommand);
+    return;
+  }
+
+  if (actionId == "takeoff") {
     bool accepted = false;
     const double altitudeMeters = QInputDialog::getDouble(
         this, "Takeoff Altitude",
@@ -487,25 +454,31 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
       return;
     }
 
-    result = connection->api->takeoff(altitudeMeters);
-  } else if (actionId == "land" || actionId == "surface") {
-    result = connection->api->setLandMode();
-  } else if (actionId == "loiter" || actionId == "holdStation" || actionId == "abortDive") {
-    result = connection->api->setHoldMode();
-  } else if (actionId == "startPatrol") {
-    result = connection->api->startMission();
-  } else if (actionId == "intercept") {
-    result = connection->api->setGuidedMode();
-  } else if (actionId == "diveToDepth" || actionId == "pingSonar") {
-    result = unsupportedCommandResult(commandLabel);
-  } else {
-    result = unsupportedCommandResult(commandLabel);
+    connection->api->takeoffAsync(altitudeMeters, this, finishCommand);
+    return;
   }
 
-  showCommandResult(commandLabel, asset, result);
-  if (result.accepted) {
-    refreshTelemetryPanel();
+  if (actionId == "land" || actionId == "surface") {
+    connection->api->setLandModeAsync(this, finishCommand);
+    return;
   }
+
+  if (actionId == "loiter" || actionId == "holdStation" || actionId == "abortDive") {
+    connection->api->setHoldModeAsync(this, finishCommand);
+    return;
+  }
+
+  if (actionId == "startPatrol") {
+    connection->api->startMissionAsync(this, finishCommand);
+    return;
+  }
+
+  if (actionId == "intercept" || actionId == "diveToDepth" || actionId == "pingSonar") {
+    finishCommand(unsupportedCommandResult(commandLabel));
+    return;
+  }
+
+  finishCommand(unsupportedCommandResult(commandLabel));
 }
 
 void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& asset) {
@@ -518,24 +491,39 @@ void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& 
     return;
   }
 
-  application::vehicle::CommandResult result = unsupportedCommandResult(mode);
+  const auto finishModeChange = [this, asset, mode](application::vehicle::CommandResult result) {
+    showCommandResult(mode, asset, result);
+    if (result.accepted) {
+      refreshTelemetryPanel();
+    }
+  };
 
   if (mode == "Loiter" || mode == "Hold Station" || mode == "Station Keep") {
-    result = connection->api->setHoldMode();
-  } else if (mode == "Guided" || mode == "Intercept" || mode == "Dive") {
-    result = connection->api->setGuidedMode();
-  } else if (mode == "Mission" || mode == "Patrol" || mode == "Survey") {
-    result = connection->api->setMissionMode();
-  } else if (mode == "RTL" || mode == "RTB") {
-    result = connection->api->setReturnMode();
-  } else if (mode == "Surface") {
-    result = connection->api->setLandMode();
+    connection->api->setHoldModeAsync(this, finishModeChange);
+    return;
   }
 
-  showCommandResult(mode, asset, result);
-  if (result.accepted) {
-    refreshTelemetryPanel();
+  if (mode == "Guided" || mode == "Intercept" || mode == "Dive") {
+    finishModeChange(unsupportedCommandResult(mode));
+    return;
   }
+
+  if (mode == "Mission" || mode == "Patrol" || mode == "Survey") {
+    connection->api->setMissionModeAsync(this, finishModeChange);
+    return;
+  }
+
+  if (mode == "RTL" || mode == "RTB") {
+    connection->api->setReturnModeAsync(this, finishModeChange);
+    return;
+  }
+
+  if (mode == "Surface") {
+    connection->api->setLandModeAsync(this, finishModeChange);
+    return;
+  }
+
+  finishModeChange(unsupportedCommandResult(mode));
 }
 
 void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
@@ -565,14 +553,17 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
     altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
   }
 
-  const auto result = connection->api->setHome({latitude, longitude, altitudeMeters});
-  if (result.accepted && mapWorkspacePanel_ != nullptr) {
-    mapWorkspacePanel_->setAssetHomeLocation(asset, latitude, longitude);
-  }
-  showCommandResult("Set Home", asset, result);
-  if (result.accepted) {
-    refreshTelemetryPanel();
-  }
+  connection->api->setHomeAsync(
+      {latitude, longitude, altitudeMeters}, this,
+      [this, asset, latitude, longitude](application::vehicle::CommandResult result) {
+        if (result.accepted && mapWorkspacePanel_ != nullptr) {
+          mapWorkspacePanel_->setAssetHomeLocation(asset, latitude, longitude);
+        }
+        showCommandResult("Set Home", asset, result);
+        if (result.accepted) {
+          refreshTelemetryPanel();
+        }
+      });
 }
 
 void MainWindow::refreshTelemetryPanel() {
