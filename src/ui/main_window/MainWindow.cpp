@@ -308,8 +308,12 @@ QWidget* MainWindow::buildWorkspace() {
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
           &panels::RightSidebar::clearSelectedAsset);
   if (mapWorkspacePanel_ != nullptr) {
-    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, mapWorkspacePanel_,
-            &panels::MapWorkspacePanel::clearSelectedAsset);
+    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this, [this]() {
+      pendingHomePointSelectionAsset_.reset();
+      pendingGotoLocationSelectionAsset_.reset();
+      mapWorkspacePanel_->setPlotModeEnabled(false);
+      mapWorkspacePanel_->clearSelectedAsset();
+    });
   }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this,
           [this]() { refreshTelemetryPanel(); });
@@ -328,8 +332,11 @@ QWidget* MainWindow::buildWorkspace() {
       mapWorkspacePanel_->setSelectedAsset(*selectedAsset);
     }
   } else {
+    pendingHomePointSelectionAsset_.reset();
+    pendingGotoLocationSelectionAsset_.reset();
     rightSidebar_->clearSelectedAsset();
     if (mapWorkspacePanel_ != nullptr) {
+      mapWorkspacePanel_->setPlotModeEnabled(false);
       mapWorkspacePanel_->clearSelectedAsset();
     }
   }

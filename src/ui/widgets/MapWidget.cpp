@@ -275,6 +275,7 @@ QString buildMapHtml(double latitude, double longitude) {
       const plotPointButton = document.getElementById('plotPointButton');
       const assetTransitionDurationMs = 650;
       let activeAssetId = null;
+      let hasActiveAsset = false;
       let plotModeEnabled = false;
       let mapWidgetBridge = null;
       const assetAnimationFrameIds = new Map();
@@ -288,16 +289,14 @@ QString buildMapHtml(double latitude, double longitude) {
             `${formatCoordinate(latLng.lat, 'N', 'S')} ${formatCoordinate(latLng.lng, 'E', 'W')}`;
       };
       const getActiveMarkerEntry = () => {
-        if (activeAssetId) {
+        if (hasActiveAsset) {
           if (assetMarkers.has(activeAssetId)) {
             return assetMarkers.get(activeAssetId);
           }
 
           return null;
         }
-
-        const firstMarkerEntry = assetMarkers.values().next();
-        return firstMarkerEntry.done ? null : firstMarkerEntry.value;
+        return null;
       };
       const updateGotoPath = (assetId) => {
         if (assetId === activeAssetId) {
@@ -502,10 +501,6 @@ QString buildMapHtml(double latitude, double longitude) {
         const markerEntry = ensureAssetMarker(id, callsign || id, latitude, longitude);
         animateAssetMarkerTo(id, markerEntry, targetLatLng);
 
-        if (activeAssetId === null) {
-          activeAssetId = id;
-        }
-
         if (activeAssetId === id && shouldAutoPanTo(targetLatLng)) {
           map.panTo(targetLatLng, {
             animate: true,
@@ -550,6 +545,7 @@ QString buildMapHtml(double latitude, double longitude) {
       };
       window.setActiveAsset = (assetId) => {
         activeAssetId = assetId || null;
+        hasActiveAsset = Boolean(assetId);
         updateRoutePath();
 
         const activeMarkerEntry = getActiveMarkerEntry();
@@ -563,6 +559,11 @@ QString buildMapHtml(double latitude, double longitude) {
           easeLinearity: 0.2,
           noMoveStart: true
         });
+      };
+      window.clearActiveAsset = () => {
+        activeAssetId = null;
+        hasActiveAsset = false;
+        updateRoutePath();
       };
       window.setPlotModeEnabled = (enabled) => {
         plotModeEnabled = Boolean(enabled);
@@ -669,8 +670,9 @@ void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign
   assetMarkerStates_[assetId] = AssetMarkerState{callsign, latitude, longitude};
 
   bool claimedActiveAsset = false;
-  if (activeAssetId_.isEmpty()) {
+  if (!hasActiveAsset_) {
     activeAssetId_ = assetId;
+    hasActiveAsset_ = true;
     claimedActiveAsset = true;
   }
 
@@ -732,7 +734,13 @@ void MapWidget::clearAssetGotoTarget(const QString& assetId) {
 }
 
 void MapWidget::setActiveAsset(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    clearActiveAsset();
+    return;
+  }
+
   activeAssetId_ = assetId;
+  hasActiveAsset_ = true;
 
   if (assetMarkerStates_.contains(assetId)) {
     const auto& markerState = assetMarkerStates_[assetId];
@@ -742,6 +750,15 @@ void MapWidget::setActiveAsset(const QString& assetId) {
 
   if (mapReady_) {
     syncActiveAsset();
+  }
+}
+
+void MapWidget::clearActiveAsset() {
+  activeAssetId_.clear();
+  hasActiveAsset_ = false;
+
+  if (mapReady_) {
+    runMapScript(QStringLiteral("window.clearActiveAsset();"));
   }
 }
 
@@ -829,6 +846,11 @@ void MapWidget::syncAllAssetGotoTargets() {
 }
 
 void MapWidget::syncActiveAsset() {
+  if (!hasActiveAsset_) {
+    runMapScript(QStringLiteral("window.clearActiveAsset();"));
+    return;
+  }
+
   runMapScript(QStringLiteral("window.setActiveAsset(%1);").arg(toJsStringLiteral(activeAssetId_)));
 }
 

@@ -111,7 +111,7 @@ void MapWorkspacePanel::clearSelectedAsset() {
     return;
   }
 
-  mapWidget_->setActiveAsset(QString());
+  mapWidget_->clearActiveAsset();
 }
 
 void MapWorkspacePanel::clearPlotPoints() {
