@@ -257,6 +257,16 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
                         "telemetryAbsoluteAltitudeValue", telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Rel Alt", &relativeAltitudeValueLabel_,
                         "telemetryRelativeAltitudeValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Heading", &headingValueLabel_,
+                        "telemetryHeadingValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Air Speed", &airspeedValueLabel_,
+                        "telemetryAirspeedValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "X Velocity", &xVelocityValueLabel_,
+                        "telemetryXVelocityValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Y Velocity", &yVelocityValueLabel_,
+                        "telemetryYVelocityValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Z Velocity", &zVelocityValueLabel_,
+                        "telemetryZVelocityValue", telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Voltage", &voltageValueLabel_,
                         "telemetryVoltageValue", telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Remaining", &remainingValueLabel_,
@@ -279,6 +289,8 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
                         "telemetryHomeAltitudeValue", telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Home Valid", &homeValidValueLabel_,
                         "telemetryHomeValidValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Armed", &armedValueLabel_, "telemetryArmedValue",
+                        telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Mode", &modeValueLabel_, "telemetryModeValue",
                         telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Timestamp", &timestampValueLabel_,
@@ -321,6 +333,11 @@ void TelemetryPanel::clearTelemetry() {
   resetLabel(longitudeValueLabel_);
   resetLabel(absoluteAltitudeValueLabel_);
   resetLabel(relativeAltitudeValueLabel_);
+  resetLabel(headingValueLabel_);
+  resetLabel(airspeedValueLabel_);
+  resetLabel(xVelocityValueLabel_);
+  resetLabel(yVelocityValueLabel_);
+  resetLabel(zVelocityValueLabel_);
   resetLabel(voltageValueLabel_);
   resetLabel(remainingValueLabel_);
   resetLabel(gpsFixTypeValueLabel_);
@@ -332,6 +349,7 @@ void TelemetryPanel::clearTelemetry() {
   resetLabel(homeLongitudeValueLabel_);
   resetLabel(homeAltitudeValueLabel_);
   resetLabel(homeValidValueLabel_);
+  resetLabel(armedValueLabel_);
   resetLabel(modeValueLabel_);
   resetLabel(timestampValueLabel_);
 }
@@ -342,8 +360,12 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
   if (speedValueLabel_ != nullptr && telemetry.groundSpeedMetersPerSecond.has_value()) {
     speedValueLabel_->setText(QString::number(*telemetry.groundSpeedMetersPerSecond, 'f', 2));
   }
-  if (altitudeValueLabel_ != nullptr && telemetry.absoluteAltitudeMeters.has_value()) {
-    altitudeValueLabel_->setText(QString::number(*telemetry.absoluteAltitudeMeters, 'f', 2));
+  if (altitudeValueLabel_ != nullptr) {
+    if (telemetry.relativeAltitudeMeters.has_value()) {
+      altitudeValueLabel_->setText(QString::number(*telemetry.relativeAltitudeMeters, 'f', 2));
+    } else if (telemetry.absoluteAltitudeMeters.has_value()) {
+      altitudeValueLabel_->setText(QString::number(*telemetry.absoluteAltitudeMeters, 'f', 2));
+    }
   }
   if (pitchValueLabel_ != nullptr && telemetry.pitchDeg.has_value()) {
     pitchValueLabel_->setText(QString::number(*telemetry.pitchDeg, 'f', 2));
@@ -363,6 +385,21 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
   }
   if (relativeAltitudeValueLabel_ != nullptr && telemetry.relativeAltitudeMeters.has_value()) {
     relativeAltitudeValueLabel_->setText(formatDecimal(*telemetry.relativeAltitudeMeters, 2, " m"));
+  }
+  if (headingValueLabel_ != nullptr && telemetry.headingDeg.has_value()) {
+    headingValueLabel_->setText(formatDecimal(*telemetry.headingDeg, 2, " deg"));
+  }
+  if (airspeedValueLabel_ != nullptr && telemetry.airspeedMetersPerSecond.has_value()) {
+    airspeedValueLabel_->setText(formatDecimal(*telemetry.airspeedMetersPerSecond, 2, " m/s"));
+  }
+  if (xVelocityValueLabel_ != nullptr && telemetry.xVelocityMetersPerSecond.has_value()) {
+    xVelocityValueLabel_->setText(formatDecimal(*telemetry.xVelocityMetersPerSecond, 2, " m/s"));
+  }
+  if (yVelocityValueLabel_ != nullptr && telemetry.yVelocityMetersPerSecond.has_value()) {
+    yVelocityValueLabel_->setText(formatDecimal(*telemetry.yVelocityMetersPerSecond, 2, " m/s"));
+  }
+  if (zVelocityValueLabel_ != nullptr && telemetry.zVelocityMetersPerSecond.has_value()) {
+    zVelocityValueLabel_->setText(formatDecimal(*telemetry.zVelocityMetersPerSecond, 2, " m/s"));
   }
   if (voltageValueLabel_ != nullptr && telemetry.voltageVolts.has_value()) {
     voltageValueLabel_->setText(formatDecimal(*telemetry.voltageVolts, 2, " V"));
@@ -396,6 +433,9 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
   }
   if (homeValidValueLabel_ != nullptr && telemetry.homeValid.has_value()) {
     homeValidValueLabel_->setText(formatBoolean(*telemetry.homeValid));
+  }
+  if (armedValueLabel_ != nullptr && telemetry.armed.has_value()) {
+    armedValueLabel_->setText(formatBoolean(*telemetry.armed));
   }
   if (modeValueLabel_ != nullptr && telemetry.flightMode.has_value()) {
     modeValueLabel_->setText(QString::fromStdString(*telemetry.flightMode));

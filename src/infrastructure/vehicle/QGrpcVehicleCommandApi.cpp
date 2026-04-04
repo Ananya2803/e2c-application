@@ -871,6 +871,9 @@ QGrpcVehicleCommandApi::latestTelemetry() const {
     const auto& speed = telemetry.speed();
     snapshot.groundSpeedMetersPerSecond = speed.groundSpeedMs();
     snapshot.airspeedMetersPerSecond = speed.airspeedMs();
+    snapshot.xVelocityMetersPerSecond = speed.vxMs();
+    snapshot.yVelocityMetersPerSecond = speed.vyMs();
+    snapshot.zVelocityMetersPerSecond = speed.vzMs();
   }
 
   if (telemetry.hasBattery()) {

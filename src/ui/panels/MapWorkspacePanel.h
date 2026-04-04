@@ -16,7 +16,8 @@ class MapWorkspacePanel : public QWidget {
 public:
   explicit MapWorkspacePanel(QWidget* parent = nullptr);
 
-  void setAssetLocation(const models::AssetLink& asset, double latitude, double longitude);
+  void setAssetLocation(const models::AssetLink& asset, double latitude, double longitude,
+                        std::optional<double> headingDeg = std::nullopt);
   void setAssetHomeLocation(const models::AssetLink& asset, double latitude, double longitude);
   void clearAssetHomeLocation(const models::AssetLink& asset);
   void setAssetGotoTarget(const models::AssetLink& asset, double latitude, double longitude);

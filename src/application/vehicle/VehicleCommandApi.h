@@ -28,6 +28,9 @@ struct TelemetrySnapshot {
   std::optional<double> headingDeg;
   std::optional<double> groundSpeedMetersPerSecond;
   std::optional<double> airspeedMetersPerSecond;
+  std::optional<double> xVelocityMetersPerSecond;
+  std::optional<double> yVelocityMetersPerSecond;
+  std::optional<double> zVelocityMetersPerSecond;
   std::optional<double> voltageVolts;
   std::optional<double> remainingPercent;
   std::optional<int> gpsFixType;

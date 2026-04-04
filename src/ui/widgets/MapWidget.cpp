@@ -135,7 +135,7 @@ QString buildMapHtml(double latitude, double longitude) {
 
       .asset-marker .aircraft {
         transform-origin: 32px 32px;
-        transform: rotate(35deg);
+        transition: transform 0.3s ease-out;
       }
 
       .route-point-marker {
@@ -360,12 +360,38 @@ QString buildMapHtml(double latitude, double longitude) {
         tooltipContent.textContent = callsign;
         return tooltipContent;
       };
+      const normalizeHeadingDeg = (headingDeg) => {
+        if (!Number.isFinite(headingDeg)) {
+          return null;
+        }
+
+        return ((headingDeg % 360) + 360) % 360;
+      };
+      const applyAssetMarkerHeading = (markerEntry, headingDeg) => {
+        markerEntry.headingDeg = normalizeHeadingDeg(headingDeg);
+        const markerElement = markerEntry.marker.getElement();
+        if (!markerElement) {
+          return;
+        }
+
+        const aircraftElement = markerElement.querySelector('.aircraft');
+        if (!aircraftElement) {
+          return;
+        }
+
+        if (markerEntry.headingDeg === null) {
+          aircraftElement.style.removeProperty('transform');
+          return;
+        }
+
+        aircraftElement.style.transform = `rotate(${markerEntry.headingDeg}deg)`;
+      };
       const buildHomeTooltipContent = (callsign) => {
         const tooltipContent = document.createElement('span');
         tooltipContent.textContent = callsign ? `${callsign} home` : 'Home';
         return tooltipContent;
       };
-      const ensureAssetMarker = (assetId, callsign, latitude, longitude) => {
+      const ensureAssetMarker = (assetId, callsign, latitude, longitude, headingDeg) => {
         if (assetMarkers.has(assetId)) {
           const markerEntry = assetMarkers.get(assetId);
           if (markerEntry.callsign !== callsign) {
@@ -373,6 +399,7 @@ QString buildMapHtml(double latitude, double longitude) {
             markerEntry.marker.unbindTooltip();
             markerEntry.marker.bindTooltip(buildTooltipContent(callsign), { direction: 'top' });
           }
+          applyAssetMarkerHeading(markerEntry, headingDeg);
           return markerEntry;
         }
 
@@ -383,7 +410,8 @@ QString buildMapHtml(double latitude, double longitude) {
         }).addTo(map);
         marker.bindTooltip(buildTooltipContent(callsign), { direction: 'top' });
 
-        const markerEntry = { marker, callsign };
+        const markerEntry = { marker, callsign, headingDeg: null };
+        applyAssetMarkerHeading(markerEntry, headingDeg);
         assetMarkers.set(assetId, markerEntry);
         return markerEntry;
       };
@@ -531,7 +559,7 @@ QString buildMapHtml(double latitude, double longitude) {
         map.getContainer().classList.toggle('is-plotting', plotModeEnabled);
       };
 
-      window.upsertAssetLocation = ({ id, callsign, latitude, longitude }) => {
+      window.upsertAssetLocation = ({ id, callsign, latitude, longitude, heading }) => {
         if (!id) {
           return;
         }
@@ -542,7 +570,8 @@ QString buildMapHtml(double latitude, double longitude) {
         }
 
         const targetLatLng = L.latLng(latitude, longitude);
-        const markerEntry = ensureAssetMarker(id, callsign || id, latitude, longitude);
+        const markerEntry =
+            ensureAssetMarker(id, callsign || id, latitude, longitude, heading);
         animateAssetMarkerTo(id, markerEntry, targetLatLng);
 
         if (activeAssetId === id && shouldAutoPanTo(targetLatLng)) {
@@ -708,12 +737,12 @@ MapWidget::MapWidget(QWidget* parent)
 }
 
 void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
-                                 double longitude) {
+                                 double longitude, std::optional<double> headingDeg) {
   if (assetId.isEmpty()) {
     return;
   }
 
-  assetMarkerStates_[assetId] = AssetMarkerState{callsign, latitude, longitude};
+  assetMarkerStates_[assetId] = AssetMarkerState{callsign, latitude, longitude, headingDeg};
 
   bool claimedActiveAsset = false;
   if (!hasActiveAsset_ && !suppressAutoSelectOnce_) {
@@ -856,12 +885,15 @@ void MapWidget::syncAssetLocation(const QString& assetId) {
   }
 
   const auto& markerState = assetMarkerStates_[assetId];
+  QJsonObject assetPayload{{"id", assetId},
+                           {"callsign", markerState.callsign},
+                           {"latitude", markerState.latitude},
+                           {"longitude", markerState.longitude}};
+  assetPayload.insert("heading", markerState.headingDeg.has_value()
+                                     ? QJsonValue(*markerState.headingDeg)
+                                     : QJsonValue(QJsonValue::Null));
   const QString scriptPayload =
-      QString::fromUtf8(QJsonDocument(QJsonObject{{"id", assetId},
-                                                  {"callsign", markerState.callsign},
-                                                  {"latitude", markerState.latitude},
-                                                  {"longitude", markerState.longitude}})
-                            .toJson(QJsonDocument::Compact));
+      QString::fromUtf8(QJsonDocument(assetPayload).toJson(QJsonDocument::Compact));
   runMapScript(QStringLiteral("window.upsertAssetLocation(%1);").arg(scriptPayload));
 }
 

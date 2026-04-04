@@ -439,6 +439,12 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   telemetry.longitudeDeg = 149.165237;
   telemetry.absoluteAltitudeMeters = 584.08;
   telemetry.relativeAltitudeMeters = -0.00;
+  telemetry.headingDeg = 0.40;
+  telemetry.groundSpeedMetersPerSecond = 0.02;
+  telemetry.airspeedMetersPerSecond = 0.02;
+  telemetry.xVelocityMetersPerSecond = -0.01;
+  telemetry.yVelocityMetersPerSecond = 0.01;
+  telemetry.zVelocityMetersPerSecond = 0.00;
   telemetry.voltageVolts = 12.60;
   telemetry.remainingPercent = 10000.0;
   telemetry.gpsFixType = 6;
@@ -453,22 +459,35 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   telemetry.homeAltitudeMeters = 584.09;
   telemetry.homeValid = true;
   telemetry.flightMode = "STABILIZED";
+  telemetry.armed = false;
   telemetry.timestampMs = 1775205275189ULL;
 
   widget.setTelemetry(telemetry);
 
+  auto* headingValue = widget.findChild<QLabel*>("telemetryHeadingValue");
+  auto* airspeedValue = widget.findChild<QLabel*>("telemetryAirspeedValue");
+  auto* xVelocityValue = widget.findChild<QLabel*>("telemetryXVelocityValue");
+  auto* armedValue = widget.findChild<QLabel*>("telemetryArmedValue");
   auto* latitudeValue = widget.findChild<QLabel*>("telemetryLatitudeValue");
   auto* voltageValue = widget.findChild<QLabel*>("telemetryVoltageValue");
   auto* modeValue = widget.findChild<QLabel*>("telemetryModeValue");
   auto* homeValidValue = widget.findChild<QLabel*>("telemetryHomeValidValue");
   auto* timestampValue = widget.findChild<QLabel*>("telemetryTimestampValue");
 
+  QVERIFY(headingValue != nullptr);
+  QVERIFY(airspeedValue != nullptr);
+  QVERIFY(xVelocityValue != nullptr);
+  QVERIFY(armedValue != nullptr);
   QVERIFY(latitudeValue != nullptr);
   QVERIFY(voltageValue != nullptr);
   QVERIFY(modeValue != nullptr);
   QVERIFY(homeValidValue != nullptr);
   QVERIFY(timestampValue != nullptr);
 
+  QCOMPARE(headingValue->text(), QString("0.40 deg"));
+  QCOMPARE(airspeedValue->text(), QString("0.02 m/s"));
+  QCOMPARE(xVelocityValue->text(), QString("-0.01 m/s"));
+  QCOMPARE(armedValue->text(), QString("False"));
   QCOMPARE(latitudeValue->text(), QString("-35.363262"));
   QCOMPARE(voltageValue->text(), QString("12.60 V"));
   QCOMPARE(modeValue->text(), QString("STABILIZED"));

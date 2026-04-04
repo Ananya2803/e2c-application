@@ -4,6 +4,8 @@
 #include <QString>
 #include <QWebEngineView>
 
+#include <optional>
+
 class QWebChannel;
 
 namespace e2c::ui::widgets {
@@ -15,7 +17,7 @@ public:
   explicit MapWidget(QWidget* parent = nullptr);
 
   void setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
-                        double longitude);
+                        double longitude, std::optional<double> headingDeg = std::nullopt);
   void setAssetHomeLocation(const QString& assetId, const QString& callsign, double latitude,
                             double longitude);
   void clearAssetHomeLocation(const QString& assetId);
@@ -53,6 +55,7 @@ private:
     QString callsign;
     double latitude = 0.0;
     double longitude = 0.0;
+    std::optional<double> headingDeg;
   };
 
   struct HomeMarkerState {
