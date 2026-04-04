@@ -75,9 +75,9 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   assetList_->setObjectName("assetRosterList");
   assetList_->viewport()->installEventFilter(this);
   connect(assetList_, &QListWidget::itemSelectionChanged, this, [this]() {
-            if (assetList_ == nullptr) {
-              return;
-            }
+    if (assetList_ == nullptr) {
+      return;
+    }
 
     const auto selectedItems = assetList_->selectedItems();
     if (selectedItems.isEmpty()) {
@@ -165,8 +165,8 @@ bool AssetRosterPanel::eventFilter(QObject* watched, QEvent* event) {
       if (mouseEvent->button() == Qt::LeftButton) {
         const auto* item = assetList_->itemAt(mouseEvent->position().toPoint());
         const int assetIndex = item != nullptr ? item->data(Qt::UserRole).toInt() : -1;
-        const bool shouldToggleOff =
-            assetIndex != -1 && assetIndex == pressedAssetIndex_ && assetIndex == selectedAssetIndex_;
+        const bool shouldToggleOff = assetIndex != -1 && assetIndex == pressedAssetIndex_ &&
+                                     assetIndex == selectedAssetIndex_;
         pressedAssetIndex_ = -1;
         if (shouldToggleOff) {
           clearSelectedAssetIndex();
