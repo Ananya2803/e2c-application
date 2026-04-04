@@ -23,10 +23,12 @@ VehicleControlProfile buildUavProfile() {
   auto profile = buildDefaultProfile();
   profile.modeOptions = {"Loiter", "Mission", "RTL"};
   profile.defaultMode = "Loiter";
-  profile.tactical = {
-      std::vector<ControlActionSpec>{
-          {"takeoff", "Takeoff"}, {"land", "Land"}, {"loiter", "Loiter"}, {"rtl", "RTL"}},
-      2};
+  profile.tactical = {std::vector<ControlActionSpec>{{"takeoff", "Takeoff"},
+                                                     {"land", "Land"},
+                                                     {"loiter", "Loiter"},
+                                                     {"gotoLocation", "Goto Location"},
+                                                     {"rtl", "RTL"}},
+                      2};
   return profile;
 }
 
@@ -36,6 +38,7 @@ VehicleControlProfile buildUsvProfile() {
   profile.defaultMode = "Patrol";
   profile.tactical = {std::vector<ControlActionSpec>{{"startPatrol", "Start Patrol"},
                                                      {"holdStation", "Hold Station"},
+                                                     {"gotoLocation", "Goto Location"},
                                                      {"rtb", "RTB"}},
                       2};
   return profile;
@@ -45,8 +48,10 @@ VehicleControlProfile buildUuvProfile() {
   auto profile = buildDefaultProfile();
   profile.modeOptions = {"Survey", "Station Keep", "Surface"};
   profile.defaultMode = "Survey";
-  profile.tactical = {
-      std::vector<ControlActionSpec>{{"surface", "Surface"}, {"abortDive", "Abort Dive"}}, 2};
+  profile.tactical = {std::vector<ControlActionSpec>{{"surface", "Surface"},
+                                                     {"gotoLocation", "Goto Location"},
+                                                     {"abortDive", "Abort Dive"}},
+                      2};
   return profile;
 }
 

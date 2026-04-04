@@ -45,6 +45,7 @@ private:
   void handleControlAction(const QString& actionId, const models::AssetLink& asset);
   void handleModeChange(const QString& mode, const models::AssetLink& asset);
   void handleMapWaypointPlotted(double latitude, double longitude);
+  void sendGotoLocation(const models::AssetLink& asset, double latitude, double longitude);
   void refreshTelemetryPanel();
   AssetConnection* findConnection(const models::AssetLink& asset);
   const AssetConnection* findConnection(const models::AssetLink& asset) const;
@@ -61,6 +62,7 @@ private:
   QHash<QString, QWidget*> workspacesById_;
   std::vector<AssetConnection> assetConnections_;
   std::optional<models::AssetLink> pendingHomePointSelectionAsset_;
+  std::optional<models::AssetLink> pendingGotoLocationSelectionAsset_;
   std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
 };
 

@@ -408,23 +408,18 @@ QString buildMapHtml(double latitude, double longitude) {
 
         return null;
       };
-      const buildRoutePointIcon = (index) => L.divIcon({
+      const buildRoutePointIcon = () => L.divIcon({
         className: '',
         html: `
-          <div class="route-point-marker" aria-label="Route point ${index + 1}">
+          <div class="route-point-marker" aria-label="Goto target">
             <svg viewBox="0 0 48 48" role="img" focusable="false">
               <circle cx="24" cy="24" r="15" fill="#0f172a" fill-opacity="0.92" stroke="#0ea5e9" stroke-width="3"></circle>
-              <text x="24" y="30" text-anchor="middle" fill="#f8fafc">${index + 1}</text>
+              <circle cx="24" cy="24" r="5" fill="#f8fafc"></circle>
             </svg>
           </div>`,
         iconSize: [24, 24],
         iconAnchor: [12, 12]
       });
-      const syncRoutePointIcons = () => {
-        routePoints.forEach((point, index) => {
-          point.marker.setIcon(buildRoutePointIcon(index));
-        });
-      };
       const removeRoutePoint = (pointId) => {
         const pointIndex = routePoints.findIndex((point) => point.id === pointId);
         if (pointIndex < 0) {
@@ -433,13 +428,13 @@ QString buildMapHtml(double latitude, double longitude) {
 
         const [removedPoint] = routePoints.splice(pointIndex, 1);
         routeLayer.removeLayer(removedPoint.marker);
-        syncRoutePointIcons();
         updateRoutePath();
       };
       const addRoutePoint = (latitude, longitude) => {
-        const pointId = `route-point-${Date.now()}-${routePoints.length}`;
+        routePoints.splice(0, routePoints.length).forEach((point) => routeLayer.removeLayer(point.marker));
+        const pointId = `route-point-${Date.now()}`;
         const marker = L.marker([latitude, longitude], {
-          icon: buildRoutePointIcon(routePoints.length),
+          icon: buildRoutePointIcon(),
           draggable: true,
           keyboard: false
         });
@@ -453,7 +448,6 @@ QString buildMapHtml(double latitude, double longitude) {
         marker.addTo(routeLayer);
 
         routePoints.push({ id: pointId, marker });
-        syncRoutePointIcons();
         updateRoutePath();
 
         if (mapWidgetBridge && typeof mapWidgetBridge.onWaypointPlotted === 'function') {
