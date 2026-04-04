@@ -687,7 +687,7 @@ void MainWindow::sendGotoLocation(const models::AssetLink& asset, double latitud
   bool accepted = false;
   const double altitudeMeters = QInputDialog::getDouble(
       this, "Goto Altitude",
-      QString("Enter the target altitude for %1 in meters.").arg(asset.callsign),
+      QString("Enter the target altitude for %1 relative to home (meters).").arg(asset.callsign),
       std::max(suggestedAltitudeMeters.value_or(10.0), minAltitudeMeters), minAltitudeMeters,
       1000.0, 1, &accepted);
   if (!accepted) {
@@ -698,8 +698,8 @@ void MainWindow::sendGotoLocation(const models::AssetLink& asset, double latitud
   if (confirmationThresholdMeters.has_value() && altitudeMeters < *confirmationThresholdMeters) {
     const auto confirmation = QMessageBox::question(
         this, "Confirm Low Altitude Goto",
-        QString("The selected goto altitude for %1 is %2 m, which is below the %3 m safety "
-                "threshold. Do you want to continue?")
+        QString("The selected goto altitude for %1 is %2 m relative to home, which is below "
+                "the %3 m safety threshold. Do you want to continue?")
             .arg(asset.callsign)
             .arg(QString::number(altitudeMeters, 'f', 1))
             .arg(QString::number(*confirmationThresholdMeters, 'f', 1)),
