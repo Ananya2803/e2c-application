@@ -17,6 +17,10 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
   mapWidget_ = new widgets::MapWidget(this);
   connect(mapWidget_, &widgets::MapWidget::waypointPlotted, this,
           &MapWorkspacePanel::onWaypointPlotted);
+  connect(mapWidget_, &widgets::MapWidget::gotoTargetMoved, this,
+          &MapWorkspacePanel::onGotoTargetMoved);
+  connect(mapWidget_, &widgets::MapWidget::gotoTargetCleared, this,
+          &MapWorkspacePanel::onGotoTargetCleared);
   layout->addWidget(mapWidget_, 1);
 }
 
@@ -100,6 +104,16 @@ void MapWorkspacePanel::setSelectedAsset(const models::AssetLink& asset) {
   mapWidget_->setActiveAsset(asset.id);
 }
 
+void MapWorkspacePanel::clearSelectedAsset() {
+  selectedAsset_.reset();
+
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->setActiveAsset(QString());
+}
+
 void MapWorkspacePanel::clearPlotPoints() {
   if (!selectedAsset_.has_value()) {
     return;
@@ -118,6 +132,28 @@ void MapWorkspacePanel::setPlotModeEnabled(bool enabled) {
 
 void MapWorkspacePanel::onWaypointPlotted(double latitude, double longitude) {
   emit waypointPlotted(latitude, longitude);
+}
+
+void MapWorkspacePanel::onGotoTargetMoved(const QString& assetId, double latitude,
+                                          double longitude) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
+      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+    return;
+  }
+
+  gotoTargetStates_.insert(assetId, {latitude, longitude, 0.0});
+}
+
+void MapWorkspacePanel::onGotoTargetCleared(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_.remove(assetId);
 }
 
 } // namespace e2c::ui::panels

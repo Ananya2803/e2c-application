@@ -29,9 +29,13 @@ public:
 
 signals:
   void waypointPlotted(double latitude, double longitude);
+  void gotoTargetMoved(const QString& assetId, double latitude, double longitude);
+  void gotoTargetCleared(const QString& assetId);
 
 public:
   Q_INVOKABLE void onWaypointPlotted(double latitude, double longitude);
+  Q_INVOKABLE void onGotoTargetMoved(const QString& assetId, double latitude, double longitude);
+  Q_INVOKABLE void onGotoTargetCleared(const QString& assetId);
 
 private:
   void initializeMap();

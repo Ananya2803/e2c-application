@@ -307,6 +307,10 @@ QWidget* MainWindow::buildWorkspace() {
   }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
           &panels::RightSidebar::clearSelectedAsset);
+  if (mapWorkspacePanel_ != nullptr) {
+    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, mapWorkspacePanel_,
+            &panels::MapWorkspacePanel::clearSelectedAsset);
+  }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this,
           [this]() { refreshTelemetryPanel(); });
   connect(rightSidebar_, &panels::RightSidebar::controlActionRequested, this,
@@ -325,6 +329,9 @@ QWidget* MainWindow::buildWorkspace() {
     }
   } else {
     rightSidebar_->clearSelectedAsset();
+    if (mapWorkspacePanel_ != nullptr) {
+      mapWorkspacePanel_->clearSelectedAsset();
+    }
   }
 
   setCurrentWorkspaceView(QString::fromLatin1(shell::view_ids::kFlyView));

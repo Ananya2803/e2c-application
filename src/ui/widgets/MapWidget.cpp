@@ -1,5 +1,6 @@
 #include "ui/widgets/MapWidget.h"
 
+#include <cmath>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -430,7 +431,7 @@ QString buildMapHtml(double latitude, double longitude) {
         iconSize: [24, 24],
         iconAnchor: [12, 12]
       });
-      const clearGotoTarget = (assetId) => {
+      const clearGotoTarget = (assetId, shouldNotifyBridge = true) => {
         if (!assetId || !gotoTargets.has(assetId)) {
           return;
         }
@@ -438,6 +439,10 @@ QString buildMapHtml(double latitude, double longitude) {
         const gotoTargetEntry = gotoTargets.get(assetId);
         routeLayer.removeLayer(gotoTargetEntry.marker);
         gotoTargets.delete(assetId);
+        if (shouldNotifyBridge && mapWidgetBridge &&
+            typeof mapWidgetBridge.onGotoTargetCleared === 'function') {
+          mapWidgetBridge.onGotoTargetCleared(assetId);
+        }
         updateRoutePath();
       };
       const upsertGotoTarget = (assetId, latitude, longitude, callsign) => {
@@ -461,6 +466,10 @@ QString buildMapHtml(double latitude, double longitude) {
 
         marker.on('drag', () => {
           updateGotoPath(assetId);
+          if (mapWidgetBridge && typeof mapWidgetBridge.onGotoTargetMoved === 'function') {
+            const latLng = marker.getLatLng();
+            mapWidgetBridge.onGotoTargetMoved(assetId, latLng.lat, latLng.lng);
+          }
         });
         marker.on('click', (event) => {
           L.DomEvent.stopPropagation(event);
@@ -572,7 +581,8 @@ QString buildMapHtml(double latitude, double longitude) {
 
         upsertGotoTarget(id, latitude, longitude, callsign || id);
       };
-      window.clearGotoTarget = (assetId) => clearGotoTarget(assetId);
+      window.clearGotoTarget = (assetId, shouldNotifyBridge = true) =>
+          clearGotoTarget(assetId, shouldNotifyBridge);
       window.goHome = () => {
         const activeHomeMarkerEntry = getActiveHomeMarkerEntry();
         if (!activeHomeMarkerEntry) {
@@ -716,7 +726,8 @@ void MapWidget::clearAssetGotoTarget(const QString& assetId) {
 
   gotoTargetStates_.remove(assetId);
   if (mapReady_) {
-    runMapScript(QStringLiteral("window.clearGotoTarget(%1);").arg(toJsStringLiteral(assetId)));
+    runMapScript(
+        QStringLiteral("window.clearGotoTarget(%1, false);").arg(toJsStringLiteral(assetId)));
   }
 }
 
@@ -823,6 +834,31 @@ void MapWidget::syncActiveAsset() {
 
 void MapWidget::onWaypointPlotted(double latitude, double longitude) {
   emit waypointPlotted(latitude, longitude);
+}
+
+void MapWidget::onGotoTargetMoved(const QString& assetId, double latitude, double longitude) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
+      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+    return;
+  }
+
+  const QString callsign =
+      gotoTargetStates_.contains(assetId) ? gotoTargetStates_.value(assetId).callsign : assetId;
+  gotoTargetStates_[assetId] = GotoTargetState{callsign, latitude, longitude};
+  emit gotoTargetMoved(assetId, latitude, longitude);
+}
+
+void MapWidget::onGotoTargetCleared(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_.remove(assetId);
+  emit gotoTargetCleared(assetId);
 }
 
 bool MapWidget::runMapScript(const QString& script) {

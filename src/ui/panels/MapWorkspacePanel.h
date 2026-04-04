@@ -23,6 +23,7 @@ public:
   void clearAssetGotoTarget(const models::AssetLink& asset);
   std::optional<domain::navigation::GeoPoint> assetGotoTarget(const models::AssetLink& asset) const;
   void setSelectedAsset(const models::AssetLink& asset);
+  void clearSelectedAsset();
   void clearPlotPoints();
   void setPlotModeEnabled(bool enabled);
 
@@ -31,6 +32,8 @@ signals:
 
 private:
   void onWaypointPlotted(double latitude, double longitude);
+  void onGotoTargetMoved(const QString& assetId, double latitude, double longitude);
+  void onGotoTargetCleared(const QString& assetId);
 
 private:
   widgets::MapWidget* mapWidget_ = nullptr;
