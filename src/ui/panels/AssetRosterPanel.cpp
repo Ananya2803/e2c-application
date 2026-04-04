@@ -5,8 +5,9 @@
 #include "ui/theme/UiTokens.h"
 
 #include <QtGlobal>
+#include <QEvent>
 #include <QListWidgetItem>
-#include <QUuid>
+#include <QMouseEvent>
 #include <QSignalBlocker>
 #include <QString>
 #include <QGroupBox>
@@ -16,6 +17,7 @@
 #include <QPushButton>
 #include <QTabBar>
 #include <QVBoxLayout>
+#include <QUuid>
 
 namespace e2c::ui::panels {
 
@@ -32,6 +34,9 @@ std::vector<models::AssetLink> seedAssets() {
 
 AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   assets_ = seedAssets();
+  if (!assets_.empty()) {
+    selectedAssetIndex_ = 0;
+  }
 
   setFixedWidth(300);
 
@@ -68,18 +73,20 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 
   assetList_ = new QListWidget(rosterBox);
   assetList_->setObjectName("assetRosterList");
-  connect(assetList_, &QListWidget::currentItemChanged, this,
-          [this](QListWidgetItem* current, QListWidgetItem*) {
-            if (current == nullptr) {
-              if (selectedAssetIndex_ != -1) {
-                selectedAssetIndex_ = -1;
-                notifySelectionChanged();
-              }
-              return;
-            }
+  assetList_->viewport()->installEventFilter(this);
+  connect(assetList_, &QListWidget::itemSelectionChanged, this, [this]() {
+    if (assetList_ == nullptr) {
+      return;
+    }
 
-            setSelectedAssetIndex(current->data(Qt::UserRole).toInt());
-          });
+    const auto selectedItems = assetList_->selectedItems();
+    if (selectedItems.isEmpty()) {
+      clearSelectedAssetIndex();
+      return;
+    }
+
+    setSelectedAssetIndex(selectedItems.constFirst()->data(Qt::UserRole).toInt());
+  });
   rosterLayout->addWidget(assetList_, 1);
 
   auto* addAssetButton = new QPushButton("Add New Asset", this);
@@ -124,8 +131,9 @@ void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
     filterTabs_->setCurrentIndex(0);
   }
 
-  selectedAssetIndex_ = -1;
+  selectedAssetIndex_ = 0;
   refreshAssetList(QString());
+  notifySelectionChanged();
 }
 
 /**
@@ -140,6 +148,53 @@ std::optional<models::AssetLink> AssetRosterPanel::selectedAsset() const {
   }
 
   return assets_[selectedAssetIndex_];
+}
+
+bool AssetRosterPanel::eventFilter(QObject* watched, QEvent* event) {
+  if (assetList_ != nullptr && watched == assetList_->viewport()) {
+    if (event->type() == QEvent::MouseButtonPress) {
+      auto* mouseEvent = static_cast<QMouseEvent*>(event);
+      if (mouseEvent->button() == Qt::LeftButton) {
+        const auto* item = assetList_->itemAt(mouseEvent->position().toPoint());
+        pressedAssetIndex_ =
+            item != nullptr && item->data(Qt::UserRole).toInt() == selectedAssetIndex_
+                ? item->data(Qt::UserRole).toInt()
+                : -1;
+      }
+    } else if (event->type() == QEvent::MouseButtonRelease) {
+      auto* mouseEvent = static_cast<QMouseEvent*>(event);
+      if (mouseEvent->button() == Qt::LeftButton) {
+        const auto* item = assetList_->itemAt(mouseEvent->position().toPoint());
+        const int assetIndex = item != nullptr ? item->data(Qt::UserRole).toInt() : -1;
+        const bool shouldToggleOff = assetIndex != -1 && assetIndex == pressedAssetIndex_ &&
+                                     assetIndex == selectedAssetIndex_;
+        pressedAssetIndex_ = -1;
+        if (shouldToggleOff) {
+          clearSelectedAssetIndex();
+          return true;
+        }
+      }
+    }
+  }
+
+  return QWidget::eventFilter(watched, event);
+}
+
+void AssetRosterPanel::clearSelectedAssetIndex() {
+  pressedAssetIndex_ = -1;
+
+  if (assetList_ != nullptr) {
+    const QSignalBlocker blocker(assetList_);
+    assetList_->clearSelection();
+    assetList_->setCurrentItem(nullptr);
+  }
+
+  if (selectedAssetIndex_ == -1) {
+    return;
+  }
+
+  selectedAssetIndex_ = -1;
+  notifySelectionChanged();
 }
 
 void AssetRosterPanel::notifySelectionChanged() {
@@ -157,9 +212,9 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
   }
 
   currentFilterAssetTypeId_ = assetTypeId;
+  const QSignalBlocker blocker(assetList_);
   assetList_->clear();
   QListWidgetItem* selectedItem = nullptr;
-  QListWidgetItem* firstVisibleItem = nullptr;
 
   for (int index = 0; index < static_cast<int>(assets_.size()); ++index) {
     const auto& asset = assets_[index];
@@ -175,21 +230,16 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
                          .arg(asset.targetIp)
                          .arg(asset.port));
 
-    if (firstVisibleItem == nullptr) {
-      firstVisibleItem = item;
-    }
-
     if (index == selectedAssetIndex_) {
       selectedItem = item;
     }
   }
 
   if (selectedItem == nullptr) {
-    selectedItem = firstVisibleItem;
-  }
-
-  if (selectedItem == nullptr) {
     const bool hadSelection = selectedAssetIndex_ != -1;
+    assetList_->clearSelection();
+    assetList_->setCurrentItem(nullptr);
+    pressedAssetIndex_ = -1;
     selectedAssetIndex_ = -1;
     if (hadSelection) {
       notifySelectionChanged();
@@ -200,10 +250,8 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
   const int targetAssetIndex = selectedItem->data(Qt::UserRole).toInt();
   const bool selectionChanged = targetAssetIndex != selectedAssetIndex_;
 
-  {
-    const QSignalBlocker blocker(assetList_);
-    assetList_->setCurrentItem(selectedItem);
-  }
+  assetList_->setCurrentItem(selectedItem);
+  selectedItem->setSelected(true);
 
   if (selectionChanged || selectedAssetIndex_ == -1) {
     setSelectedAssetIndex(targetAssetIndex);
@@ -211,6 +259,11 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
 }
 
 void AssetRosterPanel::setSelectedAssetIndex(int assetIndex) {
+  if (assetIndex == -1) {
+    clearSelectedAssetIndex();
+    return;
+  }
+
   if (assetIndex < 0 || assetIndex >= static_cast<int>(assets_.size())) {
     return;
   }

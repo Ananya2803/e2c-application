@@ -38,6 +38,7 @@ private slots:
   void assetRosterPrependsAndSelectsAddedAsset();
   void assetRosterEmitsAddAssetRequested();
   void assetRosterUpdatesSelectedVehicle();
+  void assetRosterClickingSelectedAssetTogglesSelectionOff();
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
   void controlPanelUpdatesCommandsByVehicleType();
@@ -238,6 +239,46 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
   QCOMPARE(
       selectedVehicleTypeLabel->text(),
       QString("Type: %1").arg(e2c::ui::helpers::assetTypeDisplayName(emittedAsset.assetTypeId)));
+}
+
+void ShellWidgetTests::assetRosterClickingSelectedAssetTogglesSelectionOff() {
+  qRegisterMetaType<e2c::ui::models::AssetLink>();
+
+  e2c::ui::panels::AssetRosterPanel widget;
+  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  QVERIFY(assetList != nullptr);
+  QVERIFY(assetList->currentItem() != nullptr);
+
+  QSignalSpy clearedSpy(&widget, &e2c::ui::panels::AssetRosterPanel::selectedAssetCleared);
+  QSignalSpy changedSpy(&widget, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
+
+  const QRect selectedItemRect = assetList->visualItemRect(assetList->currentItem());
+  QVERIFY(selectedItemRect.isValid());
+
+  QTest::mouseClick(assetList->viewport(), Qt::LeftButton, Qt::NoModifier,
+                    selectedItemRect.center());
+
+  QCOMPARE(clearedSpy.count(), 1);
+  QVERIFY(!widget.selectedAsset().has_value());
+  QVERIFY(assetList->currentItem() == nullptr);
+  QCOMPARE(changedSpy.count(), 0);
+
+  auto* firstItem = assetList->item(0);
+  QVERIFY(firstItem != nullptr);
+
+  const QRect firstItemRect = assetList->visualItemRect(firstItem);
+  QVERIFY(firstItemRect.isValid());
+
+  QTest::mouseClick(assetList->viewport(), Qt::LeftButton, Qt::NoModifier, firstItemRect.center());
+
+  QCOMPARE(clearedSpy.count(), 1);
+  QCOMPARE(changedSpy.count(), 1);
+  const auto reselectedAsset =
+      qvariant_cast<e2c::ui::models::AssetLink>(changedSpy.takeFirst().at(0));
+  const auto selectedAsset = widget.selectedAsset();
+  QVERIFY(selectedAsset.has_value());
+  QCOMPARE(selectedAsset->id, reselectedAsset.id);
+  QVERIFY(assetList->currentItem() != nullptr);
 }
 
 void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
