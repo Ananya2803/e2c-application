@@ -24,7 +24,6 @@ public:
   std::optional<domain::navigation::GeoPoint> assetGotoTarget(const models::AssetLink& asset) const;
   void setSelectedAsset(const models::AssetLink& asset);
   void clearSelectedAsset();
-  void clearPlotPoints();
   void setPlotModeEnabled(bool enabled);
 
 signals:

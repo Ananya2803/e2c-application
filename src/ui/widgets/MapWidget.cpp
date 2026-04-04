@@ -670,9 +670,10 @@ void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign
   assetMarkerStates_[assetId] = AssetMarkerState{callsign, latitude, longitude};
 
   bool claimedActiveAsset = false;
-  if (!hasActiveAsset_) {
+  if (!hasActiveAsset_ && !suppressAutoSelectOnce_) {
     activeAssetId_ = assetId;
     hasActiveAsset_ = true;
+    suppressAutoSelectOnce_ = false;
     claimedActiveAsset = true;
   }
 
@@ -741,6 +742,7 @@ void MapWidget::setActiveAsset(const QString& assetId) {
 
   activeAssetId_ = assetId;
   hasActiveAsset_ = true;
+  suppressAutoSelectOnce_ = false;
 
   if (assetMarkerStates_.contains(assetId)) {
     const auto& markerState = assetMarkerStates_[assetId];
@@ -756,6 +758,7 @@ void MapWidget::setActiveAsset(const QString& assetId) {
 void MapWidget::clearActiveAsset() {
   activeAssetId_.clear();
   hasActiveAsset_ = false;
+  suppressAutoSelectOnce_ = true;
 
   if (mapReady_) {
     runMapScript(QStringLiteral("window.clearActiveAsset();"));

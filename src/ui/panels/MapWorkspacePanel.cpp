@@ -114,14 +114,6 @@ void MapWorkspacePanel::clearSelectedAsset() {
   mapWidget_->clearActiveAsset();
 }
 
-void MapWorkspacePanel::clearPlotPoints() {
-  if (!selectedAsset_.has_value()) {
-    return;
-  }
-
-  clearAssetGotoTarget(*selectedAsset_);
-}
-
 void MapWorkspacePanel::setPlotModeEnabled(bool enabled) {
   if (mapWidget_ == nullptr) {
     return;

@@ -300,7 +300,14 @@ QWidget* MainWindow::buildWorkspace() {
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar_,
           &panels::RightSidebar::setSelectedAsset);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, this,
-          [this](const models::AssetLink&) { refreshTelemetryPanel(); });
+          [this](const models::AssetLink&) {
+            pendingHomePointSelectionAsset_.reset();
+            pendingGotoLocationSelectionAsset_.reset();
+            if (mapWorkspacePanel_ != nullptr) {
+              mapWorkspacePanel_->setPlotModeEnabled(false);
+            }
+            refreshTelemetryPanel();
+          });
   if (mapWorkspacePanel_ != nullptr) {
     connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, mapWorkspacePanel_,
             &panels::MapWorkspacePanel::setSelectedAsset);

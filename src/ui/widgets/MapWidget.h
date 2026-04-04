@@ -73,6 +73,7 @@ private:
   QHash<QString, GotoTargetState> gotoTargetStates_;
   QString activeAssetId_;
   bool hasActiveAsset_ = false;
+  bool suppressAutoSelectOnce_ = false;
   double latitude_ = 0.0;
   double longitude_ = 0.0;
   bool mapReady_ = false;
