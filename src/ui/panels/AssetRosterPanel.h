@@ -66,12 +66,16 @@ public:
   void addAsset(const models::AssetLink& asset);
   std::optional<models::AssetLink> selectedAsset() const;
 
+protected:
+  bool eventFilter(QObject* watched, QEvent* event) override;
+
 signals:
   void addAssetRequested();
   void selectedAssetChanged(const models::AssetLink& asset);
   void selectedAssetCleared();
 
 private:
+  void clearSelectedAssetIndex();
   void notifySelectionChanged();
   void refreshAssetList(const QString& assetTypeId = QString());
   void setSelectedAssetIndex(int assetIndex);
@@ -81,6 +85,7 @@ private:
   QString currentFilterAssetTypeId_;
   std::vector<models::AssetLink> assets_;
   int selectedAssetIndex_ = -1;
+  int pressedAssetIndex_ = -1;
 };
 
 } // namespace e2c::ui::panels
