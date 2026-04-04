@@ -23,7 +23,6 @@ public:
                           double longitude);
   void clearAssetGotoTarget(const QString& assetId);
   void setActiveAsset(const QString& assetId);
-  bool clearPlotPoints();
   void setPlotModeEnabled(bool enabled);
   void zoomIn();
   void zoomOut();

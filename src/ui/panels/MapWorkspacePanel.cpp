@@ -106,11 +106,6 @@ void MapWorkspacePanel::clearPlotPoints() {
   }
 
   clearAssetGotoTarget(*selectedAsset_);
-  plottedWaypoints_.clear();
-}
-
-const std::vector<domain::navigation::GeoPoint>& MapWorkspacePanel::plottedWaypoints() const {
-  return plottedWaypoints_;
 }
 
 void MapWorkspacePanel::setPlotModeEnabled(bool enabled) {

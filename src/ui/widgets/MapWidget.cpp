@@ -330,7 +330,6 @@ QString buildMapHtml(double latitude, double longitude) {
         if (distance < 0.5) {
           markerEntry.marker.setLatLng(targetLatLng);
           updateGotoPath(assetId);
-          updateRoutePath();
           return;
         }
 
@@ -345,7 +344,6 @@ QString buildMapHtml(double latitude, double longitude) {
 
           markerEntry.marker.setLatLng(nextLatLng);
           updateGotoPath(assetId);
-          updateRoutePath();
 
           if (linearProgress < 1) {
             assetAnimationFrameIds.set(assetId, requestAnimationFrame(step));
@@ -452,7 +450,6 @@ QString buildMapHtml(double latitude, double longitude) {
           gotoTargetEntry.callsign = callsign;
           gotoTargetEntry.marker.setLatLng([latitude, longitude]);
           updateGotoPath(assetId);
-          updateRoutePath();
           return;
         }
 
@@ -464,7 +461,6 @@ QString buildMapHtml(double latitude, double longitude) {
 
         marker.on('drag', () => {
           updateGotoPath(assetId);
-          updateRoutePath();
         });
         marker.on('click', (event) => {
           L.DomEvent.stopPropagation(event);
@@ -564,14 +560,6 @@ QString buildMapHtml(double latitude, double longitude) {
         updatePlotButtonState();
       };
       window.togglePlotMode = () => window.setPlotModeEnabled(!plotModeEnabled);
-      window.clearRoutePoints = () => {
-        if (!activeAssetId) {
-          return;
-        }
-
-        clearGotoTarget(activeAssetId);
-        updateRoutePath();
-      };
       window.upsertGotoTarget = ({ id, callsign, latitude, longitude }) => {
         if (!id) {
           return;
@@ -766,10 +754,6 @@ void MapWidget::syncAllAssetHomeLocations() {
        ++markerStateIt) {
     syncAssetHomeLocation(markerStateIt.key());
   }
-}
-
-bool MapWidget::clearPlotPoints() {
-  return runMapScript(QStringLiteral("window.clearRoutePoints();"));
 }
 
 void MapWidget::setPlotModeEnabled(bool enabled) {

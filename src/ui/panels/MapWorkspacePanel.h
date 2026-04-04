@@ -4,10 +4,9 @@
 #include "ui/models/AssetLink.h"
 #include "ui/widgets/MapWidget.h"
 
-#include <QHash>
-#include <vector>
-#include <optional>
 #include <QWidget>
+#include <QHash>
+#include <optional>
 
 namespace e2c::ui::panels {
 
@@ -25,7 +24,6 @@ public:
   std::optional<domain::navigation::GeoPoint> assetGotoTarget(const models::AssetLink& asset) const;
   void setSelectedAsset(const models::AssetLink& asset);
   void clearPlotPoints();
-  const std::vector<domain::navigation::GeoPoint>& plottedWaypoints() const;
   void setPlotModeEnabled(bool enabled);
 
 signals:
@@ -38,7 +36,6 @@ private:
   widgets::MapWidget* mapWidget_ = nullptr;
   std::optional<models::AssetLink> selectedAsset_;
   QHash<QString, domain::navigation::GeoPoint> gotoTargetStates_;
-  std::vector<domain::navigation::GeoPoint> plottedWaypoints_;
 };
 
 } // namespace e2c::ui::panels
