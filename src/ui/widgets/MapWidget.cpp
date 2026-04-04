@@ -135,6 +135,7 @@ QString buildMapHtml(double latitude, double longitude) {
 
       .asset-marker .aircraft {
         transform-origin: 32px 32px;
+        transition: transform 0.3s ease-out;
       }
 
       .route-point-marker {
