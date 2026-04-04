@@ -133,6 +133,7 @@ void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
 
   selectedAssetIndex_ = 0;
   refreshAssetList(QString());
+  notifySelectionChanged();
 }
 
 /**
