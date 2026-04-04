@@ -24,6 +24,7 @@
 #include <QVBoxLayout>
 #include <QWidget>
 
+#include <algorithm>
 #include <cmath>
 
 namespace e2c::ui::main_window {
@@ -106,6 +107,22 @@ gotoAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& telemet
       std::isfinite(*telemetry.absoluteAltitudeMeters) &&
       std::isfinite(*telemetry.homeAltitudeMeters)) {
     return *telemetry.absoluteAltitudeMeters - *telemetry.homeAltitudeMeters;
+  }
+
+  return std::nullopt;
+}
+
+bool isUavAsset(const models::AssetLink& asset) {
+  return asset.assetTypeId == "uav";
+}
+
+double minimumGotoAltitudeMeters(const models::AssetLink& asset) {
+  return isUavAsset(asset) ? 1.0 : 0.0;
+}
+
+std::optional<double> lowAltitudeConfirmationThresholdMeters(const models::AssetLink& asset) {
+  if (isUavAsset(asset)) {
+    return 5.0;
   }
 
   return std::nullopt;
@@ -666,13 +683,30 @@ void MainWindow::sendGotoLocation(const models::AssetLink& asset, double latitud
     suggestedAltitudeMeters = gotoAltitudeFromTelemetry(*telemetry);
   }
 
+  const double minAltitudeMeters = minimumGotoAltitudeMeters(asset);
   bool accepted = false;
   const double altitudeMeters = QInputDialog::getDouble(
       this, "Goto Altitude",
       QString("Enter the target altitude for %1 in meters.").arg(asset.callsign),
-      suggestedAltitudeMeters.value_or(10.0), 0.0, 1000.0, 1, &accepted);
+      std::max(suggestedAltitudeMeters.value_or(10.0), minAltitudeMeters), minAltitudeMeters,
+      1000.0, 1, &accepted);
   if (!accepted) {
     return;
+  }
+
+  const auto confirmationThresholdMeters = lowAltitudeConfirmationThresholdMeters(asset);
+  if (confirmationThresholdMeters.has_value() && altitudeMeters < *confirmationThresholdMeters) {
+    const auto confirmation = QMessageBox::question(
+        this, "Confirm Low Altitude Goto",
+        QString("The selected goto altitude for %1 is %2 m, which is below the %3 m safety "
+                "threshold. Do you want to continue?")
+            .arg(asset.callsign)
+            .arg(QString::number(altitudeMeters, 'f', 1))
+            .arg(QString::number(*confirmationThresholdMeters, 'f', 1)),
+        QMessageBox::Yes | QMessageBox::No, QMessageBox::No);
+    if (confirmation != QMessageBox::Yes) {
+      return;
+    }
   }
 
   connection->api->gotoLocationAsync(
