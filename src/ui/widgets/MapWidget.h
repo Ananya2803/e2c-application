@@ -19,17 +19,24 @@ public:
   void setAssetHomeLocation(const QString& assetId, const QString& callsign, double latitude,
                             double longitude);
   void clearAssetHomeLocation(const QString& assetId);
+  void setAssetGotoTarget(const QString& assetId, const QString& callsign, double latitude,
+                          double longitude);
+  void clearAssetGotoTarget(const QString& assetId);
   void setActiveAsset(const QString& assetId);
-  bool clearPlotPoints();
+  void clearActiveAsset();
   void setPlotModeEnabled(bool enabled);
   void zoomIn();
   void zoomOut();
 
 signals:
   void waypointPlotted(double latitude, double longitude);
+  void gotoTargetMoved(const QString& assetId, double latitude, double longitude);
+  void gotoTargetCleared(const QString& assetId);
 
 public:
   Q_INVOKABLE void onWaypointPlotted(double latitude, double longitude);
+  Q_INVOKABLE void onGotoTargetMoved(const QString& assetId, double latitude, double longitude);
+  Q_INVOKABLE void onGotoTargetCleared(const QString& assetId);
 
 private:
   void initializeMap();
@@ -37,6 +44,8 @@ private:
   void syncAllAssetLocations();
   void syncAssetHomeLocation(const QString& assetId);
   void syncAllAssetHomeLocations();
+  void syncAssetGotoTarget(const QString& assetId);
+  void syncAllAssetGotoTargets();
   void syncActiveAsset();
   bool runMapScript(const QString& script);
 
@@ -52,10 +61,19 @@ private:
     double longitude = 0.0;
   };
 
+  struct GotoTargetState {
+    QString callsign;
+    double latitude = 0.0;
+    double longitude = 0.0;
+  };
+
   QWebChannel* webChannel_ = nullptr;
   QHash<QString, AssetMarkerState> assetMarkerStates_;
   QHash<QString, HomeMarkerState> homeMarkerStates_;
+  QHash<QString, GotoTargetState> gotoTargetStates_;
   QString activeAssetId_;
+  bool hasActiveAsset_ = false;
+  bool suppressAutoSelectOnce_ = false;
   double latitude_ = 0.0;
   double longitude_ = 0.0;
   bool mapReady_ = false;

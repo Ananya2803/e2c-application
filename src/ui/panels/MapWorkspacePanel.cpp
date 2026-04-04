@@ -17,6 +17,10 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
   mapWidget_ = new widgets::MapWidget(this);
   connect(mapWidget_, &widgets::MapWidget::waypointPlotted, this,
           &MapWorkspacePanel::onWaypointPlotted);
+  connect(mapWidget_, &widgets::MapWidget::gotoTargetMoved, this,
+          &MapWorkspacePanel::onGotoTargetMoved);
+  connect(mapWidget_, &widgets::MapWidget::gotoTargetCleared, this,
+          &MapWorkspacePanel::onGotoTargetCleared);
   layout->addWidget(mapWidget_, 1);
 }
 
@@ -57,28 +61,57 @@ void MapWorkspacePanel::clearAssetHomeLocation(const models::AssetLink& asset) {
   mapWidget_->clearAssetHomeLocation(asset.id);
 }
 
+void MapWorkspacePanel::setAssetGotoTarget(const models::AssetLink& asset, double latitude,
+                                           double longitude) {
+  if (mapWidget_ == nullptr || asset.id.isEmpty()) {
+    return;
+  }
+
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
+      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+    return;
+  }
+
+  const QString markerLabel = asset.callsign.trimmed().isEmpty() ? asset.id : asset.callsign;
+  gotoTargetStates_.insert(asset.id, {latitude, longitude, 0.0});
+  mapWidget_->setAssetGotoTarget(asset.id, markerLabel, latitude, longitude);
+}
+
+void MapWorkspacePanel::clearAssetGotoTarget(const models::AssetLink& asset) {
+  if (mapWidget_ == nullptr || asset.id.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_.remove(asset.id);
+  mapWidget_->clearAssetGotoTarget(asset.id);
+}
+
+std::optional<domain::navigation::GeoPoint>
+MapWorkspacePanel::assetGotoTarget(const models::AssetLink& asset) const {
+  if (asset.id.isEmpty() || !gotoTargetStates_.contains(asset.id)) {
+    return std::nullopt;
+  }
+
+  return gotoTargetStates_.value(asset.id);
+}
+
 void MapWorkspacePanel::setSelectedAsset(const models::AssetLink& asset) {
   if (mapWidget_ == nullptr || asset.id.isEmpty()) {
     return;
   }
 
+  selectedAsset_ = asset;
   mapWidget_->setActiveAsset(asset.id);
 }
 
-void MapWorkspacePanel::clearPlotPoints() {
+void MapWorkspacePanel::clearSelectedAsset() {
+  selectedAsset_.reset();
+
   if (mapWidget_ == nullptr) {
     return;
   }
 
-  if (!mapWidget_->clearPlotPoints()) {
-    return;
-  }
-
-  plottedWaypoints_.clear();
-}
-
-const std::vector<domain::navigation::GeoPoint>& MapWorkspacePanel::plottedWaypoints() const {
-  return plottedWaypoints_;
+  mapWidget_->clearActiveAsset();
 }
 
 void MapWorkspacePanel::setPlotModeEnabled(bool enabled) {
@@ -90,9 +123,29 @@ void MapWorkspacePanel::setPlotModeEnabled(bool enabled) {
 }
 
 void MapWorkspacePanel::onWaypointPlotted(double latitude, double longitude) {
-  plottedWaypoints_.clear();
-  plottedWaypoints_.push_back({latitude, longitude, 0.0});
   emit waypointPlotted(latitude, longitude);
+}
+
+void MapWorkspacePanel::onGotoTargetMoved(const QString& assetId, double latitude,
+                                          double longitude) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
+      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+    return;
+  }
+
+  gotoTargetStates_.insert(assetId, {latitude, longitude, 0.0});
+}
+
+void MapWorkspacePanel::onGotoTargetCleared(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_.remove(assetId);
 }
 
 } // namespace e2c::ui::panels

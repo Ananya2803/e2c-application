@@ -1,5 +1,6 @@
 #include "ui/widgets/MapWidget.h"
 
+#include <cmath>
 #include <QDebug>
 #include <QJsonArray>
 #include <QJsonDocument>
@@ -270,10 +271,11 @@ QString buildMapHtml(double latitude, double longitude) {
       }).addTo(map);
       const assetMarkers = new Map();
       const homeMarkers = new Map();
-      const routePoints = [];
+      const gotoTargets = new Map();
       const plotPointButton = document.getElementById('plotPointButton');
       const assetTransitionDurationMs = 650;
       let activeAssetId = null;
+      let hasActiveAsset = false;
       let plotModeEnabled = false;
       let mapWidgetBridge = null;
       const assetAnimationFrameIds = new Map();
@@ -287,24 +289,32 @@ QString buildMapHtml(double latitude, double longitude) {
             `${formatCoordinate(latLng.lat, 'N', 'S')} ${formatCoordinate(latLng.lng, 'E', 'W')}`;
       };
       const getActiveMarkerEntry = () => {
-        if (activeAssetId) {
+        if (hasActiveAsset) {
           if (assetMarkers.has(activeAssetId)) {
             return assetMarkers.get(activeAssetId);
           }
 
           return null;
         }
-
-        const firstMarkerEntry = assetMarkers.values().next();
-        return firstMarkerEntry.done ? null : firstMarkerEntry.value;
+        return null;
+      };
+      const updateGotoPath = (assetId) => {
+        if (assetId === activeAssetId) {
+          updateRoutePath();
+        }
       };
       const updateRoutePath = () => {
         const activeMarkerEntry = getActiveMarkerEntry();
-        const path = routePoints.length > 0 && activeMarkerEntry
-            ? [activeMarkerEntry.marker.getLatLng(),
-               ...routePoints.map((point) => point.marker.getLatLng())]
-            : [];
-        routePolyline.setLatLngs(path);
+        if (!activeMarkerEntry || !activeAssetId || !gotoTargets.has(activeAssetId)) {
+          routePolyline.setLatLngs([]);
+          return;
+        }
+
+        const gotoTargetEntry = gotoTargets.get(activeAssetId);
+        routePolyline.setLatLngs([
+          activeMarkerEntry.marker.getLatLng(),
+          gotoTargetEntry.marker.getLatLng()
+        ]);
       };
       const interpolate = (start, end, progress) => start + ((end - start) * progress);
       const easeOutCubic = (progress) => 1 - Math.pow(1 - progress, 3);
@@ -319,7 +329,7 @@ QString buildMapHtml(double latitude, double longitude) {
         const distance = startLatLng.distanceTo(targetLatLng);
         if (distance < 0.5) {
           markerEntry.marker.setLatLng(targetLatLng);
-          updateRoutePath();
+          updateGotoPath(assetId);
           return;
         }
 
@@ -333,7 +343,7 @@ QString buildMapHtml(double latitude, double longitude) {
               interpolate(startLatLng.lng, targetLatLng.lng, easedProgress));
 
           markerEntry.marker.setLatLng(nextLatLng);
-          updateRoutePath();
+          updateGotoPath(assetId);
 
           if (linearProgress < 1) {
             assetAnimationFrameIds.set(assetId, requestAnimationFrame(step));
@@ -408,7 +418,7 @@ QString buildMapHtml(double latitude, double longitude) {
 
         return null;
       };
-      const buildRoutePointIcon = () => L.divIcon({
+      const buildGotoTargetIcon = () => L.divIcon({
         className: '',
         html: `
           <div class="route-point-marker" aria-label="Goto target">
@@ -420,39 +430,100 @@ QString buildMapHtml(double latitude, double longitude) {
         iconSize: [24, 24],
         iconAnchor: [12, 12]
       });
-      const removeRoutePoint = (pointId) => {
-        const pointIndex = routePoints.findIndex((point) => point.id === pointId);
-        if (pointIndex < 0) {
+      const isGotoTargetEditable = (assetId) => hasActiveAsset && activeAssetId === assetId;
+      const updateGotoTargetInteractivity = (assetId) => {
+        if (!assetId || !gotoTargets.has(assetId)) {
           return;
         }
 
-        const [removedPoint] = routePoints.splice(pointIndex, 1);
-        routeLayer.removeLayer(removedPoint.marker);
+        const gotoTargetEntry = gotoTargets.get(assetId);
+        if (isGotoTargetEditable(assetId)) {
+          if (gotoTargetEntry.marker.dragging) {
+            gotoTargetEntry.marker.dragging.enable();
+          }
+          return;
+        }
+
+        if (gotoTargetEntry.marker.dragging) {
+          gotoTargetEntry.marker.dragging.disable();
+        }
+      };
+      const refreshGotoTargetInteractivity = () => {
+        gotoTargets.forEach((_entry, assetId) => updateGotoTargetInteractivity(assetId));
+      };
+      const clearGotoTarget = (assetId, shouldNotifyBridge = true) => {
+        if (!assetId || !gotoTargets.has(assetId)) {
+          return;
+        }
+
+        const gotoTargetEntry = gotoTargets.get(assetId);
+        routeLayer.removeLayer(gotoTargetEntry.marker);
+        gotoTargets.delete(assetId);
+        if (shouldNotifyBridge && mapWidgetBridge &&
+            typeof mapWidgetBridge.onGotoTargetCleared === 'function') {
+          mapWidgetBridge.onGotoTargetCleared(assetId);
+        }
         updateRoutePath();
       };
-      const addRoutePoint = (latitude, longitude) => {
-        routePoints.splice(0, routePoints.length).forEach((point) => routeLayer.removeLayer(point.marker));
-        const pointId = `route-point-${Date.now()}`;
+      const upsertGotoTarget = (assetId, latitude, longitude, callsign) => {
+        if (!assetId) {
+          return;
+        }
+
+        if (gotoTargets.has(assetId)) {
+          const gotoTargetEntry = gotoTargets.get(assetId);
+          gotoTargetEntry.callsign = callsign;
+          gotoTargetEntry.marker.setLatLng([latitude, longitude]);
+          updateGotoTargetInteractivity(assetId);
+          updateGotoPath(assetId);
+          return;
+        }
+
         const marker = L.marker([latitude, longitude], {
-          icon: buildRoutePointIcon(),
-          draggable: true,
+          icon: buildGotoTargetIcon(),
+          draggable: false,
           keyboard: false
         });
 
-        marker.on('drag', updateRoutePath);
-        marker.on('click', (event) => {
-          L.DomEvent.stopPropagation(event);
-          removeRoutePoint(pointId);
+        marker.on('drag', () => {
+          if (!isGotoTargetEditable(assetId)) {
+            return;
+          }
+
+          updateGotoPath(assetId);
         });
-        marker.on('contextmenu', () => removeRoutePoint(pointId));
+        marker.on('dragend', () => {
+          if (!isGotoTargetEditable(assetId)) {
+            return;
+          }
+
+          if (mapWidgetBridge && typeof mapWidgetBridge.onGotoTargetMoved === 'function') {
+            const latLng = marker.getLatLng();
+            mapWidgetBridge.onGotoTargetMoved(assetId, latLng.lat, latLng.lng);
+          }
+        });
+        marker.on('click', (event) => {
+          if (!isGotoTargetEditable(assetId)) {
+            return;
+          }
+
+          L.DomEvent.stopPropagation(event);
+          clearGotoTarget(assetId);
+        });
+        marker.on('contextmenu', (event) => {
+          if (!isGotoTargetEditable(assetId)) {
+            return;
+          }
+
+          L.DomEvent.stopPropagation(event);
+          clearGotoTarget(assetId);
+        });
         marker.addTo(routeLayer);
 
-        routePoints.push({ id: pointId, marker });
+        gotoTargets.set(assetId, { marker, callsign });
+        updateGotoTargetInteractivity(assetId);
+        updateGotoPath(assetId);
         updateRoutePath();
-
-        if (mapWidgetBridge && typeof mapWidgetBridge.onWaypointPlotted === 'function') {
-          mapWidgetBridge.onWaypointPlotted(latitude, longitude);
-        }
       };
       const updatePlotButtonState = () => {
         plotPointButton.classList.toggle('is-active', plotModeEnabled);
@@ -473,10 +544,6 @@ QString buildMapHtml(double latitude, double longitude) {
         const targetLatLng = L.latLng(latitude, longitude);
         const markerEntry = ensureAssetMarker(id, callsign || id, latitude, longitude);
         animateAssetMarkerTo(id, markerEntry, targetLatLng);
-
-        if (activeAssetId === null) {
-          activeAssetId = id;
-        }
 
         if (activeAssetId === id && shouldAutoPanTo(targetLatLng)) {
           map.panTo(targetLatLng, {
@@ -522,6 +589,8 @@ QString buildMapHtml(double latitude, double longitude) {
       };
       window.setActiveAsset = (assetId) => {
         activeAssetId = assetId || null;
+        hasActiveAsset = Boolean(assetId);
+        refreshGotoTargetInteractivity();
         updateRoutePath();
 
         const activeMarkerEntry = getActiveMarkerEntry();
@@ -536,16 +605,31 @@ QString buildMapHtml(double latitude, double longitude) {
           noMoveStart: true
         });
       };
+      window.clearActiveAsset = () => {
+        activeAssetId = null;
+        hasActiveAsset = false;
+        refreshGotoTargetInteractivity();
+        updateRoutePath();
+      };
       window.setPlotModeEnabled = (enabled) => {
         plotModeEnabled = Boolean(enabled);
         updatePlotButtonState();
       };
       window.togglePlotMode = () => window.setPlotModeEnabled(!plotModeEnabled);
-      window.clearRoutePoints = () => {
-        routePoints.splice(0, routePoints.length).forEach((point) => routeLayer.removeLayer(point.marker));
-        updateRoutePath();
+      window.upsertGotoTarget = ({ id, callsign, latitude, longitude }) => {
+        if (!id) {
+          return;
+        }
+
+        if (!Number.isFinite(latitude) || !Number.isFinite(longitude) || latitude < -90 ||
+            latitude > 90 || longitude < -180 || longitude > 180) {
+          return;
+        }
+
+        upsertGotoTarget(id, latitude, longitude, callsign || id);
       };
-      window.addRoutePoint = (latitude, longitude) => addRoutePoint(latitude, longitude);
+      window.clearGotoTarget = (assetId, shouldNotifyBridge = true) =>
+          clearGotoTarget(assetId, shouldNotifyBridge);
       window.goHome = () => {
         const activeHomeMarkerEntry = getActiveHomeMarkerEntry();
         if (!activeHomeMarkerEntry) {
@@ -570,7 +654,9 @@ QString buildMapHtml(double latitude, double longitude) {
           return;
         }
 
-        addRoutePoint(event.latlng.lat, event.latlng.lng);
+        if (mapWidgetBridge && typeof mapWidgetBridge.onWaypointPlotted === 'function') {
+          mapWidgetBridge.onWaypointPlotted(event.latlng.lat, event.latlng.lng);
+        }
       });
 
       map.on('mousemove', (event) => {
@@ -614,6 +700,7 @@ MapWidget::MapWidget(QWidget* parent)
       syncActiveAsset();
       syncAllAssetLocations();
       syncAllAssetHomeLocations();
+      syncAllAssetGotoTargets();
     }
   });
 
@@ -629,8 +716,10 @@ void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign
   assetMarkerStates_[assetId] = AssetMarkerState{callsign, latitude, longitude};
 
   bool claimedActiveAsset = false;
-  if (activeAssetId_.isEmpty()) {
+  if (!hasActiveAsset_ && !suppressAutoSelectOnce_) {
     activeAssetId_ = assetId;
+    hasActiveAsset_ = true;
+    suppressAutoSelectOnce_ = false;
     claimedActiveAsset = true;
   }
 
@@ -667,8 +756,39 @@ void MapWidget::clearAssetHomeLocation(const QString& assetId) {
   }
 }
 
+void MapWidget::setAssetGotoTarget(const QString& assetId, const QString& callsign, double latitude,
+                                   double longitude) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_[assetId] = GotoTargetState{callsign, latitude, longitude};
+  if (mapReady_) {
+    syncAssetGotoTarget(assetId);
+  }
+}
+
+void MapWidget::clearAssetGotoTarget(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_.remove(assetId);
+  if (mapReady_) {
+    runMapScript(
+        QStringLiteral("window.clearGotoTarget(%1, false);").arg(toJsStringLiteral(assetId)));
+  }
+}
+
 void MapWidget::setActiveAsset(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    clearActiveAsset();
+    return;
+  }
+
   activeAssetId_ = assetId;
+  hasActiveAsset_ = true;
+  suppressAutoSelectOnce_ = false;
 
   if (assetMarkerStates_.contains(assetId)) {
     const auto& markerState = assetMarkerStates_[assetId];
@@ -678,6 +798,16 @@ void MapWidget::setActiveAsset(const QString& assetId) {
 
   if (mapReady_) {
     syncActiveAsset();
+  }
+}
+
+void MapWidget::clearActiveAsset() {
+  activeAssetId_.clear();
+  hasActiveAsset_ = false;
+  suppressAutoSelectOnce_ = true;
+
+  if (mapReady_) {
+    runMapScript(QStringLiteral("window.clearActiveAsset();"));
   }
 }
 
@@ -701,10 +831,6 @@ void MapWidget::syncAllAssetHomeLocations() {
        ++markerStateIt) {
     syncAssetHomeLocation(markerStateIt.key());
   }
-}
-
-bool MapWidget::clearPlotPoints() {
-  return runMapScript(QStringLiteral("window.clearRoutePoints();"));
 }
 
 void MapWidget::setPlotModeEnabled(bool enabled) {
@@ -746,12 +872,64 @@ void MapWidget::syncAllAssetLocations() {
   }
 }
 
+void MapWidget::syncAssetGotoTarget(const QString& assetId) {
+  if (!gotoTargetStates_.contains(assetId)) {
+    return;
+  }
+
+  const auto& markerState = gotoTargetStates_[assetId];
+  const QString scriptPayload =
+      QString::fromUtf8(QJsonDocument(QJsonObject{{"id", assetId},
+                                                  {"callsign", markerState.callsign},
+                                                  {"latitude", markerState.latitude},
+                                                  {"longitude", markerState.longitude}})
+                            .toJson(QJsonDocument::Compact));
+  runMapScript(QStringLiteral("window.upsertGotoTarget(%1);").arg(scriptPayload));
+}
+
+void MapWidget::syncAllAssetGotoTargets() {
+  for (auto markerStateIt = gotoTargetStates_.cbegin(); markerStateIt != gotoTargetStates_.cend();
+       ++markerStateIt) {
+    syncAssetGotoTarget(markerStateIt.key());
+  }
+}
+
 void MapWidget::syncActiveAsset() {
+  if (!hasActiveAsset_) {
+    runMapScript(QStringLiteral("window.clearActiveAsset();"));
+    return;
+  }
+
   runMapScript(QStringLiteral("window.setActiveAsset(%1);").arg(toJsStringLiteral(activeAssetId_)));
 }
 
 void MapWidget::onWaypointPlotted(double latitude, double longitude) {
   emit waypointPlotted(latitude, longitude);
+}
+
+void MapWidget::onGotoTargetMoved(const QString& assetId, double latitude, double longitude) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
+      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+    return;
+  }
+
+  const QString callsign =
+      gotoTargetStates_.contains(assetId) ? gotoTargetStates_.value(assetId).callsign : assetId;
+  gotoTargetStates_[assetId] = GotoTargetState{callsign, latitude, longitude};
+  emit gotoTargetMoved(assetId, latitude, longitude);
+}
+
+void MapWidget::onGotoTargetCleared(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_.remove(assetId);
+  emit gotoTargetCleared(assetId);
 }
 
 bool MapWidget::runMapScript(const QString& script) {
