@@ -299,6 +299,10 @@ QWidget* MainWindow::buildWorkspace() {
           &MainWindow::showAddAssetDialog);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar_,
           &panels::RightSidebar::setSelectedAsset);
+  if (mapWorkspacePanel_ != nullptr) {
+    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, mapWorkspacePanel_,
+            &panels::MapWorkspacePanel::setSelectedAsset);
+  }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, this,
           [this](const models::AssetLink&) {
             pendingHomePointSelectionAsset_.reset();
@@ -308,10 +312,6 @@ QWidget* MainWindow::buildWorkspace() {
             }
             refreshTelemetryPanel();
           });
-  if (mapWorkspacePanel_ != nullptr) {
-    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, mapWorkspacePanel_,
-            &panels::MapWorkspacePanel::setSelectedAsset);
-  }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
           &panels::RightSidebar::clearSelectedAsset);
   if (mapWorkspacePanel_ != nullptr) {

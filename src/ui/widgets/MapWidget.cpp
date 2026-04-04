@@ -430,6 +430,27 @@ QString buildMapHtml(double latitude, double longitude) {
         iconSize: [24, 24],
         iconAnchor: [12, 12]
       });
+      const isGotoTargetEditable = (assetId) => hasActiveAsset && activeAssetId === assetId;
+      const updateGotoTargetInteractivity = (assetId) => {
+        if (!assetId || !gotoTargets.has(assetId)) {
+          return;
+        }
+
+        const gotoTargetEntry = gotoTargets.get(assetId);
+        if (isGotoTargetEditable(assetId)) {
+          if (gotoTargetEntry.marker.dragging) {
+            gotoTargetEntry.marker.dragging.enable();
+          }
+          return;
+        }
+
+        if (gotoTargetEntry.marker.dragging) {
+          gotoTargetEntry.marker.dragging.disable();
+        }
+      };
+      const refreshGotoTargetInteractivity = () => {
+        gotoTargets.forEach((_entry, assetId) => updateGotoTargetInteractivity(assetId));
+      };
       const clearGotoTarget = (assetId, shouldNotifyBridge = true) => {
         if (!assetId || !gotoTargets.has(assetId)) {
           return;
@@ -453,31 +474,54 @@ QString buildMapHtml(double latitude, double longitude) {
           const gotoTargetEntry = gotoTargets.get(assetId);
           gotoTargetEntry.callsign = callsign;
           gotoTargetEntry.marker.setLatLng([latitude, longitude]);
+          updateGotoTargetInteractivity(assetId);
           updateGotoPath(assetId);
           return;
         }
 
         const marker = L.marker([latitude, longitude], {
           icon: buildGotoTargetIcon(),
-          draggable: true,
+          draggable: false,
           keyboard: false
         });
 
         marker.on('drag', () => {
+          if (!isGotoTargetEditable(assetId)) {
+            return;
+          }
+
           updateGotoPath(assetId);
+        });
+        marker.on('dragend', () => {
+          if (!isGotoTargetEditable(assetId)) {
+            return;
+          }
+
           if (mapWidgetBridge && typeof mapWidgetBridge.onGotoTargetMoved === 'function') {
             const latLng = marker.getLatLng();
             mapWidgetBridge.onGotoTargetMoved(assetId, latLng.lat, latLng.lng);
           }
         });
         marker.on('click', (event) => {
+          if (!isGotoTargetEditable(assetId)) {
+            return;
+          }
+
           L.DomEvent.stopPropagation(event);
           clearGotoTarget(assetId);
         });
-        marker.on('contextmenu', () => clearGotoTarget(assetId));
+        marker.on('contextmenu', (event) => {
+          if (!isGotoTargetEditable(assetId)) {
+            return;
+          }
+
+          L.DomEvent.stopPropagation(event);
+          clearGotoTarget(assetId);
+        });
         marker.addTo(routeLayer);
 
         gotoTargets.set(assetId, { marker, callsign });
+        updateGotoTargetInteractivity(assetId);
         updateGotoPath(assetId);
         updateRoutePath();
       };
@@ -546,6 +590,7 @@ QString buildMapHtml(double latitude, double longitude) {
       window.setActiveAsset = (assetId) => {
         activeAssetId = assetId || null;
         hasActiveAsset = Boolean(assetId);
+        refreshGotoTargetInteractivity();
         updateRoutePath();
 
         const activeMarkerEntry = getActiveMarkerEntry();
@@ -563,6 +608,7 @@ QString buildMapHtml(double latitude, double longitude) {
       window.clearActiveAsset = () => {
         activeAssetId = null;
         hasActiveAsset = false;
+        refreshGotoTargetInteractivity();
         updateRoutePath();
       };
       window.setPlotModeEnabled = (enabled) => {
