@@ -24,6 +24,11 @@ private:
   QLabel* longitudeValueLabel_ = nullptr;
   QLabel* absoluteAltitudeValueLabel_ = nullptr;
   QLabel* relativeAltitudeValueLabel_ = nullptr;
+  QLabel* headingValueLabel_ = nullptr;
+  QLabel* airspeedValueLabel_ = nullptr;
+  QLabel* xVelocityValueLabel_ = nullptr;
+  QLabel* yVelocityValueLabel_ = nullptr;
+  QLabel* zVelocityValueLabel_ = nullptr;
   QLabel* voltageValueLabel_ = nullptr;
   QLabel* remainingValueLabel_ = nullptr;
   QLabel* gpsFixTypeValueLabel_ = nullptr;
@@ -35,6 +40,7 @@ private:
   QLabel* homeLongitudeValueLabel_ = nullptr;
   QLabel* homeAltitudeValueLabel_ = nullptr;
   QLabel* homeValidValueLabel_ = nullptr;
+  QLabel* armedValueLabel_ = nullptr;
   QLabel* modeValueLabel_ = nullptr;
   QLabel* timestampValueLabel_ = nullptr;
 };

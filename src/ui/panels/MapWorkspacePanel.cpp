@@ -25,7 +25,7 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
 }
 
 void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double latitude,
-                                         double longitude) {
+                                         double longitude, std::optional<double> headingDeg) {
   if (mapWidget_ == nullptr || asset.id.isEmpty()) {
     return;
   }
@@ -35,7 +35,7 @@ void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double 
     return;
   }
 
-  mapWidget_->setAssetLocation(asset.id, asset.callsign, latitude, longitude);
+  mapWidget_->setAssetLocation(asset.id, asset.callsign, latitude, longitude, headingDeg);
 }
 
 void MapWorkspacePanel::setAssetHomeLocation(const models::AssetLink& asset, double latitude,
