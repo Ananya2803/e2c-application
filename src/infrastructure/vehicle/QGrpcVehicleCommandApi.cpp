@@ -20,7 +20,6 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
-#include <exception>
 #include <utility>
 
 namespace e2c::infrastructure::vehicle {
