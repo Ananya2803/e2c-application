@@ -432,7 +432,6 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 
     pendingHomePointSelectionAsset_ = asset;
     pendingGotoLocationSelectionAsset_.reset();
-    mapWorkspacePanel_->clearPlotPoints();
     mapWorkspacePanel_->setPlotModeEnabled(true);
     QMessageBox::information(
         this, "Select Home Point",
@@ -447,13 +446,12 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
       return;
     }
 
-    const auto& plottedWaypoints = mapWorkspacePanel_->plottedWaypoints();
-    if (!plottedWaypoints.empty()) {
-      const auto& targetPoint = plottedWaypoints.back();
+    if (const auto targetPoint = mapWorkspacePanel_->assetGotoTarget(asset);
+        targetPoint.has_value()) {
       pendingHomePointSelectionAsset_.reset();
       pendingGotoLocationSelectionAsset_.reset();
       mapWorkspacePanel_->setPlotModeEnabled(false);
-      sendGotoLocation(asset, targetPoint.latitude, targetPoint.longitude);
+      sendGotoLocation(asset, targetPoint->latitude, targetPoint->longitude);
       return;
     }
 
@@ -610,6 +608,11 @@ void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& 
 void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
   if (!pendingHomePointSelectionAsset_.has_value() &&
       !pendingGotoLocationSelectionAsset_.has_value()) {
+    if (mapWorkspacePanel_ != nullptr && assetPanel_ != nullptr) {
+      if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
+        mapWorkspacePanel_->setAssetGotoTarget(*selectedAsset, latitude, longitude);
+      }
+    }
     return;
   }
 
@@ -621,8 +624,8 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
 
   if (mapWorkspacePanel_ != nullptr) {
     mapWorkspacePanel_->setPlotModeEnabled(false);
-    if (isHomeSelection) {
-      mapWorkspacePanel_->clearPlotPoints();
+    if (!isHomeSelection) {
+      mapWorkspacePanel_->setAssetGotoTarget(asset, latitude, longitude);
     }
   }
 

@@ -57,23 +57,55 @@ void MapWorkspacePanel::clearAssetHomeLocation(const models::AssetLink& asset) {
   mapWidget_->clearAssetHomeLocation(asset.id);
 }
 
+void MapWorkspacePanel::setAssetGotoTarget(const models::AssetLink& asset, double latitude,
+                                           double longitude) {
+  if (mapWidget_ == nullptr || asset.id.isEmpty()) {
+    return;
+  }
+
+  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
+      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+    return;
+  }
+
+  const QString markerLabel = asset.callsign.trimmed().isEmpty() ? asset.id : asset.callsign;
+  gotoTargetStates_.insert(asset.id, {latitude, longitude, 0.0});
+  mapWidget_->setAssetGotoTarget(asset.id, markerLabel, latitude, longitude);
+}
+
+void MapWorkspacePanel::clearAssetGotoTarget(const models::AssetLink& asset) {
+  if (mapWidget_ == nullptr || asset.id.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_.remove(asset.id);
+  mapWidget_->clearAssetGotoTarget(asset.id);
+}
+
+std::optional<domain::navigation::GeoPoint>
+MapWorkspacePanel::assetGotoTarget(const models::AssetLink& asset) const {
+  if (asset.id.isEmpty() || !gotoTargetStates_.contains(asset.id)) {
+    return std::nullopt;
+  }
+
+  return gotoTargetStates_.value(asset.id);
+}
+
 void MapWorkspacePanel::setSelectedAsset(const models::AssetLink& asset) {
   if (mapWidget_ == nullptr || asset.id.isEmpty()) {
     return;
   }
 
+  selectedAsset_ = asset;
   mapWidget_->setActiveAsset(asset.id);
 }
 
 void MapWorkspacePanel::clearPlotPoints() {
-  if (mapWidget_ == nullptr) {
+  if (!selectedAsset_.has_value()) {
     return;
   }
 
-  if (!mapWidget_->clearPlotPoints()) {
-    return;
-  }
-
+  clearAssetGotoTarget(*selectedAsset_);
   plottedWaypoints_.clear();
 }
 
@@ -90,8 +122,6 @@ void MapWorkspacePanel::setPlotModeEnabled(bool enabled) {
 }
 
 void MapWorkspacePanel::onWaypointPlotted(double latitude, double longitude) {
-  plottedWaypoints_.clear();
-  plottedWaypoints_.push_back({latitude, longitude, 0.0});
   emit waypointPlotted(latitude, longitude);
 }
 

@@ -19,6 +19,9 @@ public:
   void setAssetHomeLocation(const QString& assetId, const QString& callsign, double latitude,
                             double longitude);
   void clearAssetHomeLocation(const QString& assetId);
+  void setAssetGotoTarget(const QString& assetId, const QString& callsign, double latitude,
+                          double longitude);
+  void clearAssetGotoTarget(const QString& assetId);
   void setActiveAsset(const QString& assetId);
   bool clearPlotPoints();
   void setPlotModeEnabled(bool enabled);
@@ -37,6 +40,8 @@ private:
   void syncAllAssetLocations();
   void syncAssetHomeLocation(const QString& assetId);
   void syncAllAssetHomeLocations();
+  void syncAssetGotoTarget(const QString& assetId);
+  void syncAllAssetGotoTargets();
   void syncActiveAsset();
   bool runMapScript(const QString& script);
 
@@ -52,9 +57,16 @@ private:
     double longitude = 0.0;
   };
 
+  struct GotoTargetState {
+    QString callsign;
+    double latitude = 0.0;
+    double longitude = 0.0;
+  };
+
   QWebChannel* webChannel_ = nullptr;
   QHash<QString, AssetMarkerState> assetMarkerStates_;
   QHash<QString, HomeMarkerState> homeMarkerStates_;
+  QHash<QString, GotoTargetState> gotoTargetStates_;
   QString activeAssetId_;
   double latitude_ = 0.0;
   double longitude_ = 0.0;
