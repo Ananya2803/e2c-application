@@ -90,6 +90,7 @@ void MapWorkspacePanel::setPlotModeEnabled(bool enabled) {
 }
 
 void MapWorkspacePanel::onWaypointPlotted(double latitude, double longitude) {
+  plottedWaypoints_.clear();
   plottedWaypoints_.push_back({latitude, longitude, 0.0});
   emit waypointPlotted(latitude, longitude);
 }

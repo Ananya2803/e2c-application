@@ -55,6 +55,8 @@ public:
                     CommandCallback callback) override;
   application::vehicle::CommandResult
   gotoLocation(const domain::navigation::GeoPoint& targetLocation) override;
+  void gotoLocationAsync(const domain::navigation::GeoPoint& targetLocation, QObject* context,
+                         CommandCallback callback) override;
 
   application::vehicle::CommandResult
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) override;

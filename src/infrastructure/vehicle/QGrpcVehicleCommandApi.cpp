@@ -732,6 +732,41 @@ QGrpcVehicleCommandApi::gotoLocation(const domain::navigation::GeoPoint& targetL
       });
 }
 
+void QGrpcVehicleCommandApi::gotoLocationAsync(const domain::navigation::GeoPoint& targetLocation,
+                                               QObject* context, CommandCallback callback) {
+  if (!isValidLatitude(targetLocation.latitude) || !isValidLongitude(targetLocation.longitude) ||
+      !std::isfinite(targetLocation.altitudeMeters)) {
+    if (callback) {
+      callback(makeRejectedResult("Enter a valid target location before sending the command."));
+    }
+    return;
+  }
+
+  drone::MissionItem item;
+  item.setSeq(0U);
+  item.setFrame(kMissionFrameGlobalRelativeAlt);
+  item.setCommand(kMissionCommandNavWaypoint);
+  item.setCurrent(kMissionCurrentTrue);
+  item.setAutocontinue(kMissionAutoContinueTrue);
+  item.setParam1(0.0F);
+  item.setParam2(0.0F);
+  item.setParam3(0.0F);
+  item.setParam4(0.0F);
+  item.setX(static_cast<std::int32_t>(std::llround(targetLocation.latitude * 1e7)));
+  item.setY(static_cast<std::int32_t>(std::llround(targetLocation.longitude * 1e7)));
+  item.setZ(static_cast<float>(targetLocation.altitudeMeters));
+  item.setMissionType(kMissionTypeStandard);
+
+  drone::GotoLocationRequest request;
+  request.setItem(std::move(item));
+
+  invokeUnaryCommandAsync<drone::GotoLocationRequest, drone::GotoLocationResponse>(
+      client_.get(), connected_, "Goto location", request, context, std::move(callback),
+      [](drone::DroneService::Client& client, const drone::GotoLocationRequest& rpcRequest) {
+        return client.GotoLocation(rpcRequest);
+      });
+}
+
 CommandResult
 QGrpcVehicleCommandApi::uploadMission(const std::vector<domain::mission::MissionItem>&) {
   return makeRejectedResult(

@@ -60,6 +60,7 @@ QString controlActionLabel(const QString& actionId) {
       {"rtl", "RTL"},
       {"startPatrol", "Start Patrol"},
       {"holdStation", "Hold Station"},
+      {"gotoLocation", "Goto Location"},
       {"intercept", "Intercept"},
       {"rtb", "RTB"},
       {"surface", "Surface"},
@@ -89,6 +90,22 @@ commandAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& tele
       std::isfinite(*telemetry.homeAltitudeMeters) &&
       std::isfinite(*telemetry.relativeAltitudeMeters)) {
     return *telemetry.homeAltitudeMeters + *telemetry.relativeAltitudeMeters;
+  }
+
+  return std::nullopt;
+}
+
+std::optional<double>
+gotoAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
+  if (telemetry.relativeAltitudeMeters.has_value() &&
+      std::isfinite(*telemetry.relativeAltitudeMeters)) {
+    return *telemetry.relativeAltitudeMeters;
+  }
+
+  if (telemetry.absoluteAltitudeMeters.has_value() && telemetry.homeAltitudeMeters.has_value() &&
+      std::isfinite(*telemetry.absoluteAltitudeMeters) &&
+      std::isfinite(*telemetry.homeAltitudeMeters)) {
+    return *telemetry.absoluteAltitudeMeters - *telemetry.homeAltitudeMeters;
   }
 
   return std::nullopt;
@@ -397,10 +414,38 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
     }
 
     pendingHomePointSelectionAsset_ = asset;
+    pendingGotoLocationSelectionAsset_.reset();
+    mapWorkspacePanel_->clearPlotPoints();
     mapWorkspacePanel_->setPlotModeEnabled(true);
     QMessageBox::information(
         this, "Select Home Point",
         QString("Click a point on the map to set the RTL home point for %1.").arg(asset.callsign));
+    return;
+  }
+
+  if (actionId == "gotoLocation") {
+    if (mapWorkspacePanel_ == nullptr) {
+      showCommandResult(commandLabel, asset,
+                        {false, "Map-based goto selection is unavailable in this workspace."});
+      return;
+    }
+
+    const auto& plottedWaypoints = mapWorkspacePanel_->plottedWaypoints();
+    if (!plottedWaypoints.empty()) {
+      const auto& targetPoint = plottedWaypoints.back();
+      pendingHomePointSelectionAsset_.reset();
+      pendingGotoLocationSelectionAsset_.reset();
+      mapWorkspacePanel_->setPlotModeEnabled(false);
+      sendGotoLocation(asset, targetPoint.latitude, targetPoint.longitude);
+      return;
+    }
+
+    pendingGotoLocationSelectionAsset_ = asset;
+    pendingHomePointSelectionAsset_.reset();
+    mapWorkspacePanel_->setPlotModeEnabled(true);
+    QMessageBox::information(
+        this, "Select Goto Target",
+        QString("Click a point on the map to choose a goto target for %1.").arg(asset.callsign));
     return;
   }
 
@@ -546,46 +591,94 @@ void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& 
 }
 
 void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
-  if (!pendingHomePointSelectionAsset_.has_value()) {
+  if (!pendingHomePointSelectionAsset_.has_value() &&
+      !pendingGotoLocationSelectionAsset_.has_value()) {
     return;
   }
 
-  const auto asset = *pendingHomePointSelectionAsset_;
+  const bool isHomeSelection = pendingHomePointSelectionAsset_.has_value();
+  const auto asset =
+      isHomeSelection ? *pendingHomePointSelectionAsset_ : *pendingGotoLocationSelectionAsset_;
   pendingHomePointSelectionAsset_.reset();
+  pendingGotoLocationSelectionAsset_.reset();
 
   if (mapWorkspacePanel_ != nullptr) {
     mapWorkspacePanel_->setPlotModeEnabled(false);
-    mapWorkspacePanel_->clearPlotPoints();
+    if (isHomeSelection) {
+      mapWorkspacePanel_->clearPlotPoints();
+    }
   }
 
   AssetConnection* connection = findConnection(asset);
   if (connection == nullptr || connection->api == nullptr) {
     showCommandResult(
-        "Set Home", asset,
+        isHomeSelection ? "Set Home" : "Goto Location", asset,
         {false,
          QString("No live command link is available for %1.").arg(asset.callsign).toStdString()});
     return;
   }
 
-  std::optional<double> altitudeMeters;
-  if (const auto telemetry = connection->api->latestTelemetry(); telemetry.has_value()) {
-    altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
-  }
+  if (isHomeSelection) {
+    const auto telemetry = connection->api->latestTelemetry();
+    if (!telemetry.has_value()) {
+      showCommandResult("Set Home", asset, {false, "Live vehicle telemetry is unavailable."});
+      return;
+    }
 
-  if (!altitudeMeters.has_value()) {
-    showCommandResult(
-        "Set Home", asset,
-        {false, "Vehicle MSL altitude is unavailable, so home cannot be set from the map."});
+    const auto altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
+    if (!altitudeMeters.has_value()) {
+      showCommandResult(
+          "Set Home", asset,
+          {false, "Vehicle MSL altitude is unavailable, so home cannot be set from the map."});
+      return;
+    }
+
+    connection->api->setHomeAsync(
+        {latitude, longitude, *altitudeMeters}, this,
+        [this, asset, latitude, longitude](const application::vehicle::CommandResult& result) {
+          if (result.accepted && mapWorkspacePanel_ != nullptr) {
+            mapWorkspacePanel_->setAssetHomeLocation(asset, latitude, longitude);
+          }
+          showCommandResult("Set Home", asset, result);
+          if (result.accepted) {
+            refreshTelemetryPanel();
+          }
+        });
     return;
   }
 
-  connection->api->setHomeAsync(
-      {latitude, longitude, *altitudeMeters}, this,
-      [this, asset, latitude, longitude](const application::vehicle::CommandResult& result) {
-        if (result.accepted && mapWorkspacePanel_ != nullptr) {
-          mapWorkspacePanel_->setAssetHomeLocation(asset, latitude, longitude);
-        }
-        showCommandResult("Set Home", asset, result);
+  sendGotoLocation(asset, latitude, longitude);
+}
+
+void MainWindow::sendGotoLocation(const models::AssetLink& asset, double latitude,
+                                  double longitude) {
+  AssetConnection* connection = findConnection(asset);
+  if (connection == nullptr || connection->api == nullptr) {
+    showCommandResult(
+        "Goto Location", asset,
+        {false,
+         QString("No live command link is available for %1.").arg(asset.callsign).toStdString()});
+    return;
+  }
+
+  std::optional<double> suggestedAltitudeMeters;
+  if (const auto telemetry = connection->api->latestTelemetry(); telemetry.has_value()) {
+    suggestedAltitudeMeters = gotoAltitudeFromTelemetry(*telemetry);
+  }
+
+  bool accepted = false;
+  const double altitudeMeters = QInputDialog::getDouble(
+      this, "Goto Altitude",
+      QString("Enter the target altitude for %1 in meters.").arg(asset.callsign),
+      suggestedAltitudeMeters.value_or(10.0), 0.0, 1000.0, 1, &accepted);
+  if (!accepted) {
+    return;
+  }
+
+  connection->api->gotoLocationAsync(
+      {latitude, longitude, altitudeMeters}, this,
+      [this, asset](const application::vehicle::CommandResult& result) {
+        showCommandResult("Goto Location", asset, result);
         if (result.accepted) {
           refreshTelemetryPanel();
         }
@@ -701,13 +794,15 @@ void MainWindow::showCommandResult(const QString& commandLabel, const models::As
                                                  .arg(asset.callsign, commandLabel,
                                                       result.accepted ? "accepted" : "failed")
                                            : QString("%1: %2").arg(asset.callsign, detail);
-
-  if (result.accepted) {
-    QMessageBox::information(this, QString("%1 Sent").arg(commandLabel), message);
-    return;
-  }
-
-  QMessageBox::warning(this, QString("%1 Failed").arg(commandLabel), message);
+  auto* messageBox =
+      new QMessageBox(result.accepted ? QMessageBox::Information : QMessageBox::Warning,
+                      result.accepted ? QString("%1 Sent").arg(commandLabel)
+                                      : QString("%1 Failed").arg(commandLabel),
+                      message, QMessageBox::Ok, this);
+  messageBox->setAttribute(Qt::WA_DeleteOnClose);
+  messageBox->setModal(false);
+  messageBox->setWindowModality(Qt::NonModal);
+  messageBox->open();
 }
 
 } // namespace e2c::ui::main_window

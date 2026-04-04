@@ -73,6 +73,8 @@ public:
   virtual void setHomeAsync(const domain::navigation::GeoPoint& homePosition, QObject* context,
                             CommandCallback callback) = 0;
   virtual CommandResult gotoLocation(const domain::navigation::GeoPoint& targetLocation) = 0;
+  virtual void gotoLocationAsync(const domain::navigation::GeoPoint& targetLocation,
+                                 QObject* context, CommandCallback callback) = 0;
 
   virtual CommandResult
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) = 0;
