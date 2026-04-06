@@ -223,7 +223,7 @@ std::optional<drone::MissionItem> toRpcMissionItem(const domain::mission::Missio
   rpcMissionItem.setSeq(static_cast<std::uint32_t>(missionItem.sequence));
   rpcMissionItem.setFrame(missionItem.frame);
   rpcMissionItem.setCommand(missionItem.command);
-  rpcMissionItem.setCurrent(missionItem.current ? 1U : 0U);
+  rpcMissionItem.setCurrent(expectedSequence == 0 ? 1U : 0U);
   rpcMissionItem.setAutocontinue(missionItem.autoContinue ? 1U : 0U);
   rpcMissionItem.setParam1(missionItem.param1);
   rpcMissionItem.setParam2(missionItem.param2);
@@ -813,6 +813,42 @@ CommandResult QGrpcVehicleCommandApi::uploadMission(
 
   return invokeUnaryCommand<drone::UploadMissionRequest, drone::UploadMissionResponse>(
       client_.get(), connected_, "Upload mission", request,
+      [](drone::DroneService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
+        return client.UploadMission(rpcRequest);
+      });
+}
+
+void QGrpcVehicleCommandApi::uploadMissionAsync(
+    const std::vector<domain::mission::MissionItem>& missionItems, QObject* context,
+    CommandCallback callback) {
+  if (missionItems.empty()) {
+    if (callback) {
+      callback(makeRejectedResult("Add at least one mission item before uploading."));
+    }
+    return;
+  }
+
+  QList<drone::MissionItem> rpcMissionItems;
+  rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
+
+  for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
+    const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
+    if (!rpcMissionItem.has_value()) {
+      if (callback) {
+        callback(makeRejectedResult(
+            "Mission items must use contiguous sequence numbers starting at 0."));
+      }
+      return;
+    }
+
+    rpcMissionItems.push_back(*rpcMissionItem);
+  }
+
+  drone::UploadMissionRequest request;
+  request.setMissionItems(std::move(rpcMissionItems));
+
+  invokeUnaryCommandAsync<drone::UploadMissionRequest, drone::UploadMissionResponse>(
+      client_.get(), connected_, "Upload mission", request, context, std::move(callback),
       [](drone::DroneService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
         return client.UploadMission(rpcRequest);
       });

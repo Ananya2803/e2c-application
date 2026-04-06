@@ -508,6 +508,18 @@ QString buildMapHtml(double latitude, double longitude) {
         iconSize: [26, 26],
         iconAnchor: [13, 13]
       });
+      const buildActiveMissionPointIcon = (index) => L.divIcon({
+        className: '',
+        html: `
+          <div class="mission-draft-point-marker" aria-label="Active mission waypoint">
+            <svg viewBox="0 0 48 48" role="img" focusable="false">
+              <circle cx="24" cy="24" r="16" fill="#111827" stroke="#22c55e" stroke-width="3"></circle>
+              <text x="24" y="24" fill="#f8fafc">${index}</text>
+            </svg>
+          </div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      });
       const clearMissionDraftRoute = () => {
         missionDraftMarkers.forEach((marker) => missionDraftLayer.removeLayer(marker));
         missionDraftMarkers.length = 0;
@@ -558,7 +570,7 @@ QString buildMapHtml(double latitude, double longitude) {
           const latLng = L.latLng(point.latitude, point.longitude);
           latLngs.push(latLng);
           const marker = L.marker(latLng, {
-            icon: buildMissionDraftPointIcon(index + 1),
+            icon: buildActiveMissionPointIcon(index + 1),
             keyboard: false,
             zIndexOffset: 450
           }).addTo(activeMissionLayer);
@@ -850,6 +862,7 @@ MapWidget::MapWidget(QWidget* parent)
       syncAllAssetGotoTargets();
       syncMissionDraftWaypoints();
       syncActiveMissionWaypoints();
+      syncPlotModeEnabled();
     }
   });
 
@@ -1011,8 +1024,10 @@ void MapWidget::syncAllAssetHomeLocations() {
 }
 
 void MapWidget::setPlotModeEnabled(bool enabled) {
-  runMapScript(
-      QStringLiteral("window.setPlotModeEnabled(%1, false);").arg(enabled ? "true" : "false"));
+  plotModeEnabled_ = enabled;
+  if (mapReady_) {
+    syncPlotModeEnabled();
+  }
 }
 
 void MapWidget::zoomIn() {
@@ -1109,6 +1124,11 @@ void MapWidget::syncActiveMissionWaypoints() {
   runMapScript(QStringLiteral("window.setActiveMissionRoute(%1);").arg(scriptPayload));
 }
 
+void MapWidget::syncPlotModeEnabled() {
+  runMapScript(QStringLiteral("window.setPlotModeEnabled(%1, false);")
+                   .arg(plotModeEnabled_ ? "true" : "false"));
+}
+
 void MapWidget::syncActiveAsset() {
   if (!hasActiveAsset_) {
     runMapScript(QStringLiteral("window.clearActiveAsset();"));
@@ -1148,6 +1168,7 @@ void MapWidget::onGotoTargetCleared(const QString& assetId) {
 }
 
 void MapWidget::onPlotModeChanged(bool enabled) {
+  plotModeEnabled_ = enabled;
   emit plotModeChanged(enabled);
 }
 

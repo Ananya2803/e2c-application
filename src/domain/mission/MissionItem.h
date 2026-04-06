@@ -4,10 +4,14 @@
 
 namespace e2c::domain::mission {
 
+inline constexpr std::uint32_t kMavFrameGlobalRelativeAlt = 3U;
+inline constexpr std::uint32_t kMavCmdNavWaypoint = 16U;
+inline constexpr std::uint32_t kMavMissionTypeStandard = 0U;
+
 struct MissionItem {
   int sequence = 0;
-  std::uint32_t frame = 3U;
-  std::uint32_t command = 16U;
+  std::uint32_t frame = kMavFrameGlobalRelativeAlt;
+  std::uint32_t command = kMavCmdNavWaypoint;
   bool current = false;
   bool autoContinue = true;
   float param1 = 0.0F;
@@ -17,7 +21,7 @@ struct MissionItem {
   std::int32_t latitudeDegE7 = 0;
   std::int32_t longitudeDegE7 = 0;
   float altitudeMeters = 0.0F;
-  std::uint32_t missionType = 0U;
+  std::uint32_t missionType = kMavMissionTypeStandard;
 };
 
 } // namespace e2c::domain::mission

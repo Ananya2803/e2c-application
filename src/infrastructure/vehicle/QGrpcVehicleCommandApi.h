@@ -59,6 +59,8 @@ public:
 
   application::vehicle::CommandResult
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) override;
+  void uploadMissionAsync(const std::vector<domain::mission::MissionItem>& missionItems,
+                          QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult startMission() override;
   void startMissionAsync(QObject* context, CommandCallback callback) override;
   application::vehicle::CommandResult pauseMission() override;

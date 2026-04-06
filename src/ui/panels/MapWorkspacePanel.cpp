@@ -7,6 +7,32 @@
 
 namespace e2c::ui::panels {
 
+namespace {
+
+bool isValidMissionWaypoint(const domain::navigation::GeoPoint& waypoint) {
+  return std::isfinite(waypoint.latitude) && std::isfinite(waypoint.longitude) &&
+         std::isfinite(waypoint.altitudeMeters) && waypoint.latitude >= -90.0 &&
+         waypoint.latitude <= 90.0 && waypoint.longitude >= -180.0 && waypoint.longitude <= 180.0;
+}
+
+QVector<domain::navigation::GeoPoint>
+validatedMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints) {
+  QVector<domain::navigation::GeoPoint> validWaypoints;
+  validWaypoints.reserve(waypoints.size());
+
+  for (const auto& waypoint : waypoints) {
+    if (!isValidMissionWaypoint(waypoint)) {
+      continue;
+    }
+
+    validWaypoints.append(waypoint);
+  }
+
+  return validWaypoints;
+}
+
+} // namespace
+
 MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
   setMinimumWidth(500);
 
@@ -103,7 +129,7 @@ void MapWorkspacePanel::setMissionDraftWaypoints(
     return;
   }
 
-  mapWidget_->setMissionDraftWaypoints(waypoints);
+  mapWidget_->setMissionDraftWaypoints(validatedMissionWaypoints(waypoints));
 }
 
 void MapWorkspacePanel::clearMissionDraftWaypoints() {
@@ -120,7 +146,7 @@ void MapWorkspacePanel::setActiveMissionWaypoints(
     return;
   }
 
-  mapWidget_->setActiveMissionWaypoints(waypoints);
+  mapWidget_->setActiveMissionWaypoints(validatedMissionWaypoints(waypoints));
 }
 
 void MapWorkspacePanel::clearActiveMissionWaypoints() {

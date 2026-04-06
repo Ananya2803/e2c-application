@@ -59,6 +59,7 @@ private:
   void syncAllAssetGotoTargets();
   void syncMissionDraftWaypoints();
   void syncActiveMissionWaypoints();
+  void syncPlotModeEnabled();
   void syncActiveAsset();
   bool runMapScript(const QString& script);
 
@@ -89,6 +90,7 @@ private:
   QVector<domain::navigation::GeoPoint> activeMissionWaypoints_;
   QString activeAssetId_;
   bool hasActiveAsset_ = false;
+  bool plotModeEnabled_ = false;
   bool suppressAutoSelectOnce_ = false;
   double latitude_ = 0.0;
   double longitude_ = 0.0;

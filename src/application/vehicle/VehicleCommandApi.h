@@ -81,6 +81,8 @@ public:
 
   virtual CommandResult
   uploadMission(const std::vector<domain::mission::MissionItem>& missionItems) = 0;
+  virtual void uploadMissionAsync(const std::vector<domain::mission::MissionItem>& missionItems,
+                                  QObject* context, CommandCallback callback) = 0;
   virtual CommandResult startMission() = 0;
   virtual void startMissionAsync(QObject* context, CommandCallback callback) = 0;
   virtual CommandResult pauseMission() = 0;

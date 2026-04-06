@@ -64,6 +64,9 @@ public:
   explicit AssetRosterPanel(QWidget* parent = nullptr);
 
   void addAsset(const models::AssetLink& asset);
+  // The returned reference aliases `assets_` and is only safe to use within the
+  // current full-expression. Callers must not retain it across `addAsset()`,
+  // which may reallocate the underlying vector.
   const std::vector<models::AssetLink>& assets() const;
   std::optional<models::AssetLink> selectedAsset() const;
 

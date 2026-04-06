@@ -228,6 +228,7 @@ void ControlPanel::setMissionQueueEntries(const QStringList& entries,
   missionQueueList_->addItems(entries);
   missionQueuePlaceholderLabel_->setText(placeholderText);
   missionQueuePlaceholderLabel_->setVisible(entries.isEmpty());
+  missionQueueList_->setEnabled(!entries.isEmpty());
   missionQueueList_->setVisible(!entries.isEmpty());
 }
 

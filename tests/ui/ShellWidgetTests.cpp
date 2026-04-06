@@ -361,16 +361,25 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   auto* modeSelector = widget.findChild<QComboBox*>("controlPanelModeSelector");
   auto* missionQueueActions =
       widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("missionQueueActions");
+  auto* missionQueuePlaceholderLabel = widget.findChild<QLabel*>("missionQueuePlaceholderLabel");
+  auto* missionQueueList = widget.findChild<QListWidget*>("missionQueueList");
   auto* tacticalActions = widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("tacticalActions");
 
   QVERIFY(modeSelector != nullptr);
   QVERIFY(missionQueueActions != nullptr);
+  QVERIFY(missionQueuePlaceholderLabel != nullptr);
+  QVERIFY(missionQueueList != nullptr);
   QVERIFY(tacticalActions != nullptr);
 
   widget.setSelectedAsset({"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550});
   QCOMPARE(modeSelector->count(), 3);
   QCOMPARE(modeSelector->itemText(0), QString("Loiter"));
   QCOMPARE(modeSelector->itemText(2), QString("RTL"));
+  QVERIFY(!missionQueuePlaceholderLabel->isHidden());
+  QCOMPARE(missionQueuePlaceholderLabel->text(), QString("No mission uploaded."));
+  QVERIFY(missionQueueList->isHidden());
+  QVERIFY(!missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 0);
   QVERIFY(missionQueueActions->button("startMission") != nullptr);
   QCOMPARE(missionQueueActions->button("startMission")->text(), QString("Start Mission"));
   QVERIFY(tacticalActions->button("takeoff") != nullptr);
@@ -388,6 +397,11 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QVERIFY(tacticalActions->button("rtb") != nullptr);
   QCOMPARE(tacticalActions->button("startPatrol")->text(), QString("Start Patrol"));
   QCOMPARE(tacticalActions->button("rtb")->text(), QString("RTB"));
+  QVERIFY(!missionQueuePlaceholderLabel->isHidden());
+  QCOMPARE(missionQueuePlaceholderLabel->text(), QString("No mission uploaded."));
+  QVERIFY(missionQueueList->isHidden());
+  QVERIFY(!missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 0);
   QVERIFY(tacticalActions->button("takeoff") == nullptr);
   QVERIFY(tacticalActions->button("intercept") == nullptr);
   QVERIFY(modeSelector->findText("Intercept") < 0);
@@ -400,16 +414,32 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QVERIFY(tacticalActions->button("abortDive") != nullptr);
   QCOMPARE(tacticalActions->button("surface")->text(), QString("Surface"));
   QCOMPARE(tacticalActions->button("abortDive")->text(), QString("Abort Dive"));
+  QVERIFY(!missionQueuePlaceholderLabel->isHidden());
+  QCOMPARE(missionQueuePlaceholderLabel->text(), QString("No mission uploaded."));
+  QVERIFY(missionQueueList->isHidden());
+  QVERIFY(!missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 0);
   QVERIFY(tacticalActions->button("startPatrol") == nullptr);
   QVERIFY(tacticalActions->button("diveToDepth") == nullptr);
   QVERIFY(tacticalActions->button("pingSonar") == nullptr);
   QVERIFY(modeSelector->findText("Dive") < 0);
+
+  widget.setMissionQueueEntries({"Uploaded Mission", "2 waypoints", "Status: Uploaded"}, QString());
+  QVERIFY(missionQueuePlaceholderLabel->isHidden());
+  QVERIFY(!missionQueueList->isHidden());
+  QVERIFY(missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 3);
 
   widget.clearSelectedAsset();
   QCOMPARE(modeSelector->count(), 0);
   QVERIFY(!modeSelector->isEnabled());
   QVERIFY(!missionQueueActions->isEnabled());
   QVERIFY(!tacticalActions->isEnabled());
+  QVERIFY(!missionQueuePlaceholderLabel->isHidden());
+  QCOMPARE(missionQueuePlaceholderLabel->text(), QString("Select an asset to view mission queue."));
+  QVERIFY(missionQueueList->isHidden());
+  QVERIFY(!missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 0);
   QVERIFY(missionQueueActions->button("startMission") != nullptr);
   QVERIFY(!missionQueueActions->button("startMission")->isEnabled());
   QVERIFY(tacticalActions->button("surface") == nullptr);

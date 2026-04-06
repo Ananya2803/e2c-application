@@ -31,6 +31,7 @@ namespace e2c::ui::panels {
 namespace {
 
 inline constexpr int kMissionSidebarWidth = 360;
+inline constexpr double kDefaultWaypointAltitudeMeters = 50.0;
 
 QFont makeScaledFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta, bool bold) {
   font.setBold(bold);
@@ -283,7 +284,8 @@ void MissionSidebar::buildEditorPage() {
   waypointLayout->addLayout(waypointActionRow);
 
   connect(waypointMoveUpButton_, &QPushButton::clicked, this, [this]() {
-    if (selectedWaypointIndex_ <= 0 || selectedWaypointIndex_ >= draftWaypoints_.size()) {
+    const int waypointCount = static_cast<int>(draftWaypoints_.size());
+    if (selectedWaypointIndex_ <= 0 || selectedWaypointIndex_ >= waypointCount) {
       return;
     }
 
@@ -293,7 +295,8 @@ void MissionSidebar::buildEditorPage() {
     emit draftChanged();
   });
   connect(waypointMoveDownButton_, &QPushButton::clicked, this, [this]() {
-    if (selectedWaypointIndex_ < 0 || selectedWaypointIndex_ >= draftWaypoints_.size() - 1) {
+    const int waypointCount = static_cast<int>(draftWaypoints_.size());
+    if (selectedWaypointIndex_ < 0 || selectedWaypointIndex_ >= waypointCount - 1) {
       return;
     }
 
@@ -303,7 +306,8 @@ void MissionSidebar::buildEditorPage() {
     emit draftChanged();
   });
   connect(waypointDeleteButton_, &QPushButton::clicked, this, [this]() {
-    if (selectedWaypointIndex_ < 0 || selectedWaypointIndex_ >= draftWaypoints_.size()) {
+    const int waypointCount = static_cast<int>(draftWaypoints_.size());
+    if (selectedWaypointIndex_ < 0 || selectedWaypointIndex_ >= waypointCount) {
       return;
     }
 
@@ -457,7 +461,7 @@ void MissionSidebar::addWaypoint(double latitude, double longitude) {
   }
 
   MissionDraftWaypoint waypoint;
-  waypoint.altitudeMeters = rtlAltitudeSpin_ != nullptr ? rtlAltitudeSpin_->value() : 50.0;
+  waypoint.altitudeMeters = kDefaultWaypointAltitudeMeters;
   waypoint.location = {latitude, longitude, waypoint.altitudeMeters};
   draftWaypoints_.append(waypoint);
   refreshWaypointList();
