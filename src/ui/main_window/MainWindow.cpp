@@ -4,6 +4,7 @@
 #include "ui/dialogs/AddAssetDialog.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/MapWorkspacePanel.h"
+#include "ui/panels/MissionSidebar.h"
 #include "ui/panels/RightSidebar.h"
 #include "ui/panels/VideoWorkspacePanel.h"
 #include "ui/shell/StatusStripWidget.h"
@@ -206,32 +207,40 @@ QWidget* MainWindow::buildCentralShell() {
   return root;
 }
 
-QWidget* MainWindow::buildFlyWorkspace() {
-  auto* flyWorkspace = new QSplitter(Qt::Horizontal, workspaceStack_);
+QWidget* MainWindow::buildMapWorkspaceShell() {
+  auto* mapWorkspaceShell = new QSplitter(Qt::Horizontal, workspaceStack_);
   QWidget* primaryWorkspace = nullptr;
 
   if (qEnvironmentVariableIsSet("E2C_DISABLE_WEBENGINE_IN_TESTS")) {
     mapWorkspacePanel_ = nullptr;
     primaryWorkspace = buildPlaceholderWorkspace("Fly View", "Fly workspace placeholder.");
-    primaryWorkspace->setParent(flyWorkspace);
+    primaryWorkspace->setParent(mapWorkspaceShell);
   } else {
-    mapWorkspacePanel_ = new panels::MapWorkspacePanel(flyWorkspace);
+    mapWorkspacePanel_ = new panels::MapWorkspacePanel(mapWorkspaceShell);
     primaryWorkspace = mapWorkspacePanel_;
   }
 
-  rightSidebar_ = new panels::RightSidebar(flyWorkspace);
+  mapSidebarStack_ = new QStackedWidget(mapWorkspaceShell);
+  mapSidebarStack_->setObjectName("mapSidebarStack");
+  mapSidebarStack_->setMinimumWidth(360);
+  mapSidebarStack_->setMaximumWidth(360);
+  rightSidebar_ = new panels::RightSidebar(mapSidebarStack_);
+  missionSidebar_ = new panels::MissionSidebar(mapSidebarStack_);
+  mapSidebarStack_->addWidget(rightSidebar_);
+  mapSidebarStack_->addWidget(missionSidebar_);
+  mapSidebarStack_->setCurrentWidget(rightSidebar_);
 
-  flyWorkspace->setChildrenCollapsible(false);
-  flyWorkspace->setHandleWidth(theme::kSplitterHandleWidth);
-  flyWorkspace->addWidget(primaryWorkspace);
-  flyWorkspace->addWidget(rightSidebar_);
-  flyWorkspace->setStretchFactor(0, 1);
-  flyWorkspace->setStretchFactor(1, 0);
-  flyWorkspace->setCollapsible(0, false);
-  flyWorkspace->setCollapsible(1, false);
-  flyWorkspace->setSizes({900, 360});
+  mapWorkspaceShell->setChildrenCollapsible(false);
+  mapWorkspaceShell->setHandleWidth(theme::kSplitterHandleWidth);
+  mapWorkspaceShell->addWidget(primaryWorkspace);
+  mapWorkspaceShell->addWidget(mapSidebarStack_);
+  mapWorkspaceShell->setStretchFactor(0, 1);
+  mapWorkspaceShell->setStretchFactor(1, 0);
+  mapWorkspaceShell->setCollapsible(0, false);
+  mapWorkspaceShell->setCollapsible(1, false);
+  mapWorkspaceShell->setSizes({900, 360});
 
-  return flyWorkspace;
+  return mapWorkspaceShell;
 }
 
 QWidget* MainWindow::buildPlaceholderWorkspace(const QString& title, const QString& description) {
@@ -268,21 +277,18 @@ QWidget* MainWindow::buildWorkspace() {
   workspaceStack_ = new QStackedWidget(workspaceSplitter);
   workspaceStack_->setObjectName("workspaceStack");
 
-  auto* flyWorkspace = buildFlyWorkspace();
+  auto* mapWorkspaceShell = buildMapWorkspaceShell();
   auto* videoWorkspace = new panels::VideoWorkspacePanel(workspaceStack_);
-  auto* missionPlanningWorkspace =
-      buildPlaceholderWorkspace("Mission Planning", "Mission planning workspace placeholder.");
   auto* replayWorkspace = buildPlaceholderWorkspace("Replay View", "Replay workspace placeholder.");
 
-  workspaceStack_->addWidget(flyWorkspace);
+  workspaceStack_->addWidget(mapWorkspaceShell);
   workspaceStack_->addWidget(videoWorkspace);
-  workspaceStack_->addWidget(missionPlanningWorkspace);
   workspaceStack_->addWidget(replayWorkspace);
 
-  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kFlyView), flyWorkspace);
+  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kFlyView), mapWorkspaceShell);
   workspacesById_.insert(QString::fromLatin1(shell::view_ids::kVideoView), videoWorkspace);
   workspacesById_.insert(QString::fromLatin1(shell::view_ids::kMissionPlanningView),
-                         missionPlanningWorkspace);
+                         mapWorkspaceShell);
   workspacesById_.insert(QString::fromLatin1(shell::view_ids::kReplayView), replayWorkspace);
 
   workspaceSplitter->setChildrenCollapsible(false);
@@ -362,10 +368,25 @@ void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
         workspaceStack_->setCurrentWidget(const_cast<QWidget*>(flyWorkspace));
       }
     }
+
+    if (mapSidebarStack_ != nullptr && rightSidebar_ != nullptr) {
+      mapSidebarStack_->setCurrentWidget(rightSidebar_);
+    }
     return;
   }
 
   workspaceStack_->setCurrentWidget(workspacesById_.value(workspaceId));
+
+  if (mapSidebarStack_ == nullptr || rightSidebar_ == nullptr || missionSidebar_ == nullptr) {
+    return;
+  }
+
+  if (workspaceId == QString::fromLatin1(shell::view_ids::kMissionPlanningView)) {
+    mapSidebarStack_->setCurrentWidget(missionSidebar_);
+    return;
+  }
+
+  mapSidebarStack_->setCurrentWidget(rightSidebar_);
 }
 
 void MainWindow::showAddAssetDialog() {

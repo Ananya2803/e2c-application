@@ -17,6 +17,7 @@ class QTimer;
 namespace e2c::ui::panels {
 class AssetRosterPanel;
 class MapWorkspacePanel;
+class MissionSidebar;
 class RightSidebar;
 } // namespace e2c::ui::panels
 
@@ -37,7 +38,7 @@ private:
   };
 
   QWidget* buildCentralShell();
-  QWidget* buildFlyWorkspace();
+  QWidget* buildMapWorkspaceShell();
   QWidget* buildPlaceholderWorkspace(const QString& title, const QString& description);
   QWidget* buildWorkspace();
   void setCurrentWorkspaceView(const QString& workspaceId);
@@ -55,9 +56,11 @@ private:
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
   panels::MapWorkspacePanel* mapWorkspacePanel_ = nullptr;
+  panels::MissionSidebar* missionSidebar_ = nullptr;
   panels::RightSidebar* rightSidebar_ = nullptr;
   shell::TopBarWidget* topBar_ = nullptr;
   QTimer* telemetryRefreshTimer_ = nullptr;
+  QStackedWidget* mapSidebarStack_ = nullptr;
   QStackedWidget* workspaceStack_ = nullptr;
   QHash<QString, QWidget*> workspacesById_;
   std::vector<AssetConnection> assetConnections_;
