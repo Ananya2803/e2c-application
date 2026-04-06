@@ -44,6 +44,17 @@ The repo is set up to use the repo-local `protoc` and `grpc_cpp_plugin` from
 ./scripts/build.sh --no-run
 ```
 
+To regenerate `compile_commands.json` locally for editor tooling, configure your
+build directory with `CMAKE_EXPORT_COMPILE_COMMANDS=ON` instead of committing a
+repo-root symlink with machine-specific absolute paths. For example:
+
+```bash
+cmake -S . -B build/debug -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+```
+
+Then point your editor at the generated file in the build directory, or create
+your own local symlink outside version control if you want one.
+
 ## Run on macOS
 
 ```bash

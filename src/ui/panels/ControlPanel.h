@@ -3,6 +3,8 @@
 #include "ui/models/AssetLink.h"
 
 #include <optional>
+#include <QString>
+#include <QStringList>
 #include <QWidget>
 
 class QLabel;
@@ -23,6 +25,7 @@ public:
 
   void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
+  void setMissionQueueEntries(const QStringList& entries, const QString& placeholderText);
 
 signals:
   void controlActionRequested(const QString& actionId, const models::AssetLink& asset);
@@ -33,6 +36,7 @@ private:
 
   QLabel* selectedVehicleLabel_ = nullptr;
   QLabel* selectedVehicleTypeLabel_ = nullptr;
+  QLabel* missionQueuePlaceholderLabel_ = nullptr;
   QComboBox* modeSelector_ = nullptr;
   QListWidget* missionQueueList_ = nullptr;
   widgets::ActionButtonGroup* masterArmActions_ = nullptr;

@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdint>
 #include <utility>
+#include <variant>
 
 namespace e2c::infrastructure::vehicle {
 
@@ -211,6 +212,61 @@ bool isValidLatitude(double latitude) {
 
 bool isValidLongitude(double longitude) {
   return std::isfinite(longitude) && longitude >= -180.0 && longitude <= 180.0;
+}
+
+using MissionItemConversionResult = std::variant<drone::MissionItem, QString>;
+
+MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem& missionItem,
+                                             int expectedSequence) {
+  if (missionItem.sequence != expectedSequence || missionItem.sequence < 0) {
+    return QString("sequence mismatch; expected %1 but received %2")
+        .arg(expectedSequence)
+        .arg(missionItem.sequence);
+  }
+
+  if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000) {
+    return QString("invalid latitude %1 degE7").arg(missionItem.latitudeDegE7);
+  }
+
+  if (missionItem.longitudeDegE7 < -1800000000 || missionItem.longitudeDegE7 > 1800000000) {
+    return QString("invalid longitude %1 degE7").arg(missionItem.longitudeDegE7);
+  }
+
+  if (!std::isfinite(missionItem.param1)) {
+    return QString("non-finite param1");
+  }
+
+  if (!std::isfinite(missionItem.param2)) {
+    return QString("non-finite param2");
+  }
+
+  if (!std::isfinite(missionItem.param3)) {
+    return QString("non-finite param3");
+  }
+
+  if (!std::isfinite(missionItem.param4)) {
+    return QString("non-finite param4");
+  }
+
+  if (!std::isfinite(missionItem.altitudeMeters)) {
+    return QString("invalid altitude");
+  }
+
+  drone::MissionItem rpcMissionItem;
+  rpcMissionItem.setSeq(static_cast<std::uint32_t>(missionItem.sequence));
+  rpcMissionItem.setFrame(missionItem.frame);
+  rpcMissionItem.setCommand(missionItem.command);
+  rpcMissionItem.setCurrent(expectedSequence == 0 ? 1U : 0U);
+  rpcMissionItem.setAutocontinue(missionItem.autoContinue ? 1U : 0U);
+  rpcMissionItem.setParam1(missionItem.param1);
+  rpcMissionItem.setParam2(missionItem.param2);
+  rpcMissionItem.setParam3(missionItem.param3);
+  rpcMissionItem.setParam4(missionItem.param4);
+  rpcMissionItem.setX(missionItem.latitudeDegE7);
+  rpcMissionItem.setY(missionItem.longitudeDegE7);
+  rpcMissionItem.setZ(missionItem.altitudeMeters);
+  rpcMissionItem.setMissionType(missionItem.missionType);
+  return rpcMissionItem;
 }
 
 } // namespace
@@ -766,10 +822,71 @@ void QGrpcVehicleCommandApi::gotoLocationAsync(const domain::navigation::GeoPoin
       });
 }
 
-CommandResult
-QGrpcVehicleCommandApi::uploadMission(const std::vector<domain::mission::MissionItem>&) {
-  return makeRejectedResult(
-      "Upload mission requires full MAVLink mission item fields in the domain model.");
+CommandResult QGrpcVehicleCommandApi::uploadMission(
+    const std::vector<domain::mission::MissionItem>& missionItems) {
+  if (missionItems.empty()) {
+    return makeRejectedResult("Add at least one mission item before uploading.");
+  }
+
+  QList<drone::MissionItem> rpcMissionItems;
+  rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
+
+  for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
+    const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
+    if (std::holds_alternative<QString>(rpcMissionItem)) {
+      return makeRejectedResult(QString("Mission item %1 is invalid: %2")
+                                    .arg(index)
+                                    .arg(std::get<QString>(rpcMissionItem)));
+    }
+
+    rpcMissionItems.push_back(std::get<drone::MissionItem>(rpcMissionItem));
+  }
+
+  drone::UploadMissionRequest request;
+  request.setMissionItems(std::move(rpcMissionItems));
+
+  return invokeUnaryCommand<drone::UploadMissionRequest, drone::UploadMissionResponse>(
+      client_.get(), connected_, "Upload mission", request,
+      [](drone::DroneService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
+        return client.UploadMission(rpcRequest);
+      });
+}
+
+void QGrpcVehicleCommandApi::uploadMissionAsync(
+    const std::vector<domain::mission::MissionItem>& missionItems, QObject* context,
+    CommandCallback callback) {
+  if (missionItems.empty()) {
+    if (callback) {
+      callback(makeRejectedResult("Add at least one mission item before uploading."));
+    }
+    return;
+  }
+
+  QList<drone::MissionItem> rpcMissionItems;
+  rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
+
+  for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
+    const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
+    if (std::holds_alternative<QString>(rpcMissionItem)) {
+      if (callback) {
+        callback(makeRejectedResult(QString("Mission item %1 is invalid: %2")
+                                        .arg(index)
+                                        .arg(std::get<QString>(rpcMissionItem))));
+      }
+      return;
+    }
+
+    rpcMissionItems.push_back(std::get<drone::MissionItem>(rpcMissionItem));
+  }
+
+  drone::UploadMissionRequest request;
+  request.setMissionItems(std::move(rpcMissionItems));
+
+  invokeUnaryCommandAsync<drone::UploadMissionRequest, drone::UploadMissionResponse>(
+      client_.get(), connected_, "Upload mission", request, context, std::move(callback),
+      [](drone::DroneService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
+        return client.UploadMission(rpcRequest);
+      });
 }
 
 CommandResult QGrpcVehicleCommandApi::startMission() {

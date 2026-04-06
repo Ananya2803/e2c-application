@@ -3,6 +3,8 @@
 #include "application/vehicle/VehicleCommandApi.h"
 #include "ui/models/AssetLink.h"
 
+#include <QString>
+#include <QStringList>
 #include <QWidget>
 
 namespace e2c::ui::panels {
@@ -20,6 +22,7 @@ public:
 
   void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
+  void setMissionQueueEntries(const QStringList& entries, const QString& placeholderText);
   void clearTelemetry();
   void setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry);
 

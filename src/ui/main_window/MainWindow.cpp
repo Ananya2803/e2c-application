@@ -27,10 +27,21 @@
 
 #include <algorithm>
 #include <cmath>
+#include <functional>
 
 namespace e2c::ui::main_window {
 
 namespace {
+
+constexpr int kMissionStartStepTimeoutMs = 15000;
+
+struct MissionStartOperationState {
+  QPointer<QProgressDialog> progressDialog;
+  QPointer<QTimer> timeoutTimer;
+  QString stepDescription;
+  bool cancelled = false;
+  bool finished = false;
+};
 
 bool assetLinksMatch(const models::AssetLink& lhs, const models::AssetLink& rhs) {
   if (!lhs.id.isEmpty() && !rhs.id.isEmpty()) {
@@ -52,6 +63,7 @@ QString controlActionLabel(const QString& actionId) {
       {"safe", "Safe"},
       {"pauseMission", "Pause"},
       {"resumeMission", "Resume"},
+      {"startMission", "Start Mission"},
       {"clearQueue", "Clear Queue"},
       {"setHere", "Set Here"},
       {"onMap", "On Map"},
@@ -111,6 +123,52 @@ gotoAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& telemet
   }
 
   return std::nullopt;
+}
+
+std::optional<domain::navigation::GeoPoint>
+missionStartAnchorFromTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
+  if (!telemetry.latitudeDeg.has_value() || !telemetry.longitudeDeg.has_value()) {
+    return std::nullopt;
+  }
+
+  if (!std::isfinite(*telemetry.latitudeDeg) || !std::isfinite(*telemetry.longitudeDeg)) {
+    return std::nullopt;
+  }
+
+  if (*telemetry.latitudeDeg < -90.0 || *telemetry.latitudeDeg > 90.0 ||
+      *telemetry.longitudeDeg < -180.0 || *telemetry.longitudeDeg > 180.0) {
+    return std::nullopt;
+  }
+
+  const auto altitudeMeters = gotoAltitudeFromTelemetry(telemetry);
+  if (!altitudeMeters.has_value() || !std::isfinite(*altitudeMeters)) {
+    return std::nullopt;
+  }
+
+  return domain::navigation::GeoPoint{*telemetry.latitudeDeg, *telemetry.longitudeDeg,
+                                      *altitudeMeters};
+}
+
+bool isLoiterFlightMode(const application::vehicle::TelemetrySnapshot& telemetry) {
+  if (!telemetry.flightMode.has_value()) {
+    return false;
+  }
+
+  const QString mode = QString::fromStdString(*telemetry.flightMode).trimmed().toLower();
+  return mode == "loiter" || mode == "hold" || mode == "hold station" || mode == "station keep";
+}
+
+bool shouldAutoTakeoffBeforeMissionStart(const application::vehicle::TelemetrySnapshot& telemetry) {
+  if (telemetry.armed.has_value() && !*telemetry.armed) {
+    return true;
+  }
+
+  if (telemetry.relativeAltitudeMeters.has_value() &&
+      std::isfinite(*telemetry.relativeAltitudeMeters)) {
+    return *telemetry.relativeAltitudeMeters < 1.0;
+  }
+
+  return false;
 }
 
 bool isUavAsset(const models::AssetLink& asset) {
@@ -177,9 +235,69 @@ QString linkStatusText(int connectedCount, const std::optional<models::AssetLink
   return QString("%1 links connected").arg(connectedCount);
 }
 
+std::uint32_t missionCommandForWaypoint(const panels::MissionDraftWaypoint& waypoint) {
+  // TODO: Extend this mapping when the mission editor supports more MAV_CMD values.
+  if (waypoint.commandId == "waypoint") {
+    return domain::mission::kMavCmdNavWaypoint;
+  }
+
+  return domain::mission::kMavCmdNavWaypoint;
+}
+
+std::vector<domain::mission::MissionItem>
+buildMissionItemsForDraft(const panels::MissionSidebarDraft& missionDraft,
+                          const std::optional<domain::navigation::GeoPoint>& startAnchor) {
+  std::vector<domain::mission::MissionItem> missionItems;
+  const int missionItemCount = missionDraft.waypoints.size() + (startAnchor.has_value() ? 1 : 0);
+  missionItems.reserve(static_cast<std::size_t>(missionItemCount));
+
+  if (startAnchor.has_value()) {
+    domain::mission::MissionItem anchorItem;
+    anchorItem.sequence = 0;
+    anchorItem.frame = domain::mission::kMavFrameGlobalRelativeAlt;
+    anchorItem.command = domain::mission::kMavCmdNavWaypoint;
+    anchorItem.current = true;
+    anchorItem.autoContinue = true;
+    anchorItem.param1 = 0.0F;
+    anchorItem.param2 = 0.0F;
+    anchorItem.param3 = 0.0F;
+    anchorItem.param4 = 0.0F;
+    anchorItem.latitudeDegE7 = static_cast<std::int32_t>(std::llround(startAnchor->latitude * 1e7));
+    anchorItem.longitudeDegE7 =
+        static_cast<std::int32_t>(std::llround(startAnchor->longitude * 1e7));
+    anchorItem.altitudeMeters = static_cast<float>(startAnchor->altitudeMeters);
+    anchorItem.missionType = domain::mission::kMavMissionTypeStandard;
+    missionItems.push_back(anchorItem);
+  }
+
+  for (int index = 0; index < missionDraft.waypoints.size(); ++index) {
+    const auto& waypoint = missionDraft.waypoints.at(index);
+    domain::mission::MissionItem missionItem;
+    missionItem.sequence = index + (startAnchor.has_value() ? 1 : 0);
+    missionItem.frame = domain::mission::kMavFrameGlobalRelativeAlt;
+    missionItem.command = missionCommandForWaypoint(waypoint);
+    missionItem.current = !startAnchor.has_value() && index == 0;
+    missionItem.autoContinue = true;
+    missionItem.param1 = static_cast<float>(waypoint.holdTimeSeconds);
+    missionItem.param2 = static_cast<float>(waypoint.acceptanceRadiusMeters);
+    missionItem.param3 = 0.0F;
+    missionItem.param4 = 0.0F;
+    missionItem.latitudeDegE7 =
+        static_cast<std::int32_t>(std::llround(waypoint.location.latitude * 1e7));
+    missionItem.longitudeDegE7 =
+        static_cast<std::int32_t>(std::llround(waypoint.location.longitude * 1e7));
+    missionItem.altitudeMeters = static_cast<float>(waypoint.altitudeMeters);
+    missionItem.missionType = domain::mission::kMavMissionTypeStandard;
+    missionItems.push_back(missionItem);
+  }
+
+  return missionItems;
+}
+
 } // namespace
 
-MainWindow::MainWindow(QWidget* parent) : QMainWindow(parent) {
+MainWindow::MainWindow(QWidget* parent)
+    : QMainWindow(parent), currentWorkspaceId_(QString::fromLatin1(shell::view_ids::kFlyView)) {
   setWindowTitle("e2c");
   resize(1600, 920);
   setCentralWidget(buildCentralShell());
@@ -313,19 +431,22 @@ QWidget* MainWindow::buildWorkspace() {
           [this](const models::AssetLink&) {
             pendingHomePointSelectionAsset_.reset();
             pendingGotoLocationSelectionAsset_.reset();
-            if (mapWorkspacePanel_ != nullptr) {
-              mapWorkspacePanel_->setPlotModeEnabled(false);
-            }
+            syncMapInteractionState();
+            refreshMissionDraftOverlay();
+            refreshMissionQueuePanel();
             refreshTelemetryPanel();
           });
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
           &panels::RightSidebar::clearSelectedAsset);
+  connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this,
+          [this]() { refreshMissionQueuePanel(); });
   if (mapWorkspacePanel_ != nullptr) {
     connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this, [this]() {
       pendingHomePointSelectionAsset_.reset();
       pendingGotoLocationSelectionAsset_.reset();
-      mapWorkspacePanel_->setPlotModeEnabled(false);
-      mapWorkspacePanel_->clearSelectedAsset();
+      syncMapInteractionState();
+      refreshMissionDraftOverlay();
+      refreshMissionQueuePanel();
     });
   }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this,
@@ -334,9 +455,22 @@ QWidget* MainWindow::buildWorkspace() {
           &MainWindow::handleControlAction);
   connect(rightSidebar_, &panels::RightSidebar::modeChangeRequested, this,
           &MainWindow::handleModeChange);
+  if (missionSidebar_ != nullptr) {
+    missionSidebar_->setAvailableAssets(assetPanel_->assets());
+    connect(missionSidebar_, &panels::MissionSidebar::draftChanged, this, [this]() {
+      refreshMissionDraftOverlay();
+      syncMapInteractionState();
+    });
+    connect(missionSidebar_, &panels::MissionSidebar::plotModeChanged, this,
+            [this](bool) { syncMapInteractionState(); });
+    connect(missionSidebar_, &panels::MissionSidebar::uploadRequested, this,
+            &MainWindow::handleMissionUploadRequested);
+  }
   if (mapWorkspacePanel_ != nullptr) {
     connect(mapWorkspacePanel_, &panels::MapWorkspacePanel::waypointPlotted, this,
             &MainWindow::handleMapWaypointPlotted);
+    connect(mapWorkspacePanel_, &panels::MapWorkspacePanel::plotModeChanged, this,
+            &MainWindow::handleMapPlotModeChanged);
   }
 
   if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
@@ -344,10 +478,12 @@ QWidget* MainWindow::buildWorkspace() {
     if (mapWorkspacePanel_ != nullptr) {
       mapWorkspacePanel_->setSelectedAsset(*selectedAsset);
     }
+    refreshMissionQueuePanel();
   } else {
     pendingHomePointSelectionAsset_.reset();
     pendingGotoLocationSelectionAsset_.reset();
     rightSidebar_->clearSelectedAsset();
+    refreshMissionQueuePanel();
     if (mapWorkspacePanel_ != nullptr) {
       mapWorkspacePanel_->setPlotModeEnabled(false);
       mapWorkspacePanel_->clearSelectedAsset();
@@ -361,6 +497,7 @@ QWidget* MainWindow::buildWorkspace() {
 
 void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
   if (workspaceStack_ == nullptr || !workspacesById_.contains(workspaceId)) {
+    currentWorkspaceId_ = QString::fromLatin1(shell::view_ids::kFlyView);
     if (workspaceStack_ != nullptr) {
       const QWidget* flyWorkspace =
           workspacesById_.value(QString::fromLatin1(shell::view_ids::kFlyView), nullptr);
@@ -372,21 +509,28 @@ void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
     if (mapSidebarStack_ != nullptr && rightSidebar_ != nullptr) {
       mapSidebarStack_->setCurrentWidget(rightSidebar_);
     }
+    refreshMissionDraftOverlay();
+    syncMapInteractionState();
     return;
   }
 
+  currentWorkspaceId_ = workspaceId;
   workspaceStack_->setCurrentWidget(workspacesById_.value(workspaceId));
 
   if (mapSidebarStack_ == nullptr || rightSidebar_ == nullptr || missionSidebar_ == nullptr) {
+    refreshMissionDraftOverlay();
+    syncMapInteractionState();
     return;
   }
 
   if (workspaceId == QString::fromLatin1(shell::view_ids::kMissionPlanningView)) {
     mapSidebarStack_->setCurrentWidget(missionSidebar_);
-    return;
+  } else {
+    mapSidebarStack_->setCurrentWidget(rightSidebar_);
   }
 
-  mapSidebarStack_->setCurrentWidget(rightSidebar_);
+  refreshMissionDraftOverlay();
+  syncMapInteractionState();
 }
 
 void MainWindow::showAddAssetDialog() {
@@ -441,6 +585,9 @@ void MainWindow::showAddAssetDialog() {
           }
 
           assetPanel_->addAsset(asset);
+          if (missionSidebar_ != nullptr) {
+            missionSidebar_->setAvailableAssets(assetPanel_->assets());
+          }
           assetConnections_.push_back({asset, std::move(vehicleCommandApi)});
           updateLinkStatus();
           refreshTelemetryPanel();
@@ -449,6 +596,9 @@ void MainWindow::showAddAssetDialog() {
   }
 
   assetPanel_->addAsset(asset);
+  if (missionSidebar_ != nullptr) {
+    missionSidebar_->setAvailableAssets(assetPanel_->assets());
+  }
   assetConnections_.push_back({asset, nullptr});
   updateLinkStatus();
   refreshTelemetryPanel();
@@ -534,8 +684,193 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
     return;
   }
 
+  if (actionId == "startMission" || actionId == "startPatrol") {
+    auto operation = std::make_shared<MissionStartOperationState>();
+    auto* progressDialog = new QProgressDialog("Preparing mission start...", "Cancel", 0, 0, this);
+    progressDialog->setWindowTitle("Start Mission");
+    progressDialog->setWindowModality(Qt::WindowModal);
+    progressDialog->setAutoClose(false);
+    progressDialog->setAutoReset(false);
+    progressDialog->show();
+    operation->progressDialog = progressDialog;
+
+    auto* timeoutTimer = new QTimer(progressDialog);
+    timeoutTimer->setSingleShot(true);
+    operation->timeoutTimer = timeoutTimer;
+
+    std::function<void(const QString&)> beginMissionStartStep;
+    std::function<void(application::vehicle::CommandResult)> finishMissionStart;
+
+    finishMissionStart = [this, asset, commandLabel,
+                          operation](const application::vehicle::CommandResult& result) {
+      if (operation->finished) {
+        return;
+      }
+
+      operation->finished = true;
+      if (operation->timeoutTimer != nullptr) {
+        operation->timeoutTimer->stop();
+      }
+      if (operation->progressDialog != nullptr) {
+        operation->progressDialog->close();
+        operation->progressDialog->deleteLater();
+      }
+
+      if (result.accepted && !asset.id.isEmpty() &&
+          uploadedMissionStatesByAssetId_.contains(asset.id)) {
+        auto missionState = uploadedMissionStatesByAssetId_.value(asset.id);
+        missionState.started = true;
+        uploadedMissionStatesByAssetId_.insert(asset.id, missionState);
+      }
+
+      refreshMissionDraftOverlay();
+      refreshMissionQueuePanel();
+      refreshTelemetryPanel();
+      showCommandResult(commandLabel, asset, result);
+    };
+
+    beginMissionStartStep = [operation](const QString& stepDescription) {
+      operation->stepDescription = stepDescription;
+      if (operation->progressDialog != nullptr) {
+        operation->progressDialog->setLabelText(stepDescription);
+      }
+      if (operation->timeoutTimer != nullptr) {
+        operation->timeoutTimer->start(kMissionStartStepTimeoutMs);
+      }
+    };
+
+    connect(progressDialog, &QProgressDialog::canceled, this,
+            [operation, finishMissionStart]() mutable {
+              if (operation->finished) {
+                return;
+              }
+
+              operation->cancelled = true;
+              finishMissionStart({false, "Mission start cancelled."});
+            });
+    connect(timeoutTimer, &QTimer::timeout, this, [operation, finishMissionStart]() mutable {
+      if (operation->finished) {
+        return;
+      }
+
+      operation->cancelled = true;
+      finishMissionStart({false, QString("Mission start timed out while %1.")
+                                     .arg(operation->stepDescription)
+                                     .toStdString()});
+    });
+
+    auto startMissionAfterPreparation = [this, connection, operation, beginMissionStartStep,
+                                         finishMissionStart]() mutable {
+      if (operation->finished || operation->cancelled) {
+        return;
+      }
+
+      beginMissionStartStep("starting mission");
+      connection->api->startMissionAsync(
+          this, [operation,
+                 finishMissionStart](const application::vehicle::CommandResult& result) mutable {
+            if (operation->finished || operation->cancelled) {
+              return;
+            }
+
+            finishMissionStart(result);
+          });
+    };
+
+    if (!isUavAsset(asset)) {
+      startMissionAfterPreparation();
+      return;
+    }
+
+    const auto telemetry = connection->api->latestTelemetry();
+    const bool requiresTakeoff =
+        telemetry.has_value() ? shouldAutoTakeoffBeforeMissionStart(*telemetry) : false;
+    const bool requiresLoiter =
+        requiresTakeoff || !telemetry.has_value() || !isLoiterFlightMode(*telemetry);
+
+    double takeoffAltitudeMeters = 10.0;
+    if (!asset.id.isEmpty() && uploadedMissionStatesByAssetId_.contains(asset.id)) {
+      const auto missionState = uploadedMissionStatesByAssetId_.value(asset.id);
+      if (!missionState.waypoints.isEmpty() &&
+          std::isfinite(missionState.waypoints.first().altitudeMeters)) {
+        takeoffAltitudeMeters = std::max(10.0, missionState.waypoints.first().altitudeMeters);
+      }
+    }
+
+    auto ensureLoiterAndStart = [this, asset, connection, operation, requiresLoiter,
+                                 beginMissionStartStep, startMissionAfterPreparation,
+                                 finishMissionStart]() mutable {
+      if (operation->finished || operation->cancelled) {
+        return;
+      }
+
+      if (!requiresLoiter) {
+        startMissionAfterPreparation();
+        return;
+      }
+
+      beginMissionStartStep("switching to loiter");
+      connection->api->setHoldModeAsync(
+          this, [this, asset, operation, startMissionAfterPreparation,
+                 finishMissionStart](const application::vehicle::CommandResult& result) mutable {
+            if (operation->finished || operation->cancelled) {
+              return;
+            }
+
+            if (!result.accepted) {
+              finishMissionStart(
+                  {false, QString("Failed to switch to Loiter before mission start: %1")
+                              .arg(QString::fromStdString(result.message))
+                              .toStdString()});
+              return;
+            }
+
+            refreshTelemetryPanel();
+            startMissionAfterPreparation();
+          });
+    };
+
+    if (!requiresTakeoff) {
+      ensureLoiterAndStart();
+      return;
+    }
+
+    beginMissionStartStep("taking off");
+    connection->api->takeoffAsync(
+        takeoffAltitudeMeters, this,
+        [this, asset, operation, ensureLoiterAndStart,
+         finishMissionStart](const application::vehicle::CommandResult& result) mutable {
+          if (operation->finished || operation->cancelled) {
+            return;
+          }
+
+          if (!result.accepted) {
+            finishMissionStart({false, QString("Failed to take off before mission start: %1")
+                                           .arg(QString::fromStdString(result.message))
+                                           .toStdString()});
+            return;
+          }
+
+          refreshTelemetryPanel();
+          ensureLoiterAndStart();
+        });
+    return;
+  }
+
   if (actionId == "clearQueue") {
-    connection->api->deleteMissionAsync(this, finishCommand);
+    connection->api->deleteMissionAsync(
+        this, [this, asset, commandLabel](const application::vehicle::CommandResult& result) {
+          if (result.accepted && !asset.id.isEmpty()) {
+            uploadedMissionStatesByAssetId_.remove(asset.id);
+            refreshMissionDraftOverlay();
+            refreshMissionQueuePanel();
+          }
+
+          showCommandResult(commandLabel, asset, result);
+          if (result.accepted) {
+            refreshTelemetryPanel();
+          }
+        });
     return;
   }
 
@@ -585,11 +920,6 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 
   if (actionId == "loiter" || actionId == "holdStation" || actionId == "abortDive") {
     connection->api->setHoldModeAsync(this, finishCommand);
-    return;
-  }
-
-  if (actionId == "startPatrol") {
-    connection->api->startMissionAsync(this, finishCommand);
     return;
   }
 
@@ -648,6 +978,13 @@ void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& 
 }
 
 void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
+  if (currentWorkspaceId_ == QString::fromLatin1(shell::view_ids::kMissionPlanningView) &&
+      missionSidebar_ != nullptr && missionSidebar_->isEditingMission() &&
+      missionSidebar_->isPlotModeEnabled()) {
+    missionSidebar_->addWaypoint(latitude, longitude);
+    return;
+  }
+
   if (!pendingHomePointSelectionAsset_.has_value() &&
       !pendingGotoLocationSelectionAsset_.has_value()) {
     if (mapWorkspacePanel_ != nullptr && assetPanel_ != nullptr) {
@@ -710,6 +1047,250 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
   }
 
   sendGotoLocation(asset, latitude, longitude);
+}
+
+void MainWindow::handleMapPlotModeChanged(bool enabled) {
+  if (currentWorkspaceId_ != QString::fromLatin1(shell::view_ids::kMissionPlanningView) ||
+      missionSidebar_ == nullptr) {
+    if (enabled) {
+      syncMapInteractionState();
+    }
+    return;
+  }
+
+  if (!missionSidebar_->isEditingMission()) {
+    if (enabled) {
+      syncMapInteractionState();
+    }
+    return;
+  }
+
+  missionSidebar_->setPlotModeEnabled(enabled);
+}
+
+void MainWindow::handleMissionUploadRequested() {
+  if (missionSidebar_ == nullptr || assetPanel_ == nullptr) {
+    return;
+  }
+
+  const auto missionDraft = missionSidebar_->draft();
+  if (missionDraft.waypoints.isEmpty()) {
+    QMessageBox::warning(this, "Mission Upload", "Add at least one waypoint before uploading.");
+    return;
+  }
+
+  if (missionDraft.assignedAssetIds.isEmpty()) {
+    QMessageBox::warning(this, "Mission Upload",
+                         "Select at least one asset in the Add To Queue section.");
+    return;
+  }
+
+  QVector<domain::navigation::GeoPoint> uploadedWaypoints;
+  uploadedWaypoints.reserve(missionDraft.waypoints.size());
+  for (const auto& waypoint : missionDraft.waypoints) {
+    auto uploadedWaypoint = waypoint.location;
+    uploadedWaypoint.altitudeMeters = waypoint.altitudeMeters;
+    uploadedWaypoints.append(uploadedWaypoint);
+  }
+
+  struct PendingMissionUpload {
+    QString assetId;
+    QString callsign;
+    application::vehicle::VehicleCommandApi* api = nullptr;
+    std::vector<domain::mission::MissionItem> missionItems;
+  };
+
+  QStringList resultLines;
+  int successCount = 0;
+  std::vector<PendingMissionUpload> pendingUploads;
+
+  for (const auto& assetId : missionDraft.assignedAssetIds) {
+    const auto assetIt = std::find_if(
+        assetPanel_->assets().cbegin(), assetPanel_->assets().cend(),
+        [&assetId](const models::AssetLink& candidate) { return candidate.id == assetId; });
+    if (assetIt == assetPanel_->assets().cend()) {
+      resultLines.append(QString("%1: asset is no longer available.").arg(assetId));
+      continue;
+    }
+
+    AssetConnection* connection = findConnection(*assetIt);
+    if (connection == nullptr || connection->api == nullptr) {
+      resultLines.append(QString("%1: no live command link is available.").arg(assetIt->callsign));
+      continue;
+    }
+
+    std::optional<domain::navigation::GeoPoint> missionStartAnchor;
+    if (const auto telemetry = connection->api->latestTelemetry(); telemetry.has_value()) {
+      missionStartAnchor = missionStartAnchorFromTelemetry(*telemetry);
+    }
+
+    pendingUploads.push_back({assetId, assetIt->callsign, connection->api.get(),
+                              buildMissionItemsForDraft(missionDraft, missionStartAnchor)});
+  }
+
+  const bool uploadsAttempted = !pendingUploads.empty();
+
+  if (pendingUploads.empty()) {
+    refreshMissionDraftOverlay();
+    refreshMissionQueuePanel();
+    const QString dialogTitle = successCount > 0   ? "Mission Upload Complete"
+                                : uploadsAttempted ? "Mission Upload Failed"
+                                                   : "Mission Validation Failed";
+    QMessageBox::information(this, dialogTitle, resultLines.join('\n'));
+    return;
+  }
+
+  auto* progressDialog = new QProgressDialog("Uploading mission...", QString(), 0,
+                                             static_cast<int>(pendingUploads.size()), this);
+  progressDialog->setWindowTitle("Mission Upload");
+  progressDialog->setWindowModality(Qt::WindowModal);
+  progressDialog->setCancelButton(nullptr);
+  progressDialog->setAutoClose(false);
+  progressDialog->setAutoReset(false);
+  progressDialog->setValue(0);
+  progressDialog->show();
+
+  struct MissionUploadState {
+    QPointer<QProgressDialog> progressDialog;
+    QStringList resultLines;
+    QString missionTitle;
+    QVector<domain::navigation::GeoPoint> uploadedWaypoints;
+    int completedCount = 0;
+    int totalCount = 0;
+    int successCount = 0;
+  };
+
+  auto uploadState = std::make_shared<MissionUploadState>();
+  uploadState->progressDialog = progressDialog;
+  uploadState->resultLines = resultLines;
+  uploadState->missionTitle = missionDraft.title;
+  uploadState->uploadedWaypoints = uploadedWaypoints;
+  uploadState->totalCount = static_cast<int>(pendingUploads.size());
+
+  auto finalizeUploads = [this, uploadState]() {
+    if (uploadState->progressDialog != nullptr) {
+      uploadState->progressDialog->close();
+      uploadState->progressDialog->deleteLater();
+    }
+
+    refreshMissionDraftOverlay();
+    refreshMissionQueuePanel();
+    QMessageBox::information(
+        this, uploadState->successCount > 0 ? "Mission Upload Complete" : "Mission Upload Failed",
+        uploadState->resultLines.join('\n'));
+  };
+
+  for (const auto& pendingUpload : pendingUploads) {
+    pendingUpload.api->uploadMissionAsync(
+        pendingUpload.missionItems, this,
+        [this, uploadState, pendingUpload,
+         finalizeUploads](application::vehicle::CommandResult result) mutable {
+          if (result.accepted) {
+            uploadedMissionStatesByAssetId_.insert(
+                pendingUpload.assetId, UploadedMissionState{uploadState->missionTitle,
+                                                            uploadState->uploadedWaypoints, false});
+            uploadState->resultLines.append(
+                QString("%1: uploaded. Use Start Mission from the control panel to begin.")
+                    .arg(pendingUpload.callsign));
+            ++uploadState->successCount;
+          } else {
+            uploadState->resultLines.append(QString("%1: %2").arg(
+                pendingUpload.callsign, QString::fromStdString(result.message)));
+          }
+
+          ++uploadState->completedCount;
+          if (uploadState->progressDialog != nullptr) {
+            uploadState->progressDialog->setValue(uploadState->completedCount);
+          }
+
+          if (uploadState->completedCount >= uploadState->totalCount) {
+            finalizeUploads();
+          }
+        });
+  }
+}
+
+void MainWindow::syncMapInteractionState() {
+  if (mapWorkspacePanel_ == nullptr) {
+    return;
+  }
+
+  bool plotModeEnabled =
+      pendingHomePointSelectionAsset_.has_value() || pendingGotoLocationSelectionAsset_.has_value();
+
+  if (!plotModeEnabled &&
+      currentWorkspaceId_ == QString::fromLatin1(shell::view_ids::kMissionPlanningView) &&
+      missionSidebar_ != nullptr && missionSidebar_->isEditingMission() &&
+      missionSidebar_->isPlotModeEnabled()) {
+    plotModeEnabled = true;
+  }
+
+  mapWorkspacePanel_->setPlotModeEnabled(plotModeEnabled);
+}
+
+void MainWindow::refreshMissionDraftOverlay() {
+  if (mapWorkspacePanel_ == nullptr) {
+    return;
+  }
+
+  if (currentWorkspaceId_ == QString::fromLatin1(shell::view_ids::kMissionPlanningView) &&
+      missionSidebar_ != nullptr && missionSidebar_->isEditingMission()) {
+    QVector<domain::navigation::GeoPoint> waypoints;
+    const auto missionDraft = missionSidebar_->draft();
+    waypoints.reserve(missionDraft.waypoints.size());
+    for (const auto& waypoint : missionDraft.waypoints) {
+      waypoints.append(waypoint.location);
+    }
+    mapWorkspacePanel_->setMissionDraftWaypoints(waypoints);
+    mapWorkspacePanel_->clearActiveMissionWaypoints();
+    return;
+  }
+
+  mapWorkspacePanel_->clearMissionDraftWaypoints();
+
+  if (assetPanel_ == nullptr) {
+    mapWorkspacePanel_->clearActiveMissionWaypoints();
+    return;
+  }
+
+  const auto selectedAsset = assetPanel_->selectedAsset();
+  if (!selectedAsset.has_value() || selectedAsset->id.isEmpty() ||
+      !uploadedMissionStatesByAssetId_.contains(selectedAsset->id)) {
+    mapWorkspacePanel_->clearActiveMissionWaypoints();
+    return;
+  }
+
+  mapWorkspacePanel_->setActiveMissionWaypoints(
+      uploadedMissionStatesByAssetId_.value(selectedAsset->id).waypoints);
+}
+
+void MainWindow::refreshMissionQueuePanel() {
+  if (rightSidebar_ == nullptr || assetPanel_ == nullptr) {
+    return;
+  }
+
+  const auto selectedAsset = assetPanel_->selectedAsset();
+  if (!selectedAsset.has_value() || selectedAsset->id.isEmpty()) {
+    rightSidebar_->setMissionQueueEntries({}, "Select an asset to view mission queue.");
+    return;
+  }
+
+  if (!uploadedMissionStatesByAssetId_.contains(selectedAsset->id)) {
+    rightSidebar_->setMissionQueueEntries({}, "No mission uploaded.");
+    return;
+  }
+
+  const auto missionState = uploadedMissionStatesByAssetId_.value(selectedAsset->id);
+  const QString missionTitle =
+      missionState.title.trimmed().isEmpty() ? QString("Uploaded Mission") : missionState.title;
+  const QStringList entries = {
+      missionTitle,
+      QString("%1 waypoint%2")
+          .arg(missionState.waypoints.size())
+          .arg(missionState.waypoints.size() == 1 ? "" : "s"),
+      missionState.started ? QString("Status: Active") : QString("Status: Uploaded"),
+  };
+  rightSidebar_->setMissionQueueEntries(entries, QString());
 }
 
 void MainWindow::sendGotoLocation(const models::AssetLink& asset, double latitude,

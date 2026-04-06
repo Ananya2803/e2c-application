@@ -47,6 +47,8 @@ private slots:
   void mainWindowSwitchesToVideoWorkspace();
   void mainWindowSwitchesToMissionWorkspace();
   void missionSidebarShowsMissionLibraryPlaceholders();
+  void missionSidebarOpensTemplateEditorAndTracksWaypoints();
+  void missionSidebarKeepsSelectedWaypointWhileEditing();
   void videoWorkspaceShowsMultiStreamPlaceholders();
   void telemetryPanelShowsTelemetryPlaceholders();
   void telemetryPanelDisplaysLiveTelemetryValues();
@@ -357,15 +359,29 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   e2c::ui::panels::ControlPanel widget;
 
   auto* modeSelector = widget.findChild<QComboBox*>("controlPanelModeSelector");
+  auto* missionQueueActions =
+      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("missionQueueActions");
+  auto* missionQueuePlaceholderLabel = widget.findChild<QLabel*>("missionQueuePlaceholderLabel");
+  auto* missionQueueList = widget.findChild<QListWidget*>("missionQueueList");
   auto* tacticalActions = widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("tacticalActions");
 
   QVERIFY(modeSelector != nullptr);
+  QVERIFY(missionQueueActions != nullptr);
+  QVERIFY(missionQueuePlaceholderLabel != nullptr);
+  QVERIFY(missionQueueList != nullptr);
   QVERIFY(tacticalActions != nullptr);
 
   widget.setSelectedAsset({"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550});
   QCOMPARE(modeSelector->count(), 3);
   QCOMPARE(modeSelector->itemText(0), QString("Loiter"));
   QCOMPARE(modeSelector->itemText(2), QString("RTL"));
+  QVERIFY(!missionQueuePlaceholderLabel->isHidden());
+  QCOMPARE(missionQueuePlaceholderLabel->text(), QString("No mission uploaded."));
+  QVERIFY(missionQueueList->isHidden());
+  QVERIFY(!missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 0);
+  QVERIFY(missionQueueActions->button("startMission") != nullptr);
+  QCOMPARE(missionQueueActions->button("startMission")->text(), QString("Start Mission"));
   QVERIFY(tacticalActions->button("takeoff") != nullptr);
   QVERIFY(tacticalActions->button("rtl") != nullptr);
   QCOMPARE(tacticalActions->button("takeoff")->text(), QString("Takeoff"));
@@ -381,6 +397,11 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QVERIFY(tacticalActions->button("rtb") != nullptr);
   QCOMPARE(tacticalActions->button("startPatrol")->text(), QString("Start Patrol"));
   QCOMPARE(tacticalActions->button("rtb")->text(), QString("RTB"));
+  QVERIFY(!missionQueuePlaceholderLabel->isHidden());
+  QCOMPARE(missionQueuePlaceholderLabel->text(), QString("No mission uploaded."));
+  QVERIFY(missionQueueList->isHidden());
+  QVERIFY(!missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 0);
   QVERIFY(tacticalActions->button("takeoff") == nullptr);
   QVERIFY(tacticalActions->button("intercept") == nullptr);
   QVERIFY(modeSelector->findText("Intercept") < 0);
@@ -393,15 +414,34 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QVERIFY(tacticalActions->button("abortDive") != nullptr);
   QCOMPARE(tacticalActions->button("surface")->text(), QString("Surface"));
   QCOMPARE(tacticalActions->button("abortDive")->text(), QString("Abort Dive"));
+  QVERIFY(!missionQueuePlaceholderLabel->isHidden());
+  QCOMPARE(missionQueuePlaceholderLabel->text(), QString("No mission uploaded."));
+  QVERIFY(missionQueueList->isHidden());
+  QVERIFY(!missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 0);
   QVERIFY(tacticalActions->button("startPatrol") == nullptr);
   QVERIFY(tacticalActions->button("diveToDepth") == nullptr);
   QVERIFY(tacticalActions->button("pingSonar") == nullptr);
   QVERIFY(modeSelector->findText("Dive") < 0);
 
+  widget.setMissionQueueEntries({"Uploaded Mission", "2 waypoints", "Status: Uploaded"}, QString());
+  QVERIFY(missionQueuePlaceholderLabel->isHidden());
+  QVERIFY(!missionQueueList->isHidden());
+  QVERIFY(missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 3);
+
   widget.clearSelectedAsset();
   QCOMPARE(modeSelector->count(), 0);
   QVERIFY(!modeSelector->isEnabled());
+  QVERIFY(!missionQueueActions->isEnabled());
   QVERIFY(!tacticalActions->isEnabled());
+  QVERIFY(!missionQueuePlaceholderLabel->isHidden());
+  QCOMPARE(missionQueuePlaceholderLabel->text(), QString("Select an asset to view mission queue."));
+  QVERIFY(missionQueueList->isHidden());
+  QVERIFY(!missionQueueList->isEnabled());
+  QCOMPARE(missionQueueList->count(), 0);
+  QVERIFY(missionQueueActions->button("startMission") != nullptr);
+  QVERIFY(!missionQueueActions->button("startMission")->isEnabled());
   QVERIFY(tacticalActions->button("surface") == nullptr);
   QVERIFY(tacticalActions->button("abortDive") == nullptr);
   QVERIFY(tacticalActions->button("takeoff") == nullptr);
@@ -469,6 +509,9 @@ void ShellWidgetTests::missionSidebarShowsMissionLibraryPlaceholders() {
   for (auto* label : widget.findChildren<QLabel*>()) {
     texts.append(label->text());
   }
+  for (auto* button : widget.findChildren<QPushButton*>()) {
+    texts.append(button->text());
+  }
 
   auto* filterTabs = widget.findChild<QTabBar*>("missionFilterTabs");
   auto* createMissionButton = widget.findChild<QPushButton*>("createMissionButton");
@@ -481,6 +524,66 @@ void ShellWidgetTests::missionSidebarShowsMissionLibraryPlaceholders() {
   QVERIFY(texts.contains("New Tactical Route"));
   QVERIFY(texts.contains("Shelf Survey Track"));
   QCOMPARE(createMissionButton->text(), QString("Create New Mission"));
+}
+
+void ShellWidgetTests::missionSidebarOpensTemplateEditorAndTracksWaypoints() {
+  e2c::ui::panels::MissionSidebar widget;
+
+  auto* templateButton = widget.findChild<QPushButton*>("missionLibraryCard_new-tactical-route");
+  QVERIFY(templateButton != nullptr);
+
+  templateButton->click();
+
+  auto* titleEdit = widget.findChild<QLineEdit*>("missionTitleEdit");
+  auto* waypointList = widget.findChild<QListWidget*>("missionWaypointList");
+  auto* pointCountValue = widget.findChild<QLabel*>("missionPointCountValue");
+  auto* plotToggleButton = widget.findChild<QPushButton*>("missionPlotToggleButton");
+
+  QVERIFY(titleEdit != nullptr);
+  QVERIFY(waypointList != nullptr);
+  QVERIFY(pointCountValue != nullptr);
+  QVERIFY(plotToggleButton != nullptr);
+  QCOMPARE(titleEdit->text(), QString("New Tactical Route"));
+  QCOMPARE(waypointList->count(), 0);
+  QCOMPARE(pointCountValue->text(), QString("0 WP"));
+  QCOMPARE(plotToggleButton->text(), QString("[ OFF ] Enable Map Click Plotting"));
+
+  widget.addWaypoint(14.76010, 74.12010);
+  widget.addWaypoint(14.76120, 74.12140);
+
+  QCOMPARE(waypointList->count(), 2);
+  QCOMPARE(pointCountValue->text(), QString("2 WP"));
+
+  widget.setPlotModeEnabled(true);
+  QCOMPARE(plotToggleButton->text(), QString("[ ON ] Click Map To Add Waypoints"));
+}
+
+void ShellWidgetTests::missionSidebarKeepsSelectedWaypointWhileEditing() {
+  e2c::ui::panels::MissionSidebar widget;
+
+  auto* templateButton = widget.findChild<QPushButton*>("missionLibraryCard_new-tactical-route");
+  QVERIFY(templateButton != nullptr);
+  templateButton->click();
+
+  widget.addWaypoint(14.76010, 74.12010);
+  widget.addWaypoint(14.76120, 74.12140);
+
+  auto* waypointList = widget.findChild<QListWidget*>("missionWaypointList");
+  auto* altitudeSpin = widget.findChild<QDoubleSpinBox*>("missionWaypointAltitudeSpin");
+  auto* holdTimeSpin = widget.findChild<QDoubleSpinBox*>("missionWaypointHoldTimeSpin");
+
+  QVERIFY(waypointList != nullptr);
+  QVERIFY(altitudeSpin != nullptr);
+  QVERIFY(holdTimeSpin != nullptr);
+
+  waypointList->setCurrentRow(0);
+  QCOMPARE(waypointList->currentRow(), 0);
+
+  altitudeSpin->setValue(72.0);
+  QCOMPARE(waypointList->currentRow(), 0);
+
+  holdTimeSpin->setValue(9.0);
+  QCOMPARE(waypointList->currentRow(), 0);
 }
 
 void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {

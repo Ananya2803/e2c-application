@@ -46,6 +46,15 @@ void RightSidebar::setSelectedAsset(const models::AssetLink& asset) {
   controlPanel_->setSelectedAsset(asset);
 }
 
+void RightSidebar::setMissionQueueEntries(const QStringList& entries,
+                                          const QString& placeholderText) {
+  if (controlPanel_ == nullptr) {
+    return;
+  }
+
+  controlPanel_->setMissionQueueEntries(entries, placeholderText);
+}
+
 void RightSidebar::clearTelemetry() {
   if (telemetryPanel_ == nullptr) {
     return;

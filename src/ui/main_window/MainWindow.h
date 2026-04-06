@@ -1,11 +1,13 @@
 #pragma once
 
 #include "application/vehicle/VehicleCommandApi.h"
+#include "domain/navigation/GeoPoint.h"
 #include "ui/models/AssetLink.h"
 
 #include <QHash>
 #include <QMainWindow>
 #include <QString>
+#include <QVector>
 
 #include <memory>
 #include <optional>
@@ -32,6 +34,12 @@ public:
   explicit MainWindow(QWidget* parent = nullptr);
 
 private:
+  struct UploadedMissionState {
+    QString title;
+    QVector<domain::navigation::GeoPoint> waypoints;
+    bool started = false;
+  };
+
   struct AssetConnection {
     models::AssetLink asset;
     std::unique_ptr<application::vehicle::VehicleCommandApi> api;
@@ -46,7 +54,12 @@ private:
   void handleControlAction(const QString& actionId, const models::AssetLink& asset);
   void handleModeChange(const QString& mode, const models::AssetLink& asset);
   void handleMapWaypointPlotted(double latitude, double longitude);
+  void handleMapPlotModeChanged(bool enabled);
+  void handleMissionUploadRequested();
   void sendGotoLocation(const models::AssetLink& asset, double latitude, double longitude);
+  void syncMapInteractionState();
+  void refreshMissionDraftOverlay();
+  void refreshMissionQueuePanel();
   void refreshTelemetryPanel();
   AssetConnection* findConnection(const models::AssetLink& asset);
   const AssetConnection* findConnection(const models::AssetLink& asset) const;
@@ -63,6 +76,8 @@ private:
   QStackedWidget* mapSidebarStack_ = nullptr;
   QStackedWidget* workspaceStack_ = nullptr;
   QHash<QString, QWidget*> workspacesById_;
+  QHash<QString, UploadedMissionState> uploadedMissionStatesByAssetId_;
+  QString currentWorkspaceId_;
   std::vector<AssetConnection> assetConnections_;
   std::optional<models::AssetLink> pendingHomePointSelectionAsset_;
   std::optional<models::AssetLink> pendingGotoLocationSelectionAsset_;

@@ -136,6 +136,10 @@ void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
   notifySelectionChanged();
 }
 
+const std::vector<models::AssetLink>& AssetRosterPanel::assets() const {
+  return assets_;
+}
+
 /**
  * @brief Retrieves the currently selected asset from the roster.
  *

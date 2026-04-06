@@ -7,6 +7,39 @@
 
 namespace e2c::ui::panels {
 
+namespace {
+
+bool isValidLatitude(double latitude) {
+  return std::isfinite(latitude) && latitude >= -90.0 && latitude <= 90.0;
+}
+
+bool isValidLongitude(double longitude) {
+  return std::isfinite(longitude) && longitude >= -180.0 && longitude <= 180.0;
+}
+
+bool isValidMissionWaypoint(const domain::navigation::GeoPoint& waypoint) {
+  return isValidLatitude(waypoint.latitude) && isValidLongitude(waypoint.longitude) &&
+         std::isfinite(waypoint.altitudeMeters);
+}
+
+QVector<domain::navigation::GeoPoint>
+validatedMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints) {
+  QVector<domain::navigation::GeoPoint> validWaypoints;
+  validWaypoints.reserve(waypoints.size());
+
+  for (const auto& waypoint : waypoints) {
+    if (!isValidMissionWaypoint(waypoint)) {
+      continue;
+    }
+
+    validWaypoints.append(waypoint);
+  }
+
+  return validWaypoints;
+}
+
+} // namespace
+
 MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
   setMinimumWidth(500);
 
@@ -21,6 +54,8 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
           &MapWorkspacePanel::onGotoTargetMoved);
   connect(mapWidget_, &widgets::MapWidget::gotoTargetCleared, this,
           &MapWorkspacePanel::onGotoTargetCleared);
+  connect(mapWidget_, &widgets::MapWidget::plotModeChanged, this,
+          &MapWorkspacePanel::plotModeChanged);
   layout->addWidget(mapWidget_, 1);
 }
 
@@ -30,8 +65,7 @@ void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double 
     return;
   }
 
-  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
-      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+  if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
 
@@ -44,8 +78,7 @@ void MapWorkspacePanel::setAssetHomeLocation(const models::AssetLink& asset, dou
     return;
   }
 
-  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
-      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+  if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
 
@@ -67,8 +100,7 @@ void MapWorkspacePanel::setAssetGotoTarget(const models::AssetLink& asset, doubl
     return;
   }
 
-  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
-      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+  if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
 
@@ -93,6 +125,40 @@ MapWorkspacePanel::assetGotoTarget(const models::AssetLink& asset) const {
   }
 
   return gotoTargetStates_.value(asset.id);
+}
+
+void MapWorkspacePanel::setMissionDraftWaypoints(
+    const QVector<domain::navigation::GeoPoint>& waypoints) {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->setMissionDraftWaypoints(validatedMissionWaypoints(waypoints));
+}
+
+void MapWorkspacePanel::clearMissionDraftWaypoints() {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->clearMissionDraftWaypoints();
+}
+
+void MapWorkspacePanel::setActiveMissionWaypoints(
+    const QVector<domain::navigation::GeoPoint>& waypoints) {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->setActiveMissionWaypoints(validatedMissionWaypoints(waypoints));
+}
+
+void MapWorkspacePanel::clearActiveMissionWaypoints() {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->clearActiveMissionWaypoints();
 }
 
 void MapWorkspacePanel::setSelectedAsset(const models::AssetLink& asset) {
@@ -132,8 +198,7 @@ void MapWorkspacePanel::onGotoTargetMoved(const QString& assetId, double latitud
     return;
   }
 
-  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
-      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+  if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
 

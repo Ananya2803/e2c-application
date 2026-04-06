@@ -27,6 +27,18 @@ void DomainModelTests::missionItemStartsAtSequenceZero() {
   const e2c::domain::mission::MissionItem item;
 
   QCOMPARE(item.sequence, 0);
+  QCOMPARE(item.frame, 3U);
+  QCOMPARE(item.command, 16U);
+  QCOMPARE(item.current, false);
+  QCOMPARE(item.autoContinue, true);
+  QCOMPARE(item.param1, 0.0F);
+  QCOMPARE(item.param2, 0.0F);
+  QCOMPARE(item.param3, 0.0F);
+  QCOMPARE(item.param4, 0.0F);
+  QCOMPARE(item.latitudeDegE7, 0);
+  QCOMPARE(item.longitudeDegE7, 0);
+  QCOMPARE(item.altitudeMeters, 0.0F);
+  QCOMPARE(item.missionType, 0U);
 }
 
 void DomainModelTests::commandResultDefaultsToRejectedWithEmptyMessage() {
