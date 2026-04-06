@@ -135,6 +135,11 @@ missionStartAnchorFromTelemetry(const application::vehicle::TelemetrySnapshot& t
     return std::nullopt;
   }
 
+  if (*telemetry.latitudeDeg < -90.0 || *telemetry.latitudeDeg > 90.0 ||
+      *telemetry.longitudeDeg < -180.0 || *telemetry.longitudeDeg > 180.0) {
+    return std::nullopt;
+  }
+
   const auto altitudeMeters = gotoAltitudeFromTelemetry(telemetry);
   if (!altitudeMeters.has_value() || !std::isfinite(*altitudeMeters)) {
     return std::nullopt;
@@ -426,10 +431,8 @@ QWidget* MainWindow::buildWorkspace() {
           [this](const models::AssetLink&) {
             pendingHomePointSelectionAsset_.reset();
             pendingGotoLocationSelectionAsset_.reset();
-            if (mapWorkspacePanel_ != nullptr) {
-              mapWorkspacePanel_->setPlotModeEnabled(false);
-            }
             syncMapInteractionState();
+            refreshMissionDraftOverlay();
             refreshMissionQueuePanel();
             refreshTelemetryPanel();
           });
@@ -441,9 +444,8 @@ QWidget* MainWindow::buildWorkspace() {
     connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this, [this]() {
       pendingHomePointSelectionAsset_.reset();
       pendingGotoLocationSelectionAsset_.reset();
-      mapWorkspacePanel_->setPlotModeEnabled(false);
-      mapWorkspacePanel_->clearSelectedAsset();
       syncMapInteractionState();
+      refreshMissionDraftOverlay();
       refreshMissionQueuePanel();
     });
   }
