@@ -213,6 +213,29 @@ bool isValidLongitude(double longitude) {
   return std::isfinite(longitude) && longitude >= -180.0 && longitude <= 180.0;
 }
 
+std::optional<drone::MissionItem> toRpcMissionItem(const domain::mission::MissionItem& missionItem,
+                                                   int expectedSequence) {
+  if (missionItem.sequence != expectedSequence || missionItem.sequence < 0) {
+    return std::nullopt;
+  }
+
+  drone::MissionItem rpcMissionItem;
+  rpcMissionItem.setSeq(static_cast<std::uint32_t>(missionItem.sequence));
+  rpcMissionItem.setFrame(missionItem.frame);
+  rpcMissionItem.setCommand(missionItem.command);
+  rpcMissionItem.setCurrent(missionItem.current ? 1U : 0U);
+  rpcMissionItem.setAutocontinue(missionItem.autoContinue ? 1U : 0U);
+  rpcMissionItem.setParam1(missionItem.param1);
+  rpcMissionItem.setParam2(missionItem.param2);
+  rpcMissionItem.setParam3(missionItem.param3);
+  rpcMissionItem.setParam4(missionItem.param4);
+  rpcMissionItem.setX(missionItem.latitudeDegE7);
+  rpcMissionItem.setY(missionItem.longitudeDegE7);
+  rpcMissionItem.setZ(missionItem.altitudeMeters);
+  rpcMissionItem.setMissionType(missionItem.missionType);
+  return rpcMissionItem;
+}
+
 } // namespace
 
 QGrpcVehicleCommandApi::QGrpcVehicleCommandApi() = default;
@@ -766,10 +789,33 @@ void QGrpcVehicleCommandApi::gotoLocationAsync(const domain::navigation::GeoPoin
       });
 }
 
-CommandResult
-QGrpcVehicleCommandApi::uploadMission(const std::vector<domain::mission::MissionItem>&) {
-  return makeRejectedResult(
-      "Upload mission requires full MAVLink mission item fields in the domain model.");
+CommandResult QGrpcVehicleCommandApi::uploadMission(
+    const std::vector<domain::mission::MissionItem>& missionItems) {
+  if (missionItems.empty()) {
+    return makeRejectedResult("Add at least one mission item before uploading.");
+  }
+
+  QList<drone::MissionItem> rpcMissionItems;
+  rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
+
+  for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
+    const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
+    if (!rpcMissionItem.has_value()) {
+      return makeRejectedResult(
+          "Mission items must use contiguous sequence numbers starting at 0.");
+    }
+
+    rpcMissionItems.push_back(*rpcMissionItem);
+  }
+
+  drone::UploadMissionRequest request;
+  request.setMissionItems(std::move(rpcMissionItems));
+
+  return invokeUnaryCommand<drone::UploadMissionRequest, drone::UploadMissionResponse>(
+      client_.get(), connected_, "Upload mission", request,
+      [](drone::DroneService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
+        return client.UploadMission(rpcRequest);
+      });
 }
 
 CommandResult QGrpcVehicleCommandApi::startMission() {

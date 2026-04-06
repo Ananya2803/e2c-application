@@ -6,6 +6,7 @@
 
 #include <QWidget>
 #include <QHash>
+#include <QVector>
 #include <optional>
 
 namespace e2c::ui::panels {
@@ -23,12 +24,17 @@ public:
   void setAssetGotoTarget(const models::AssetLink& asset, double latitude, double longitude);
   void clearAssetGotoTarget(const models::AssetLink& asset);
   std::optional<domain::navigation::GeoPoint> assetGotoTarget(const models::AssetLink& asset) const;
+  void setMissionDraftWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
+  void clearMissionDraftWaypoints();
+  void setActiveMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
+  void clearActiveMissionWaypoints();
   void setSelectedAsset(const models::AssetLink& asset);
   void clearSelectedAsset();
   void setPlotModeEnabled(bool enabled);
 
 signals:
   void waypointPlotted(double latitude, double longitude);
+  void plotModeChanged(bool enabled);
 
 private:
   void onWaypointPlotted(double latitude, double longitude);

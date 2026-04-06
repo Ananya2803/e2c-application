@@ -81,9 +81,11 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   missionQueueLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                          theme::kPanelContentPadding, theme::kPanelContentPadding);
   missionQueueLayout->setSpacing(theme::kPanelContentSpacing);
+  missionQueuePlaceholderLabel_ = new QLabel("Queue placeholder", missionQueueBox);
+  missionQueuePlaceholderLabel_->setObjectName("missionQueuePlaceholderLabel");
   missionQueueList_ = new QListWidget(missionQueueBox);
   missionQueueList_->setObjectName("missionQueueList");
-  missionQueueLayout->addWidget(new QLabel("Queue placeholder", missionQueueBox));
+  missionQueueLayout->addWidget(missionQueuePlaceholderLabel_);
   missionQueueLayout->addWidget(missionQueueList_);
 
   missionQueueActions_ = new widgets::ActionButtonGroup({}, 2, missionQueueBox);
@@ -200,6 +202,7 @@ void ControlPanel::clearSelectedAsset() {
   selectedVehicleLabel_->setText("Vehicle: No asset selected");
   selectedVehicleTypeLabel_->setText("Type: --");
   applyControlProfile(nullptr);
+  setMissionQueueEntries({}, "Select an asset to view mission queue.");
 }
 
 void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
@@ -212,6 +215,20 @@ void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
   selectedVehicleTypeLabel_->setText(
       QString("Type: %1").arg(helpers::assetTypeDisplayName(asset.assetTypeId)));
   applyControlProfile(&asset);
+  setMissionQueueEntries({}, "No mission uploaded.");
+}
+
+void ControlPanel::setMissionQueueEntries(const QStringList& entries,
+                                          const QString& placeholderText) {
+  if (missionQueueList_ == nullptr || missionQueuePlaceholderLabel_ == nullptr) {
+    return;
+  }
+
+  missionQueueList_->clear();
+  missionQueueList_->addItems(entries);
+  missionQueuePlaceholderLabel_->setText(placeholderText);
+  missionQueuePlaceholderLabel_->setVisible(entries.isEmpty());
+  missionQueueList_->setVisible(!entries.isEmpty());
 }
 
 } // namespace e2c::ui::panels

@@ -9,8 +9,10 @@ VehicleControlProfile buildDefaultProfile() {
       {},
       {},
       {std::vector<ControlActionSpec>{{"armSystem", "Arm System"}, {"safe", "Safe"}}, 2},
-      {std::vector<ControlActionSpec>{
-           {"pauseMission", "Pause"}, {"resumeMission", "Resume"}, {"clearQueue", "Clear Queue"}},
+      {std::vector<ControlActionSpec>{{"startMission", "Start Mission"},
+                                      {"pauseMission", "Pause"},
+                                      {"resumeMission", "Resume"},
+                                      {"clearQueue", "Clear Queue"}},
        2},
       {},
       {std::vector<ControlActionSpec>{

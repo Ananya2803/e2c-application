@@ -174,6 +174,29 @@ QString buildMapHtml(double latitude, double longitude) {
         filter: drop-shadow(0 8px 18px rgba(8, 15, 30, 0.38));
       }
 
+      .mission-draft-point-marker {
+        width: 26px;
+        height: 26px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .mission-draft-point-marker svg {
+        width: 26px;
+        height: 26px;
+        overflow: visible;
+        filter: drop-shadow(0 6px 12px rgba(8, 15, 30, 0.32));
+      }
+
+      .mission-draft-point-marker text {
+        font-family: sans-serif;
+        font-size: 16px;
+        font-weight: 700;
+        dominant-baseline: middle;
+        text-anchor: middle;
+      }
+
       @keyframes asset-pulse {
         0% {
           opacity: 0.65;
@@ -263,15 +286,30 @@ QString buildMapHtml(double latitude, double longitude) {
 
       const routeLayer = L.layerGroup().addTo(map);
       const homeLayer = L.layerGroup().addTo(map);
+      const missionDraftLayer = L.layerGroup().addTo(map);
+      const activeMissionLayer = L.layerGroup().addTo(map);
       const routePolyline = L.polyline([], {
         color: '#0ea5e9',
         weight: 3,
         opacity: 0.85,
         dashArray: '8 8'
       }).addTo(map);
+      const missionDraftPolyline = L.polyline([], {
+        color: '#f59e0b',
+        weight: 2,
+        opacity: 0.95
+      }).addTo(map);
+      const activeMissionPolyline = L.polyline([], {
+        color: '#22c55e',
+        weight: 3,
+        opacity: 0.9,
+        dashArray: '10 6'
+      }).addTo(map);
       const assetMarkers = new Map();
       const homeMarkers = new Map();
       const gotoTargets = new Map();
+      const missionDraftMarkers = [];
+      const activeMissionMarkers = [];
       const plotPointButton = document.getElementById('plotPointButton');
       const assetTransitionDurationMs = 650;
       let activeAssetId = null;
@@ -458,6 +496,78 @@ QString buildMapHtml(double latitude, double longitude) {
         iconSize: [24, 24],
         iconAnchor: [12, 12]
       });
+      const buildMissionDraftPointIcon = (index) => L.divIcon({
+        className: '',
+        html: `
+          <div class="mission-draft-point-marker" aria-label="Mission waypoint">
+            <svg viewBox="0 0 48 48" role="img" focusable="false">
+              <circle cx="24" cy="24" r="16" fill="#111827" stroke="#f59e0b" stroke-width="3"></circle>
+              <text x="24" y="24" fill="#f8fafc">${index}</text>
+            </svg>
+          </div>`,
+        iconSize: [26, 26],
+        iconAnchor: [13, 13]
+      });
+      const clearMissionDraftRoute = () => {
+        missionDraftMarkers.forEach((marker) => missionDraftLayer.removeLayer(marker));
+        missionDraftMarkers.length = 0;
+        missionDraftPolyline.setLatLngs([]);
+      };
+      const setMissionDraftRoute = (points) => {
+        clearMissionDraftRoute();
+        if (!Array.isArray(points)) {
+          return;
+        }
+
+        const latLngs = [];
+        points.forEach((point, index) => {
+          if (!point || !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) {
+            return;
+          }
+
+          const latLng = L.latLng(point.latitude, point.longitude);
+          latLngs.push(latLng);
+          const marker = L.marker(latLng, {
+            icon: buildMissionDraftPointIcon(index + 1),
+            keyboard: false,
+            zIndexOffset: 500
+          }).addTo(missionDraftLayer);
+          marker.bindTooltip(`WP ${index + 1}`, { direction: 'top' });
+          missionDraftMarkers.push(marker);
+        });
+
+        missionDraftPolyline.setLatLngs(latLngs);
+      };
+      const clearActiveMissionRoute = () => {
+        activeMissionMarkers.forEach((marker) => activeMissionLayer.removeLayer(marker));
+        activeMissionMarkers.length = 0;
+        activeMissionPolyline.setLatLngs([]);
+      };
+      const setActiveMissionRoute = (points) => {
+        clearActiveMissionRoute();
+        if (!Array.isArray(points)) {
+          return;
+        }
+
+        const latLngs = [];
+        points.forEach((point, index) => {
+          if (!point || !Number.isFinite(point.latitude) || !Number.isFinite(point.longitude)) {
+            return;
+          }
+
+          const latLng = L.latLng(point.latitude, point.longitude);
+          latLngs.push(latLng);
+          const marker = L.marker(latLng, {
+            icon: buildMissionDraftPointIcon(index + 1),
+            keyboard: false,
+            zIndexOffset: 450
+          }).addTo(activeMissionLayer);
+          marker.bindTooltip(`Mission WP ${index + 1}`, { direction: 'top' });
+          activeMissionMarkers.push(marker);
+        });
+
+        activeMissionPolyline.setLatLngs(latLngs);
+      };
       const isGotoTargetEditable = (assetId) => hasActiveAsset && activeAssetId === assetId;
       const updateGotoTargetInteractivity = (assetId) => {
         if (!assetId || !gotoTargets.has(assetId)) {
@@ -640,11 +750,19 @@ QString buildMapHtml(double latitude, double longitude) {
         refreshGotoTargetInteractivity();
         updateRoutePath();
       };
-      window.setPlotModeEnabled = (enabled) => {
+      window.setPlotModeEnabled = (enabled, shouldNotifyBridge = true) => {
         plotModeEnabled = Boolean(enabled);
         updatePlotButtonState();
+        if (shouldNotifyBridge && mapWidgetBridge &&
+            typeof mapWidgetBridge.onPlotModeChanged === 'function') {
+          mapWidgetBridge.onPlotModeChanged(plotModeEnabled);
+        }
       };
       window.togglePlotMode = () => window.setPlotModeEnabled(!plotModeEnabled);
+      window.setMissionDraftRoute = (points) => setMissionDraftRoute(points);
+      window.clearMissionDraftRoute = () => clearMissionDraftRoute();
+      window.setActiveMissionRoute = (points) => setActiveMissionRoute(points);
+      window.clearActiveMissionRoute = () => clearActiveMissionRoute();
       window.upsertGotoTarget = ({ id, callsign, latitude, longitude }) => {
         if (!id) {
           return;
@@ -730,6 +848,8 @@ MapWidget::MapWidget(QWidget* parent)
       syncAllAssetLocations();
       syncAllAssetHomeLocations();
       syncAllAssetGotoTargets();
+      syncMissionDraftWaypoints();
+      syncActiveMissionWaypoints();
     }
   });
 
@@ -809,6 +929,34 @@ void MapWidget::clearAssetGotoTarget(const QString& assetId) {
   }
 }
 
+void MapWidget::setMissionDraftWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints) {
+  missionDraftWaypoints_ = waypoints;
+  if (mapReady_) {
+    syncMissionDraftWaypoints();
+  }
+}
+
+void MapWidget::clearMissionDraftWaypoints() {
+  missionDraftWaypoints_.clear();
+  if (mapReady_) {
+    runMapScript(QStringLiteral("window.clearMissionDraftRoute();"));
+  }
+}
+
+void MapWidget::setActiveMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints) {
+  activeMissionWaypoints_ = waypoints;
+  if (mapReady_) {
+    syncActiveMissionWaypoints();
+  }
+}
+
+void MapWidget::clearActiveMissionWaypoints() {
+  activeMissionWaypoints_.clear();
+  if (mapReady_) {
+    runMapScript(QStringLiteral("window.clearActiveMissionRoute();"));
+  }
+}
+
 void MapWidget::setActiveAsset(const QString& assetId) {
   if (assetId.isEmpty()) {
     clearActiveAsset();
@@ -863,7 +1011,8 @@ void MapWidget::syncAllAssetHomeLocations() {
 }
 
 void MapWidget::setPlotModeEnabled(bool enabled) {
-  runMapScript(QStringLiteral("window.setPlotModeEnabled(%1);").arg(enabled ? "true" : "false"));
+  runMapScript(
+      QStringLiteral("window.setPlotModeEnabled(%1, false);").arg(enabled ? "true" : "false"));
 }
 
 void MapWidget::zoomIn() {
@@ -926,6 +1075,40 @@ void MapWidget::syncAllAssetGotoTargets() {
   }
 }
 
+void MapWidget::syncMissionDraftWaypoints() {
+  if (missionDraftWaypoints_.isEmpty()) {
+    runMapScript(QStringLiteral("window.clearMissionDraftRoute();"));
+    return;
+  }
+
+  QJsonArray waypointPayload;
+  for (const auto& waypoint : missionDraftWaypoints_) {
+    waypointPayload.append(
+        QJsonObject{{"latitude", waypoint.latitude}, {"longitude", waypoint.longitude}});
+  }
+
+  const QString scriptPayload =
+      QString::fromUtf8(QJsonDocument(waypointPayload).toJson(QJsonDocument::Compact));
+  runMapScript(QStringLiteral("window.setMissionDraftRoute(%1);").arg(scriptPayload));
+}
+
+void MapWidget::syncActiveMissionWaypoints() {
+  if (activeMissionWaypoints_.isEmpty()) {
+    runMapScript(QStringLiteral("window.clearActiveMissionRoute();"));
+    return;
+  }
+
+  QJsonArray waypointPayload;
+  for (const auto& waypoint : activeMissionWaypoints_) {
+    waypointPayload.append(
+        QJsonObject{{"latitude", waypoint.latitude}, {"longitude", waypoint.longitude}});
+  }
+
+  const QString scriptPayload =
+      QString::fromUtf8(QJsonDocument(waypointPayload).toJson(QJsonDocument::Compact));
+  runMapScript(QStringLiteral("window.setActiveMissionRoute(%1);").arg(scriptPayload));
+}
+
 void MapWidget::syncActiveAsset() {
   if (!hasActiveAsset_) {
     runMapScript(QStringLiteral("window.clearActiveAsset();"));
@@ -962,6 +1145,10 @@ void MapWidget::onGotoTargetCleared(const QString& assetId) {
 
   gotoTargetStates_.remove(assetId);
   emit gotoTargetCleared(assetId);
+}
+
+void MapWidget::onPlotModeChanged(bool enabled) {
+  emit plotModeChanged(enabled);
 }
 
 bool MapWidget::runMapScript(const QString& script) {

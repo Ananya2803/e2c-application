@@ -21,6 +21,8 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
           &MapWorkspacePanel::onGotoTargetMoved);
   connect(mapWidget_, &widgets::MapWidget::gotoTargetCleared, this,
           &MapWorkspacePanel::onGotoTargetCleared);
+  connect(mapWidget_, &widgets::MapWidget::plotModeChanged, this,
+          &MapWorkspacePanel::plotModeChanged);
   layout->addWidget(mapWidget_, 1);
 }
 
@@ -93,6 +95,40 @@ MapWorkspacePanel::assetGotoTarget(const models::AssetLink& asset) const {
   }
 
   return gotoTargetStates_.value(asset.id);
+}
+
+void MapWorkspacePanel::setMissionDraftWaypoints(
+    const QVector<domain::navigation::GeoPoint>& waypoints) {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->setMissionDraftWaypoints(waypoints);
+}
+
+void MapWorkspacePanel::clearMissionDraftWaypoints() {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->clearMissionDraftWaypoints();
+}
+
+void MapWorkspacePanel::setActiveMissionWaypoints(
+    const QVector<domain::navigation::GeoPoint>& waypoints) {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->setActiveMissionWaypoints(waypoints);
+}
+
+void MapWorkspacePanel::clearActiveMissionWaypoints() {
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->clearActiveMissionWaypoints();
 }
 
 void MapWorkspacePanel::setSelectedAsset(const models::AssetLink& asset) {

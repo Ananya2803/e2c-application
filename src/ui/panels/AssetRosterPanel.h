@@ -64,6 +64,7 @@ public:
   explicit AssetRosterPanel(QWidget* parent = nullptr);
 
   void addAsset(const models::AssetLink& asset);
+  const std::vector<models::AssetLink>& assets() const;
   std::optional<models::AssetLink> selectedAsset() const;
 
 protected:

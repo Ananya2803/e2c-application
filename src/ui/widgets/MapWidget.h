@@ -1,7 +1,10 @@
 #pragma once
 
+#include "domain/navigation/GeoPoint.h"
+
 #include <QHash>
 #include <QString>
+#include <QVector>
 #include <QWebEngineView>
 
 #include <optional>
@@ -24,6 +27,10 @@ public:
   void setAssetGotoTarget(const QString& assetId, const QString& callsign, double latitude,
                           double longitude);
   void clearAssetGotoTarget(const QString& assetId);
+  void setMissionDraftWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
+  void clearMissionDraftWaypoints();
+  void setActiveMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
+  void clearActiveMissionWaypoints();
   void setActiveAsset(const QString& assetId);
   void clearActiveAsset();
   void setPlotModeEnabled(bool enabled);
@@ -34,11 +41,13 @@ signals:
   void waypointPlotted(double latitude, double longitude);
   void gotoTargetMoved(const QString& assetId, double latitude, double longitude);
   void gotoTargetCleared(const QString& assetId);
+  void plotModeChanged(bool enabled);
 
 public:
   Q_INVOKABLE void onWaypointPlotted(double latitude, double longitude);
   Q_INVOKABLE void onGotoTargetMoved(const QString& assetId, double latitude, double longitude);
   Q_INVOKABLE void onGotoTargetCleared(const QString& assetId);
+  Q_INVOKABLE void onPlotModeChanged(bool enabled);
 
 private:
   void initializeMap();
@@ -48,6 +57,8 @@ private:
   void syncAllAssetHomeLocations();
   void syncAssetGotoTarget(const QString& assetId);
   void syncAllAssetGotoTargets();
+  void syncMissionDraftWaypoints();
+  void syncActiveMissionWaypoints();
   void syncActiveAsset();
   bool runMapScript(const QString& script);
 
@@ -74,6 +85,8 @@ private:
   QHash<QString, AssetMarkerState> assetMarkerStates_;
   QHash<QString, HomeMarkerState> homeMarkerStates_;
   QHash<QString, GotoTargetState> gotoTargetStates_;
+  QVector<domain::navigation::GeoPoint> missionDraftWaypoints_;
+  QVector<domain::navigation::GeoPoint> activeMissionWaypoints_;
   QString activeAssetId_;
   bool hasActiveAsset_ = false;
   bool suppressAutoSelectOnce_ = false;
