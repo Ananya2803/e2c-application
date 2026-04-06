@@ -459,8 +459,7 @@ void ShellWidgetTests::mainWindowSwitchesToMissionWorkspace() {
   topBarViews->setCurrentIndex(2);
   QCoreApplication::processEvents();
 
-  QVERIFY(dynamic_cast<e2c::ui::panels::MissionSidebar*>(sidebarStack->currentWidget()) !=
-          nullptr);
+  QVERIFY(dynamic_cast<e2c::ui::panels::MissionSidebar*>(sidebarStack->currentWidget()) != nullptr);
 }
 
 void ShellWidgetTests::missionSidebarShowsMissionLibraryPlaceholders() {

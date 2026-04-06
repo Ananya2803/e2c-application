@@ -143,8 +143,7 @@ MissionSidebar::MissionSidebar(QWidget* parent) : QWidget(parent) {
   helpers::applyNativeButtonSizing(createMissionButton);
   layout->addWidget(createMissionButton);
 
-  connect(filterTabs_, &QTabBar::currentChanged, this,
-          [this](int) { updateMissionVisibility(); });
+  connect(filterTabs_, &QTabBar::currentChanged, this, [this](int) { updateMissionVisibility(); });
 
   filterTabs_->setCurrentIndex(0);
   updateMissionVisibility();
