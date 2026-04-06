@@ -1124,12 +1124,15 @@ void MainWindow::handleMissionUploadRequested() {
                               buildMissionItemsForDraft(missionDraft, missionStartAnchor)});
   }
 
+  const bool uploadsAttempted = !pendingUploads.empty();
+
   if (pendingUploads.empty()) {
     refreshMissionDraftOverlay();
     refreshMissionQueuePanel();
-    QMessageBox::information(this,
-                             successCount > 0 ? "Mission Upload Complete" : "Mission Upload Failed",
-                             resultLines.join('\n'));
+    const QString dialogTitle = successCount > 0   ? "Mission Upload Complete"
+                                : uploadsAttempted ? "Mission Upload Failed"
+                                                   : "Mission Validation Failed";
+    QMessageBox::information(this, dialogTitle, resultLines.join('\n'));
     return;
   }
 

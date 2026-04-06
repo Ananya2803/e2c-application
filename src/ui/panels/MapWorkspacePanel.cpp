@@ -9,10 +9,17 @@ namespace e2c::ui::panels {
 
 namespace {
 
+bool isValidLatitude(double latitude) {
+  return std::isfinite(latitude) && latitude >= -90.0 && latitude <= 90.0;
+}
+
+bool isValidLongitude(double longitude) {
+  return std::isfinite(longitude) && longitude >= -180.0 && longitude <= 180.0;
+}
+
 bool isValidMissionWaypoint(const domain::navigation::GeoPoint& waypoint) {
-  return std::isfinite(waypoint.latitude) && std::isfinite(waypoint.longitude) &&
-         std::isfinite(waypoint.altitudeMeters) && waypoint.latitude >= -90.0 &&
-         waypoint.latitude <= 90.0 && waypoint.longitude >= -180.0 && waypoint.longitude <= 180.0;
+  return isValidLatitude(waypoint.latitude) && isValidLongitude(waypoint.longitude) &&
+         std::isfinite(waypoint.altitudeMeters);
 }
 
 QVector<domain::navigation::GeoPoint>
@@ -58,8 +65,7 @@ void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double 
     return;
   }
 
-  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
-      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+  if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
 
@@ -72,8 +78,7 @@ void MapWorkspacePanel::setAssetHomeLocation(const models::AssetLink& asset, dou
     return;
   }
 
-  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
-      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+  if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
 
@@ -95,8 +100,7 @@ void MapWorkspacePanel::setAssetGotoTarget(const models::AssetLink& asset, doubl
     return;
   }
 
-  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
-      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+  if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
 
@@ -194,8 +198,7 @@ void MapWorkspacePanel::onGotoTargetMoved(const QString& assetId, double latitud
     return;
   }
 
-  if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
-      latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
+  if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
 

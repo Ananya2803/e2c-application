@@ -219,6 +219,14 @@ std::optional<drone::MissionItem> toRpcMissionItem(const domain::mission::Missio
     return std::nullopt;
   }
 
+  if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000 ||
+      missionItem.longitudeDegE7 < -1800000000 || missionItem.longitudeDegE7 > 1800000000 ||
+      !std::isfinite(missionItem.param1) || !std::isfinite(missionItem.param2) ||
+      !std::isfinite(missionItem.param3) || !std::isfinite(missionItem.param4) ||
+      !std::isfinite(missionItem.altitudeMeters)) {
+    return std::nullopt;
+  }
+
   drone::MissionItem rpcMissionItem;
   rpcMissionItem.setSeq(static_cast<std::uint32_t>(missionItem.sequence));
   rpcMissionItem.setFrame(missionItem.frame);
