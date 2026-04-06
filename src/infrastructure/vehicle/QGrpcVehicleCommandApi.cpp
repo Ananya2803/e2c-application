@@ -217,7 +217,7 @@ bool isValidLongitude(double longitude) {
 using MissionItemConversionResult = std::variant<drone::MissionItem, QString>;
 
 MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem& missionItem,
-                                            int expectedSequence) {
+                                             int expectedSequence) {
   if (missionItem.sequence != expectedSequence || missionItem.sequence < 0) {
     return QString("sequence mismatch; expected %1 but received %2")
         .arg(expectedSequence)
@@ -834,8 +834,9 @@ CommandResult QGrpcVehicleCommandApi::uploadMission(
   for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
     const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
     if (std::holds_alternative<QString>(rpcMissionItem)) {
-      return makeRejectedResult(
-          QString("Mission item %1 is invalid: %2").arg(index).arg(std::get<QString>(rpcMissionItem)));
+      return makeRejectedResult(QString("Mission item %1 is invalid: %2")
+                                    .arg(index)
+                                    .arg(std::get<QString>(rpcMissionItem)));
     }
 
     rpcMissionItems.push_back(std::get<drone::MissionItem>(rpcMissionItem));
@@ -868,8 +869,9 @@ void QGrpcVehicleCommandApi::uploadMissionAsync(
     const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
     if (std::holds_alternative<QString>(rpcMissionItem)) {
       if (callback) {
-        callback(makeRejectedResult(
-            QString("Mission item %1 is invalid: %2").arg(index).arg(std::get<QString>(rpcMissionItem))));
+        callback(makeRejectedResult(QString("Mission item %1 is invalid: %2")
+                                        .arg(index)
+                                        .arg(std::get<QString>(rpcMissionItem))));
       }
       return;
     }
