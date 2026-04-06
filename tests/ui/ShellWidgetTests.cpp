@@ -4,6 +4,7 @@
 #include "ui/main_window/MainWindow.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
+#include "ui/panels/MissionSidebar.h"
 #include "ui/panels/RightSidebar.h"
 #include "ui/panels/TelemetryPanel.h"
 #include "ui/panels/VideoWorkspacePanel.h"
@@ -44,6 +45,8 @@ private slots:
   void controlPanelUpdatesCommandsByVehicleType();
   void topBarEmitsVideoViewSelection();
   void mainWindowSwitchesToVideoWorkspace();
+  void mainWindowSwitchesToMissionWorkspace();
+  void missionSidebarShowsMissionLibraryPlaceholders();
   void videoWorkspaceShowsMultiStreamPlaceholders();
   void telemetryPanelShowsTelemetryPlaceholders();
   void telemetryPanelDisplaysLiveTelemetryValues();
@@ -437,6 +440,48 @@ void ShellWidgetTests::mainWindowSwitchesToVideoWorkspace() {
 
   QVERIFY(dynamic_cast<e2c::ui::panels::VideoWorkspacePanel*>(workspaceStack->currentWidget()) !=
           nullptr);
+}
+
+void ShellWidgetTests::mainWindowSwitchesToMissionWorkspace() {
+  qputenv("E2C_DISABLE_WEBENGINE_IN_TESTS", "1");
+  auto webEngineEnvGuard = qScopeGuard([]() { qunsetenv("E2C_DISABLE_WEBENGINE_IN_TESTS"); });
+  e2c::ui::main_window::MainWindow window;
+
+  auto* topBarViews = window.findChild<QTabBar*>("topBarViews");
+  auto* sidebarStack = window.findChild<QStackedWidget*>("mapSidebarStack");
+
+  QVERIFY(topBarViews != nullptr);
+  QVERIFY(sidebarStack != nullptr);
+
+  window.show();
+  QCoreApplication::processEvents();
+
+  topBarViews->setCurrentIndex(2);
+  QCoreApplication::processEvents();
+
+  QVERIFY(dynamic_cast<e2c::ui::panels::MissionSidebar*>(sidebarStack->currentWidget()) !=
+          nullptr);
+}
+
+void ShellWidgetTests::missionSidebarShowsMissionLibraryPlaceholders() {
+  e2c::ui::panels::MissionSidebar widget;
+
+  QStringList texts;
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    texts.append(label->text());
+  }
+
+  auto* filterTabs = widget.findChild<QTabBar*>("missionFilterTabs");
+  auto* createMissionButton = widget.findChild<QPushButton*>("createMissionButton");
+
+  QVERIFY(filterTabs != nullptr);
+  QVERIFY(createMissionButton != nullptr);
+  QCOMPARE(filterTabs->count(), 4);
+  QVERIFY(texts.contains("Mission Library"));
+  QVERIFY(texts.contains("Demo Harbor Sweep"));
+  QVERIFY(texts.contains("New Tactical Route"));
+  QVERIFY(texts.contains("Shelf Survey Track"));
+  QCOMPARE(createMissionButton->text(), QString("Create New Mission"));
 }
 
 void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {

@@ -13,6 +13,7 @@ set(E2C_LIBRARY_SOURCES
     ui/panels/AssetRosterPanel.cpp
     ui/panels/ControlPanel.cpp
     ui/panels/MapWorkspacePanel.cpp
+    ui/panels/MissionSidebar.cpp
     ui/panels/RightSidebar.cpp
     ui/panels/TelemetryPanel.cpp
     ui/panels/VideoWorkspacePanel.cpp
@@ -38,6 +39,7 @@ set(E2C_LIBRARY_HEADERS
     ui/panels/AssetRosterPanel.h
     ui/panels/ControlPanel.h
     ui/panels/MapWorkspacePanel.h
+    ui/panels/MissionSidebar.h
     ui/panels/RightSidebar.h
     ui/panels/TelemetryPanel.h
     ui/panels/VideoWorkspacePanel.h
