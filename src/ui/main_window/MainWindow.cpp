@@ -1086,7 +1086,9 @@ void MainWindow::handleMissionUploadRequested() {
   QVector<domain::navigation::GeoPoint> uploadedWaypoints;
   uploadedWaypoints.reserve(missionDraft.waypoints.size());
   for (const auto& waypoint : missionDraft.waypoints) {
-    uploadedWaypoints.append(waypoint.location);
+    auto uploadedWaypoint = waypoint.location;
+    uploadedWaypoint.altitudeMeters = waypoint.altitudeMeters;
+    uploadedWaypoints.append(uploadedWaypoint);
   }
 
   struct PendingMissionUpload {

@@ -21,6 +21,7 @@
 #include <cmath>
 #include <cstdint>
 #include <utility>
+#include <variant>
 
 namespace e2c::infrastructure::vehicle {
 
@@ -213,18 +214,42 @@ bool isValidLongitude(double longitude) {
   return std::isfinite(longitude) && longitude >= -180.0 && longitude <= 180.0;
 }
 
-std::optional<drone::MissionItem> toRpcMissionItem(const domain::mission::MissionItem& missionItem,
-                                                   int expectedSequence) {
+using MissionItemConversionResult = std::variant<drone::MissionItem, QString>;
+
+MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem& missionItem,
+                                            int expectedSequence) {
   if (missionItem.sequence != expectedSequence || missionItem.sequence < 0) {
-    return std::nullopt;
+    return QString("sequence mismatch; expected %1 but received %2")
+        .arg(expectedSequence)
+        .arg(missionItem.sequence);
   }
 
-  if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000 ||
-      missionItem.longitudeDegE7 < -1800000000 || missionItem.longitudeDegE7 > 1800000000 ||
-      !std::isfinite(missionItem.param1) || !std::isfinite(missionItem.param2) ||
-      !std::isfinite(missionItem.param3) || !std::isfinite(missionItem.param4) ||
-      !std::isfinite(missionItem.altitudeMeters)) {
-    return std::nullopt;
+  if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000) {
+    return QString("invalid latitude %1 degE7").arg(missionItem.latitudeDegE7);
+  }
+
+  if (missionItem.longitudeDegE7 < -1800000000 || missionItem.longitudeDegE7 > 1800000000) {
+    return QString("invalid longitude %1 degE7").arg(missionItem.longitudeDegE7);
+  }
+
+  if (!std::isfinite(missionItem.param1)) {
+    return QString("non-finite param1");
+  }
+
+  if (!std::isfinite(missionItem.param2)) {
+    return QString("non-finite param2");
+  }
+
+  if (!std::isfinite(missionItem.param3)) {
+    return QString("non-finite param3");
+  }
+
+  if (!std::isfinite(missionItem.param4)) {
+    return QString("non-finite param4");
+  }
+
+  if (!std::isfinite(missionItem.altitudeMeters)) {
+    return QString("invalid altitude");
   }
 
   drone::MissionItem rpcMissionItem;
@@ -808,12 +833,12 @@ CommandResult QGrpcVehicleCommandApi::uploadMission(
 
   for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
     const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
-    if (!rpcMissionItem.has_value()) {
+    if (std::holds_alternative<QString>(rpcMissionItem)) {
       return makeRejectedResult(
-          "Mission items must use contiguous sequence numbers starting at 0.");
+          QString("Mission item %1 is invalid: %2").arg(index).arg(std::get<QString>(rpcMissionItem)));
     }
 
-    rpcMissionItems.push_back(*rpcMissionItem);
+    rpcMissionItems.push_back(std::get<drone::MissionItem>(rpcMissionItem));
   }
 
   drone::UploadMissionRequest request;
@@ -841,15 +866,15 @@ void QGrpcVehicleCommandApi::uploadMissionAsync(
 
   for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
     const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
-    if (!rpcMissionItem.has_value()) {
+    if (std::holds_alternative<QString>(rpcMissionItem)) {
       if (callback) {
         callback(makeRejectedResult(
-            "Mission items must use contiguous sequence numbers starting at 0."));
+            QString("Mission item %1 is invalid: %2").arg(index).arg(std::get<QString>(rpcMissionItem))));
       }
       return;
     }
 
-    rpcMissionItems.push_back(*rpcMissionItem);
+    rpcMissionItems.push_back(std::get<drone::MissionItem>(rpcMissionItem));
   }
 
   drone::UploadMissionRequest request;
