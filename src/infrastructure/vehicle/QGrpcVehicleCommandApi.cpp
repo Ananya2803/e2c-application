@@ -609,9 +609,10 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   handshakeTimer->setSingleShot(true);
   auto handshakeComplete = std::make_shared<bool>(false);
   QPointer<QObject> callbackContext(context);
+  const bool hadContext = (context != nullptr);
 
   auto finishHandshake = [this, endpoint, callback = std::move(callback), handshakeContext,
-                          handshakeTimer, callbackContext,
+                          handshakeTimer, callbackContext, hadContext,
                           handshakeComplete](CommandResult result, bool accepted) mutable {
     if (*handshakeComplete) {
       return;
@@ -620,6 +621,10 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
     *handshakeComplete = true;
     handshakeTimer->stop();
     if (!accepted) {
+      // Intentionally clear only connected_, latestTelemetry_, and connectedEndpoint_ here;
+      // channel_, client_, and telemetryStream_ stay intact to avoid re-entrancy or teardown
+      // ordering issues while RPC work may still be unwinding. Full cleanup is deferred to
+      // disconnect(), which runs on the next connection attempt or other guarded operations.
       connected_ = false;
       latestTelemetry_.reset();
       connectedEndpoint_.clear();
@@ -637,7 +642,7 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
                            [callback = std::move(callback), result = std::move(result)]() mutable {
                              callback(std::move(result));
                            });
-      } else {
+      } else if (!hadContext) {
         callback(std::move(result));
       }
     }
