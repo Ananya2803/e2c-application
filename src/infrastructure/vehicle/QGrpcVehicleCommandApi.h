@@ -79,7 +79,7 @@ private:
   std::shared_ptr<QAbstractGrpcChannel> channel_;
   std::unique_ptr<drone::DroneService::Client> client_;
   std::unique_ptr<QGrpcServerStream> telemetryStream_;
-  std::optional<drone::Telemetry> latestTelemetry_;
+  std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry_;
   std::string connectedEndpoint_;
   bool connected_ = false;
 };

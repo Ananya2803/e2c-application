@@ -1,0 +1,503 @@
+#include "infrastructure/vehicle/RawTelemetryDecoder.h"
+
+#include <QtCore/QByteArrayView>
+#include <QtCore/QString>
+
+#include <array>
+#include <cstdint>
+#include <cstring>
+
+namespace e2c::infrastructure::vehicle {
+
+namespace {
+
+using application::vehicle::TelemetrySnapshot;
+
+bool readVarint(QByteArrayView data, qsizetype& offset, std::uint64_t& value) {
+  value = 0;
+
+  for (int shift = 0; shift < 64; shift += 7) {
+    if (offset >= data.size()) {
+      return false;
+    }
+
+    const auto byte = static_cast<std::uint8_t>(data[offset++]);
+    value |= static_cast<std::uint64_t>(byte & 0x7fU) << shift;
+    if ((byte & 0x80U) == 0U) {
+      return true;
+    }
+  }
+
+  return false;
+}
+
+bool readLengthDelimited(QByteArrayView data, qsizetype& offset, QByteArrayView& value) {
+  std::uint64_t size = 0;
+  if (!readVarint(data, offset, size)) {
+    return false;
+  }
+
+  if (size > static_cast<std::uint64_t>(data.size() - offset)) {
+    return false;
+  }
+
+  value = data.sliced(offset, static_cast<qsizetype>(size));
+  offset += static_cast<qsizetype>(size);
+  return true;
+}
+
+bool readFixed32(QByteArrayView data, qsizetype& offset, std::uint32_t& value) {
+  if (data.size() - offset < 4) {
+    return false;
+  }
+
+  const auto* bytes = reinterpret_cast<const unsigned char*>(data.data() + offset);
+  value = static_cast<std::uint32_t>(bytes[0]) |
+          (static_cast<std::uint32_t>(bytes[1]) << 8U) |
+          (static_cast<std::uint32_t>(bytes[2]) << 16U) |
+          (static_cast<std::uint32_t>(bytes[3]) << 24U);
+  offset += 4;
+  return true;
+}
+
+float fixed32ToFloat(std::uint32_t value) {
+  float result = 0.0f;
+  std::memcpy(&result, &value, sizeof(result));
+  return result;
+}
+
+bool skipField(int wireType, QByteArrayView data, qsizetype& offset) {
+  switch (wireType) {
+  case 0: {
+    std::uint64_t ignored = 0;
+    return readVarint(data, offset, ignored);
+  }
+  case 1:
+    if (data.size() - offset < 8) {
+      return false;
+    }
+    offset += 8;
+    return true;
+  case 2: {
+    QByteArrayView ignored;
+    return readLengthDelimited(data, offset, ignored);
+  }
+  case 5:
+    if (data.size() - offset < 4) {
+      return false;
+    }
+    offset += 4;
+    return true;
+  default:
+    return false;
+  }
+}
+
+int parseCounterBytes(QByteArrayView bytes) {
+  if (bytes.isEmpty()) {
+    return 0;
+  }
+
+  bool ok = false;
+  const int textValue = QString::fromLatin1(bytes.data(), bytes.size()).trimmed().toInt(&ok);
+  if (ok) {
+    return textValue;
+  }
+
+  int rawValue = 0;
+  for (const auto byte : bytes) {
+    rawValue = (rawValue << 8) | static_cast<unsigned char>(byte);
+  }
+  return rawValue;
+}
+
+bool parsePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  qsizetype offset = 0;
+  while (offset < data.size()) {
+    std::uint64_t key = 0;
+    if (!readVarint(data, offset, key)) {
+      return false;
+    }
+
+    const int fieldNumber = static_cast<int>(key >> 3U);
+    const int wireType = static_cast<int>(key & 0x07U);
+
+    std::uint32_t fixed32 = 0;
+    switch (fieldNumber) {
+    case 1:
+      if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+        return false;
+      }
+      snapshot.latitudeDeg = fixed32ToFloat(fixed32);
+      break;
+    case 2:
+      if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+        return false;
+      }
+      snapshot.longitudeDeg = fixed32ToFloat(fixed32);
+      break;
+    case 3:
+      if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+        return false;
+      }
+      snapshot.absoluteAltitudeMeters = fixed32ToFloat(fixed32);
+      break;
+    case 4:
+      if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+        return false;
+      }
+      snapshot.relativeAltitudeMeters = fixed32ToFloat(fixed32);
+      break;
+    case 5:
+      if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+        return false;
+      }
+      snapshot.headingDeg = fixed32ToFloat(fixed32);
+      break;
+    default:
+      if (!skipField(wireType, data, offset)) {
+        return false;
+      }
+      break;
+    }
+  }
+
+  return true;
+}
+
+bool parseSpeed(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  qsizetype offset = 0;
+  while (offset < data.size()) {
+    std::uint64_t key = 0;
+    if (!readVarint(data, offset, key)) {
+      return false;
+    }
+
+    const int fieldNumber = static_cast<int>(key >> 3U);
+    const int wireType = static_cast<int>(key & 0x07U);
+
+    std::uint32_t fixed32 = 0;
+    if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+      return false;
+    }
+
+    const double value = fixed32ToFloat(fixed32);
+    switch (fieldNumber) {
+    case 1:
+      snapshot.groundSpeedMetersPerSecond = value;
+      break;
+    case 2:
+      snapshot.airspeedMetersPerSecond = value;
+      break;
+    case 3:
+      snapshot.xVelocityMetersPerSecond = value;
+      break;
+    case 4:
+      snapshot.yVelocityMetersPerSecond = value;
+      break;
+    case 5:
+      snapshot.zVelocityMetersPerSecond = value;
+      break;
+    default:
+      break;
+    }
+  }
+
+  return true;
+}
+
+bool parseBattery(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  qsizetype offset = 0;
+  while (offset < data.size()) {
+    std::uint64_t key = 0;
+    if (!readVarint(data, offset, key)) {
+      return false;
+    }
+
+    const int fieldNumber = static_cast<int>(key >> 3U);
+    const int wireType = static_cast<int>(key & 0x07U);
+
+    std::uint32_t fixed32 = 0;
+    if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+      return false;
+    }
+
+    const double value = fixed32ToFloat(fixed32);
+    if (fieldNumber == 1) {
+      snapshot.voltageVolts = value;
+    } else if (fieldNumber == 2) {
+      snapshot.remainingPercent = value;
+    }
+  }
+
+  return true;
+}
+
+bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  qsizetype offset = 0;
+  while (offset < data.size()) {
+    std::uint64_t key = 0;
+    if (!readVarint(data, offset, key)) {
+      return false;
+    }
+
+    const int fieldNumber = static_cast<int>(key >> 3U);
+    const int wireType = static_cast<int>(key & 0x07U);
+
+    if (fieldNumber == 1 || fieldNumber == 2) {
+      QByteArrayView bytes;
+      if (wireType != 2 || !readLengthDelimited(data, offset, bytes)) {
+        return false;
+      }
+
+      if (fieldNumber == 1) {
+        snapshot.gpsFixType = parseCounterBytes(bytes);
+      } else {
+        snapshot.satellites = parseCounterBytes(bytes);
+      }
+      continue;
+    }
+
+    std::uint32_t fixed32 = 0;
+    if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+      return false;
+    }
+
+    if (fieldNumber == 3) {
+      snapshot.hdop = fixed32ToFloat(fixed32);
+    } else if (fieldNumber == 4) {
+      snapshot.vdop = fixed32ToFloat(fixed32);
+    }
+  }
+
+  return true;
+}
+
+bool parseAttitude(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  qsizetype offset = 0;
+  while (offset < data.size()) {
+    std::uint64_t key = 0;
+    if (!readVarint(data, offset, key)) {
+      return false;
+    }
+
+    const int fieldNumber = static_cast<int>(key >> 3U);
+    const int wireType = static_cast<int>(key & 0x07U);
+
+    std::uint32_t fixed32 = 0;
+    if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+      return false;
+    }
+
+    const double value = fixed32ToFloat(fixed32);
+    if (fieldNumber == 1) {
+      snapshot.rollDeg = value;
+    } else if (fieldNumber == 2) {
+      snapshot.pitchDeg = value;
+    } else if (fieldNumber == 3) {
+      snapshot.yawDeg = value;
+    }
+  }
+
+  return true;
+}
+
+bool parseHomePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  qsizetype offset = 0;
+  while (offset < data.size()) {
+    std::uint64_t key = 0;
+    if (!readVarint(data, offset, key)) {
+      return false;
+    }
+
+    const int fieldNumber = static_cast<int>(key >> 3U);
+    const int wireType = static_cast<int>(key & 0x07U);
+
+    if (fieldNumber == 4) {
+      std::uint64_t value = 0;
+      if (wireType != 0 || !readVarint(data, offset, value)) {
+        return false;
+      }
+      snapshot.homeValid = value != 0;
+      continue;
+    }
+
+    std::uint32_t fixed32 = 0;
+    if (wireType != 5 || !readFixed32(data, offset, fixed32)) {
+      return false;
+    }
+
+    const double value = fixed32ToFloat(fixed32);
+    if (fieldNumber == 1) {
+      snapshot.homeLatitudeDeg = value;
+    } else if (fieldNumber == 2) {
+      snapshot.homeLongitudeDeg = value;
+    } else if (fieldNumber == 3) {
+      snapshot.homeAltitudeMeters = value;
+    }
+  }
+
+  return true;
+}
+
+bool parseTelemetry(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  qsizetype offset = 0;
+  while (offset < data.size()) {
+    std::uint64_t key = 0;
+    if (!readVarint(data, offset, key)) {
+      return false;
+    }
+
+    const int fieldNumber = static_cast<int>(key >> 3U);
+    const int wireType = static_cast<int>(key & 0x07U);
+
+    switch (fieldNumber) {
+    case 1:
+    case 2:
+    case 3:
+    case 4:
+    case 5:
+    case 6:
+    case 7:
+    case 8: {
+      QByteArrayView messageBytes;
+      if (wireType != 2 || !readLengthDelimited(data, offset, messageBytes)) {
+        return false;
+      }
+
+      switch (fieldNumber) {
+      case 1:
+        if (!parsePosition(messageBytes, snapshot)) {
+          return false;
+        }
+        break;
+      case 2:
+        if (!parseSpeed(messageBytes, snapshot)) {
+          return false;
+        }
+        break;
+      case 3:
+        if (!parseBattery(messageBytes, snapshot)) {
+          return false;
+        }
+        break;
+      case 4:
+        if (!parseGpsInfo(messageBytes, snapshot)) {
+          return false;
+        }
+        break;
+      case 5:
+        if (!parseAttitude(messageBytes, snapshot)) {
+          return false;
+        }
+        break;
+      case 6:
+        if (!parseHomePosition(messageBytes, snapshot)) {
+          return false;
+        }
+        break;
+      default:
+        break;
+      }
+      break;
+    }
+    case 9: {
+      QByteArrayView stringBytes;
+      if (wireType != 2 || !readLengthDelimited(data, offset, stringBytes)) {
+        return false;
+      }
+      snapshot.flightMode = QByteArray(stringBytes.data(), stringBytes.size()).toStdString();
+      break;
+    }
+    case 10: {
+      std::uint64_t value = 0;
+      if (wireType != 0 || !readVarint(data, offset, value)) {
+        return false;
+      }
+      snapshot.armed = value != 0;
+      break;
+    }
+    case 11: {
+      std::uint64_t value = 0;
+      if (wireType != 0 || !readVarint(data, offset, value)) {
+        return false;
+      }
+      snapshot.timestampMs = value;
+      break;
+    }
+    default:
+      if (!skipField(wireType, data, offset)) {
+        return false;
+      }
+      break;
+    }
+  }
+
+  return true;
+}
+
+} // namespace
+
+std::optional<DecodedTelemetryStreamResponse>
+decodeTelemetryStreamResponse(const QByteArray& payload) {
+  DecodedTelemetryStreamResponse response;
+  const QByteArrayView data(payload);
+
+  qsizetype offset = 0;
+  bool sawField = false;
+  while (offset < data.size()) {
+    std::uint64_t key = 0;
+    if (!readVarint(data, offset, key)) {
+      return std::nullopt;
+    }
+
+    sawField = true;
+    const int fieldNumber = static_cast<int>(key >> 3U);
+    const int wireType = static_cast<int>(key & 0x07U);
+
+    switch (fieldNumber) {
+    case 1: {
+      std::uint64_t value = 0;
+      if (wireType != 0 || !readVarint(data, offset, value)) {
+        return std::nullopt;
+      }
+      response.success = value != 0;
+      break;
+    }
+    case 2: {
+      QByteArrayView telemetryBytes;
+      if (wireType != 2 || !readLengthDelimited(data, offset, telemetryBytes)) {
+        return std::nullopt;
+      }
+
+      TelemetrySnapshot snapshot;
+      if (!parseTelemetry(telemetryBytes, snapshot)) {
+        return std::nullopt;
+      }
+      response.telemetry = snapshot;
+      break;
+    }
+    case 3: {
+      std::uint64_t value = 0;
+      if (wireType != 0 || !readVarint(data, offset, value)) {
+        return std::nullopt;
+      }
+      response.resultCode = static_cast<int>(value);
+      break;
+    }
+    default:
+      if (!skipField(wireType, data, offset)) {
+        return std::nullopt;
+      }
+      break;
+    }
+  }
+
+  if (!sawField) {
+    return std::nullopt;
+  }
+
+  return response;
+}
+
+} // namespace e2c::infrastructure::vehicle

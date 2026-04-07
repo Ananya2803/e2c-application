@@ -1,0 +1,156 @@
+#include "infrastructure/vehicle/RawTelemetryDecoder.h"
+
+#include <QtCore/QByteArray>
+#include <QtTest/QtTest>
+
+#include <cmath>
+#include <cstdint>
+#include <cstring>
+
+namespace {
+
+void appendVarint(QByteArray& bytes, std::uint64_t value) {
+  do {
+    std::uint8_t byte = static_cast<std::uint8_t>(value & 0x7fU);
+    value >>= 7U;
+    if (value != 0) {
+      byte |= 0x80U;
+    }
+    bytes.append(static_cast<char>(byte));
+  } while (value != 0);
+}
+
+void appendKey(QByteArray& bytes, int fieldNumber, int wireType) {
+  appendVarint(bytes, (static_cast<std::uint64_t>(fieldNumber) << 3U) |
+                          static_cast<std::uint64_t>(wireType));
+}
+
+void appendVarintField(QByteArray& bytes, int fieldNumber, std::uint64_t value) {
+  appendKey(bytes, fieldNumber, 0);
+  appendVarint(bytes, value);
+}
+
+void appendFloatField(QByteArray& bytes, int fieldNumber, float value) {
+  appendKey(bytes, fieldNumber, 5);
+  std::uint32_t raw = 0;
+  std::memcpy(&raw, &value, sizeof(raw));
+  bytes.append(static_cast<char>(raw & 0xffU));
+  bytes.append(static_cast<char>((raw >> 8U) & 0xffU));
+  bytes.append(static_cast<char>((raw >> 16U) & 0xffU));
+  bytes.append(static_cast<char>((raw >> 24U) & 0xffU));
+}
+
+void appendBytesField(QByteArray& bytes, int fieldNumber, const QByteArray& value) {
+  appendKey(bytes, fieldNumber, 2);
+  appendVarint(bytes, static_cast<std::uint64_t>(value.size()));
+  bytes.append(value);
+}
+
+void appendStringField(QByteArray& bytes, int fieldNumber, const char* value) {
+  appendBytesField(bytes, fieldNumber, QByteArray(value));
+}
+
+void appendMessageField(QByteArray& bytes, int fieldNumber, const QByteArray& nested) {
+  appendBytesField(bytes, fieldNumber, nested);
+}
+
+} // namespace
+
+class RawTelemetryDecoderTests : public QObject {
+  Q_OBJECT
+
+private slots:
+  void decodeTelemetryStreamResponseParsesShiftedTelemetryFields();
+};
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemetryFields() {
+  QByteArray position;
+  appendFloatField(position, 1, -35.363262f);
+  appendFloatField(position, 2, 149.165237f);
+  appendFloatField(position, 3, 584.07f);
+  appendFloatField(position, 4, -0.01f);
+  appendFloatField(position, 5, 354.0f);
+
+  QByteArray speed;
+  appendFloatField(speed, 1, 0.02f);
+  appendFloatField(speed, 2, 0.02f);
+  appendFloatField(speed, 3, -0.01f);
+  appendFloatField(speed, 4, 0.01f);
+  appendFloatField(speed, 5, 0.00f);
+
+  QByteArray battery;
+  appendFloatField(battery, 1, 12.60f);
+  appendFloatField(battery, 2, 100.0f);
+
+  QByteArray gpsInfo;
+  appendBytesField(gpsInfo, 1, QByteArray("6"));
+  appendBytesField(gpsInfo, 2, QByteArray("10"));
+  appendFloatField(gpsInfo, 3, 1.21f);
+  appendFloatField(gpsInfo, 4, 2.00f);
+
+  QByteArray attitude;
+  appendFloatField(attitude, 1, 0.07f);
+  appendFloatField(attitude, 2, 0.06f);
+  appendFloatField(attitude, 3, -6.01f);
+
+  QByteArray homePosition;
+  appendFloatField(homePosition, 1, -35.363262f);
+  appendFloatField(homePosition, 2, 149.165237f);
+  appendFloatField(homePosition, 3, 584.09f);
+  appendVarintField(homePosition, 4, 1);
+
+  QByteArray statusMessage;
+  appendVarintField(statusMessage, 1, 0);
+  appendStringField(statusMessage, 2, "");
+
+  QByteArray linkStatus;
+  appendVarintField(linkStatus, 1, 1);
+  appendVarintField(linkStatus, 2, 255);
+  appendVarintField(linkStatus, 3, 0);
+
+  QByteArray telemetry;
+  appendMessageField(telemetry, 1, position);
+  appendMessageField(telemetry, 2, speed);
+  appendMessageField(telemetry, 3, battery);
+  appendMessageField(telemetry, 4, gpsInfo);
+  appendMessageField(telemetry, 5, attitude);
+  appendMessageField(telemetry, 6, homePosition);
+  appendMessageField(telemetry, 7, statusMessage);
+  appendMessageField(telemetry, 8, linkStatus);
+  appendStringField(telemetry, 9, "STABILIZED");
+  appendVarintField(telemetry, 10, 0);
+  appendVarintField(telemetry, 11, 1775542610560ULL);
+
+  QByteArray response;
+  appendVarintField(response, 1, 1);
+  appendMessageField(response, 2, telemetry);
+  appendVarintField(response, 3, 0);
+
+  const auto decoded = e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(response);
+  QVERIFY(decoded.has_value());
+  QVERIFY(decoded->success.has_value());
+  QVERIFY(*decoded->success);
+  QVERIFY(decoded->telemetry.has_value());
+
+  const auto& snapshot = *decoded->telemetry;
+  QVERIFY(snapshot.latitudeDeg.has_value());
+  QVERIFY(snapshot.longitudeDeg.has_value());
+  QVERIFY(snapshot.flightMode.has_value());
+  QVERIFY(snapshot.armed.has_value());
+  QVERIFY(snapshot.timestampMs.has_value());
+
+  QVERIFY(std::abs(*snapshot.latitudeDeg - (-35.363262)) < 0.0001);
+  QVERIFY(std::abs(*snapshot.longitudeDeg - 149.165237) < 0.0001);
+  QVERIFY(std::abs(*snapshot.absoluteAltitudeMeters - 584.07) < 0.01);
+  QVERIFY(std::abs(*snapshot.relativeAltitudeMeters - (-0.01)) < 0.01);
+  QVERIFY(std::abs(*snapshot.headingDeg - 354.0) < 0.01);
+  QVERIFY(std::abs(*snapshot.voltageVolts - 12.60) < 0.01);
+  QCOMPARE(*snapshot.gpsFixType, 6);
+  QCOMPARE(*snapshot.satellites, 10);
+  QCOMPARE(QString::fromStdString(*snapshot.flightMode), QString("STABILIZED"));
+  QCOMPARE(*snapshot.armed, false);
+  QCOMPARE(*snapshot.timestampMs, 1775542610560ULL);
+}
+
+QTEST_MAIN(RawTelemetryDecoderTests)
+#include "RawTelemetryDecoderTests.moc"
