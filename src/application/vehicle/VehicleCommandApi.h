@@ -40,6 +40,11 @@ struct TelemetrySnapshot {
   std::optional<double> rollDeg;
   std::optional<double> pitchDeg;
   std::optional<double> yawDeg;
+  std::optional<int> statusSeverity;
+  std::optional<std::string> statusMessage;
+  std::optional<bool> linkConnected;
+  std::optional<int> linkRssi;
+  std::optional<int> linkLatencyMs;
   std::optional<double> homeLatitudeDeg;
   std::optional<double> homeLongitudeDeg;
   std::optional<double> homeAltitudeMeters;

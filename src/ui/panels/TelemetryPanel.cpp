@@ -281,6 +281,16 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
                         telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Yaw", &yawValueLabel_, "telemetryYawValue",
                         telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Severity", &statusSeverityValueLabel_,
+                        "telemetryStatusSeverityValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Message", &statusMessageValueLabel_,
+                        "telemetryStatusMessageValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Is Connected", &linkConnectedValueLabel_,
+                        "telemetryLinkConnectedValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "RSSI", &linkRssiValueLabel_,
+                        "telemetryLinkRssiValue", telemetryDetailsFrame);
+  addTelemetryDetailRow(telemetryGrid, row++, "Latency", &linkLatencyValueLabel_,
+                        "telemetryLinkLatencyValue", telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Home Lat", &homeLatitudeValueLabel_,
                         "telemetryHomeLatitudeValue", telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Home Lon", &homeLongitudeValueLabel_,
@@ -345,6 +355,11 @@ void TelemetryPanel::clearTelemetry() {
   resetLabel(hdopValueLabel_);
   resetLabel(vdopValueLabel_);
   resetLabel(yawValueLabel_);
+  resetLabel(statusSeverityValueLabel_);
+  resetLabel(statusMessageValueLabel_);
+  resetLabel(linkConnectedValueLabel_);
+  resetLabel(linkRssiValueLabel_);
+  resetLabel(linkLatencyValueLabel_);
   resetLabel(homeLatitudeValueLabel_);
   resetLabel(homeLongitudeValueLabel_);
   resetLabel(homeAltitudeValueLabel_);
@@ -421,6 +436,21 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
   }
   if (yawValueLabel_ != nullptr && telemetry.yawDeg.has_value()) {
     yawValueLabel_->setText(formatDecimal(*telemetry.yawDeg, 2));
+  }
+  if (statusSeverityValueLabel_ != nullptr && telemetry.statusSeverity.has_value()) {
+    statusSeverityValueLabel_->setText(formatInteger(*telemetry.statusSeverity));
+  }
+  if (statusMessageValueLabel_ != nullptr && telemetry.statusMessage.has_value()) {
+    statusMessageValueLabel_->setText(QString::fromStdString(*telemetry.statusMessage));
+  }
+  if (linkConnectedValueLabel_ != nullptr && telemetry.linkConnected.has_value()) {
+    linkConnectedValueLabel_->setText(formatBoolean(*telemetry.linkConnected));
+  }
+  if (linkRssiValueLabel_ != nullptr && telemetry.linkRssi.has_value()) {
+    linkRssiValueLabel_->setText(formatInteger(*telemetry.linkRssi));
+  }
+  if (linkLatencyValueLabel_ != nullptr && telemetry.linkLatencyMs.has_value()) {
+    linkLatencyValueLabel_->setText(formatInteger(*telemetry.linkLatencyMs) + " ms");
   }
   if (homeLatitudeValueLabel_ != nullptr && telemetry.homeLatitudeDeg.has_value()) {
     homeLatitudeValueLabel_->setText(formatDecimal(*telemetry.homeLatitudeDeg, 6));

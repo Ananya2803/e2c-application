@@ -3,6 +3,7 @@
 #include "drone/drone_service.qpb.h"
 #include "drone/drone_service_client.grpc.qpb.h"
 #include "infrastructure/vehicle/RawTelemetryDecoder.h"
+#include "infrastructure/vehicle/TelemetryUtils.h"
 
 #include <QtGrpc/qabstractgrpcchannel.h>
 #include <QtGrpc/qgrpccallreply.h>
@@ -56,6 +57,12 @@ CommandResult makeTelemetryDegradedResult(const QUrl& endpoint) {
           .arg(endpoint.authority()));
 }
 
+// `operationContextForStream` relies on a Qt implementation detail: the current
+// QtGrpc implementation attaches `QGrpcOperationContext` as a child QObject of
+// `QGrpcServerStream`, which lets us probe it via `findChild<QGrpcOperationContext*>()`.
+// Returning `nullptr` preserves a safe fallback when that child is absent, and callers
+// should treat this as best-effort behavior because future Qt versions may change how
+// `QGrpcServerStream` owns or exposes `QGrpcOperationContext`.
 QGrpcOperationContext* operationContextForStream(QGrpcServerStream* stream) {
   if (stream == nullptr) {
     return nullptr;
@@ -90,24 +97,6 @@ application::vehicle::TelemetrySnapshot snapshotFromQtTelemetry(const drone::Tel
     snapshot.voltageVolts = battery.voltageV();
     snapshot.remainingPercent = battery.remainingPercent();
   }
-
-  auto parseCounterBytes = [](const QByteArray& bytes) -> int {
-    if (bytes.isEmpty()) {
-      return 0;
-    }
-
-    bool ok = false;
-    const int textValue = QString::fromLatin1(bytes).trimmed().toInt(&ok);
-    if (ok) {
-      return textValue;
-    }
-
-    int rawValue = 0;
-    for (unsigned char byte : bytes) {
-      rawValue = (rawValue << 8) | byte;
-    }
-    return rawValue;
-  };
 
   if (telemetry.hasGpsInfo()) {
     const auto& gpsInfo = telemetry.gpsInfo();
@@ -374,22 +363,21 @@ QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() = default;
 void QGrpcVehicleCommandApi::attachTelemetryStreamHandlers() {
   if (auto* operationContext = operationContextForStream(telemetryStream_.get());
       operationContext != nullptr) {
-    QObject::connect(
-        operationContext, &QGrpcOperationContext::messageReceived, telemetryStream_.get(),
-        [this](const QByteArray& payload) {
-          const auto response = decodeTelemetryStreamResponse(payload);
-          if (!response.has_value()) {
-            return;
-          }
+    QObject::connect(operationContext, &QGrpcOperationContext::messageReceived,
+                     telemetryStream_.get(), [this](const QByteArray& payload) {
+                       const auto response = decodeTelemetryStreamResponse(payload);
+                       if (!response.has_value()) {
+                         return;
+                       }
 
-          if (response->success.has_value() && !*response->success) {
-            return;
-          }
+                       if (response->success.has_value() && !*response->success) {
+                         return;
+                       }
 
-          if (response->telemetry.has_value()) {
-            latestTelemetry_ = response->telemetry;
-          }
-        });
+                       if (response->telemetry.has_value()) {
+                         latestTelemetry_ = response->telemetry;
+                       }
+                     });
   } else {
     QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived,
                      telemetryStream_.get(), [this]() {
@@ -665,11 +653,10 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
           }
 
           if (response->success.has_value() && !*response->success) {
-            finishHandshake(
-                makeRejectedResult(
-                    QString("Telemetry stream rejected the request (result code %1).")
-                        .arg(response->resultCode.value_or(0))),
-                false);
+            finishHandshake(makeRejectedResult(
+                                QString("Telemetry stream rejected the request (result code %1).")
+                                    .arg(response->resultCode.value_or(0))),
+                            false);
             return;
           }
 
@@ -699,11 +686,10 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
           }
 
           if (!response->success()) {
-            finishHandshake(
-                makeRejectedResult(
-                    QString("Telemetry stream rejected the request (result code %1).")
-                        .arg(static_cast<int>(response->resultCode()))),
-                false);
+            finishHandshake(makeRejectedResult(
+                                QString("Telemetry stream rejected the request (result code %1).")
+                                    .arg(static_cast<int>(response->resultCode()))),
+                            false);
             return;
           }
 

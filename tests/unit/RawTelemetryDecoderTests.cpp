@@ -61,6 +61,7 @@ class RawTelemetryDecoderTests : public QObject {
 
 private slots:
   void decodeTelemetryStreamResponseParsesShiftedTelemetryFields();
+  void decodeTelemetryStreamResponseSkipsUnknownFieldsAcrossNestedMessages();
 };
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemetryFields() {
@@ -138,6 +139,10 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemet
   QVERIFY(snapshot.flightMode.has_value());
   QVERIFY(snapshot.armed.has_value());
   QVERIFY(snapshot.timestampMs.has_value());
+  QVERIFY(snapshot.statusSeverity.has_value());
+  QVERIFY(snapshot.statusMessage.has_value());
+  QVERIFY(snapshot.linkConnected.has_value());
+  QVERIFY(snapshot.linkRssi.has_value());
 
   QVERIFY(std::abs(*snapshot.latitudeDeg - (-35.363262)) < 0.0001);
   QVERIFY(std::abs(*snapshot.longitudeDeg - 149.165237) < 0.0001);
@@ -147,9 +152,75 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemet
   QVERIFY(std::abs(*snapshot.voltageVolts - 12.60) < 0.01);
   QCOMPARE(*snapshot.gpsFixType, 6);
   QCOMPARE(*snapshot.satellites, 10);
+  QCOMPARE(*snapshot.statusSeverity, 0);
+  QCOMPARE(QString::fromStdString(*snapshot.statusMessage), QString(""));
+  QCOMPARE(*snapshot.linkConnected, true);
+  QCOMPARE(*snapshot.linkRssi, 255);
   QCOMPARE(QString::fromStdString(*snapshot.flightMode), QString("STABILIZED"));
   QCOMPARE(*snapshot.armed, false);
   QCOMPARE(*snapshot.timestampMs, 1775542610560ULL);
+}
+
+void RawTelemetryDecoderTests::
+    decodeTelemetryStreamResponseSkipsUnknownFieldsAcrossNestedMessages() {
+  QByteArray position;
+  appendFloatField(position, 1, -35.363262f);
+  appendBytesField(position, 99, QByteArray("ignored"));
+
+  QByteArray speed;
+  appendFloatField(speed, 1, 0.02f);
+  appendBytesField(speed, 99, QByteArray("future"));
+
+  QByteArray battery;
+  appendFloatField(battery, 1, 12.60f);
+  appendVarintField(battery, 77, 42);
+
+  QByteArray gpsInfo;
+  appendBytesField(gpsInfo, 1, QByteArray("6"));
+  appendBytesField(gpsInfo, 2, QByteArray("10"));
+  appendFloatField(gpsInfo, 3, 1.21f);
+  appendFloatField(gpsInfo, 4, 2.00f);
+  appendVarintField(gpsInfo, 55, 7);
+  appendBytesField(gpsInfo, 56, QByteArray("skip"));
+
+  QByteArray attitude;
+  appendFloatField(attitude, 1, 0.07f);
+  appendFloatField(attitude, 2, 0.06f);
+  appendFloatField(attitude, 3, -6.01f);
+  appendVarintField(attitude, 80, 1);
+
+  QByteArray homePosition;
+  appendFloatField(homePosition, 1, -35.363262f);
+  appendFloatField(homePosition, 2, 149.165237f);
+  appendFloatField(homePosition, 3, 584.09f);
+  appendVarintField(homePosition, 4, 1);
+  appendBytesField(homePosition, 90, QByteArray("skip-home"));
+
+  QByteArray telemetry;
+  appendMessageField(telemetry, 1, position);
+  appendMessageField(telemetry, 2, speed);
+  appendMessageField(telemetry, 3, battery);
+  appendMessageField(telemetry, 4, gpsInfo);
+  appendMessageField(telemetry, 5, attitude);
+  appendMessageField(telemetry, 6, homePosition);
+  appendStringField(telemetry, 9, "STABILIZED");
+  appendVarintField(telemetry, 10, 0);
+  appendVarintField(telemetry, 11, 1775542610560ULL);
+
+  QByteArray response;
+  appendVarintField(response, 1, 1);
+  appendMessageField(response, 2, telemetry);
+  appendVarintField(response, 3, 0);
+
+  const auto decoded = e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(response);
+  QVERIFY(decoded.has_value());
+  QVERIFY(decoded->telemetry.has_value());
+
+  const auto& snapshot = *decoded->telemetry;
+  QCOMPARE(*snapshot.gpsFixType, 6);
+  QCOMPARE(*snapshot.satellites, 10);
+  QVERIFY(std::abs(*snapshot.groundSpeedMetersPerSecond - 0.02) < 0.01);
+  QVERIFY(std::abs(*snapshot.homeAltitudeMeters - 584.09) < 0.01);
 }
 
 QTEST_MAIN(RawTelemetryDecoderTests)
