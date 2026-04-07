@@ -65,6 +65,7 @@ private slots:
   void decodeTelemetryStreamResponseHandlesEmptyOrTruncatedPayload();
   void decodeTelemetryStreamResponseHandlesMalformedVarint();
   void decodeTelemetryStreamResponseHandlesInvalidWireType();
+  void decodeTelemetryStreamResponseRejectsUnknownOnlyPayload();
 };
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemetryFields() {
@@ -146,6 +147,7 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemet
   QVERIFY(snapshot.statusMessage.has_value());
   QVERIFY(snapshot.linkConnected.has_value());
   QVERIFY(snapshot.linkRssi.has_value());
+  QVERIFY(snapshot.linkLatencyMs.has_value());
 
   QVERIFY(std::abs(*snapshot.latitudeDeg - (-35.363262)) < 0.0001);
   QVERIFY(std::abs(*snapshot.longitudeDeg - 149.165237) < 0.0001);
@@ -159,6 +161,7 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemet
   QCOMPARE(QString::fromStdString(*snapshot.statusMessage), QString(""));
   QCOMPARE(*snapshot.linkConnected, true);
   QCOMPARE(*snapshot.linkRssi, 255);
+  QCOMPARE(*snapshot.linkLatencyMs, 0);
   QCOMPARE(QString::fromStdString(*snapshot.flightMode), QString("STABILIZED"));
   QCOMPARE(*snapshot.armed, false);
   QCOMPARE(*snapshot.timestampMs, 1775542610560ULL);
@@ -199,6 +202,12 @@ void RawTelemetryDecoderTests::
   appendVarintField(homePosition, 4, 1);
   appendBytesField(homePosition, 90, QByteArray("skip-home"));
 
+  QByteArray linkStatus;
+  appendVarintField(linkStatus, 1, 1);
+  appendVarintField(linkStatus, 2, 255);
+  appendVarintField(linkStatus, 3, 87);
+  appendBytesField(linkStatus, 91, QByteArray("skip-link"));
+
   QByteArray telemetry;
   appendMessageField(telemetry, 1, position);
   appendMessageField(telemetry, 2, speed);
@@ -206,6 +215,7 @@ void RawTelemetryDecoderTests::
   appendMessageField(telemetry, 4, gpsInfo);
   appendMessageField(telemetry, 5, attitude);
   appendMessageField(telemetry, 6, homePosition);
+  appendMessageField(telemetry, 8, linkStatus);
   appendStringField(telemetry, 9, "STABILIZED");
   appendVarintField(telemetry, 10, 0);
   appendVarintField(telemetry, 11, 1775542610560ULL);
@@ -224,6 +234,8 @@ void RawTelemetryDecoderTests::
   QCOMPARE(*snapshot.satellites, 10);
   QVERIFY(std::abs(*snapshot.groundSpeedMetersPerSecond - 0.02) < 0.01);
   QVERIFY(std::abs(*snapshot.homeAltitudeMeters - 584.09) < 0.01);
+  QVERIFY(snapshot.linkLatencyMs.has_value());
+  QCOMPARE(*snapshot.linkLatencyMs, 87);
 }
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesEmptyOrTruncatedPayload() {
@@ -244,6 +256,16 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesMalformedVari
   QByteArray malformedVarint(11, static_cast<char>(0x80));
   QVERIFY(
       !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(malformedVarint).has_value());
+
+  QByteArray invalidTenthByte;
+  invalidTenthByte.append('\x08');
+  for (int i = 0; i < 9; ++i) {
+    invalidTenthByte.append(static_cast<char>(0x80));
+  }
+  invalidTenthByte.append('\x02');
+
+  QVERIFY(
+      !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(invalidTenthByte).has_value());
 }
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesInvalidWireType() {
@@ -253,6 +275,14 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesInvalidWireTy
 
   QVERIFY(
       !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(invalidWireType).has_value());
+}
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseRejectsUnknownOnlyPayload() {
+  QByteArray unknownOnly;
+  appendVarintField(unknownOnly, 99, 1);
+  appendBytesField(unknownOnly, 100, QByteArray("future"));
+
+  QVERIFY(!e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(unknownOnly).has_value());
 }
 
 QTEST_MAIN(RawTelemetryDecoderTests)

@@ -5,12 +5,22 @@
 
 #include <cstdint>
 #include <cstring>
+#include <limits>
 
 namespace e2c::infrastructure::vehicle {
 
 namespace {
 
 using application::vehicle::TelemetrySnapshot;
+
+bool checkedIntCast(std::uint64_t value, int& out) {
+  if (value > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
+    return false;
+  }
+
+  out = static_cast<int>(value);
+  return true;
+}
 
 bool readVarint(QByteArrayView data, qsizetype& offset, std::uint64_t& value) {
   value = 0;
@@ -21,6 +31,11 @@ bool readVarint(QByteArrayView data, qsizetype& offset, std::uint64_t& value) {
     }
 
     const auto byte = static_cast<std::uint8_t>(data[offset++]);
+    if (shift == 63) {
+      if ((byte & 0x80U) != 0U || (byte & 0x7fU) > 1U) {
+        return false;
+      }
+    }
     value |= static_cast<std::uint64_t>(byte & 0x7fU) << shift;
     if ((byte & 0x80U) == 0U) {
       return true;
@@ -425,7 +440,11 @@ bool parseStatusMessage(QByteArrayView data, TelemetrySnapshot& snapshot) {
       if (!readVarint(data, offset, value)) {
         return false;
       }
-      snapshot.statusSeverity = static_cast<int>(value);
+      int severity = 0;
+      if (!checkedIntCast(value, severity)) {
+        return false;
+      }
+      snapshot.statusSeverity = severity;
       continue;
     }
 
@@ -486,9 +505,17 @@ bool parseLinkStatus(QByteArrayView data, TelemetrySnapshot& snapshot) {
     if (fieldNumber == 1) {
       snapshot.linkConnected = value != 0;
     } else if (fieldNumber == 2) {
-      snapshot.linkRssi = static_cast<int>(value);
+      int rssi = 0;
+      if (!checkedIntCast(value, rssi)) {
+        return false;
+      }
+      snapshot.linkRssi = rssi;
     } else if (fieldNumber == 3) {
-      snapshot.linkLatencyMs = static_cast<int>(value);
+      int latencyMs = 0;
+      if (!checkedIntCast(value, latencyMs)) {
+        return false;
+      }
+      snapshot.linkLatencyMs = latencyMs;
     }
   }
 
@@ -661,14 +688,13 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
   const QByteArrayView data(payload);
 
   qsizetype offset = 0;
-  bool sawField = false;
+  bool sawKnownField = false;
   while (offset < data.size()) {
     std::uint64_t key = 0;
     if (!readVarint(data, offset, key)) {
       return std::nullopt;
     }
 
-    sawField = true;
     const int fieldNumber = static_cast<int>(key >> 3U);
     const int wireType = static_cast<int>(key & 0x07U);
 
@@ -679,6 +705,7 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
         return std::nullopt;
       }
       response.success = value != 0;
+      sawKnownField = true;
       break;
     }
     case 2: {
@@ -692,6 +719,7 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
         return std::nullopt;
       }
       response.telemetry = snapshot;
+      sawKnownField = true;
       break;
     }
     case 3: {
@@ -699,7 +727,12 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
       if (wireType != 0 || !readVarint(data, offset, value)) {
         return std::nullopt;
       }
-      response.resultCode = static_cast<int>(value);
+      int resultCode = 0;
+      if (!checkedIntCast(value, resultCode)) {
+        return std::nullopt;
+      }
+      response.resultCode = resultCode;
+      sawKnownField = true;
       break;
     }
     default:
@@ -710,7 +743,7 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
     }
   }
 
-  if (!sawField) {
+  if (!sawKnownField) {
     return std::nullopt;
   }
 
