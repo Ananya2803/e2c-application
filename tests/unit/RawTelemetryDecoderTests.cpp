@@ -136,7 +136,9 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemet
   const auto decoded = e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(response);
   QVERIFY(decoded.has_value());
   QVERIFY(decoded->success.has_value());
+  QVERIFY(decoded->resultCode.has_value());
   QVERIFY(*decoded->success);
+  QCOMPARE(*decoded->resultCode, 0);
   QVERIFY(decoded->telemetry.has_value());
 
   const auto& snapshot = *decoded->telemetry;

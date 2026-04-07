@@ -14,6 +14,7 @@ namespace {
 using application::vehicle::TelemetrySnapshot;
 
 constexpr std::uint64_t kMaxFieldNumber = 0x1fffffffULL;
+constexpr int kMaxGroupDepth = 64;
 
 bool checkedIntCast(std::uint64_t value, int& out) {
   if (value > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
@@ -114,7 +115,7 @@ float fixed32ToFloat(std::uint32_t value) {
   return result;
 }
 
-bool skipField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& offset) {
+bool skipField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& offset, int depth) {
   switch (wireType) {
   case 0: {
     std::uint64_t ignored = 0;
@@ -129,6 +130,9 @@ bool skipField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& of
     return readLengthDelimited(data, offset, ignored);
   }
   case 3:
+    if (depth >= kMaxGroupDepth) {
+      return false;
+    }
     while (offset < data.size()) {
       int nestedFieldNumber = 0;
       int nestedWireType = 0;
@@ -139,7 +143,7 @@ bool skipField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& of
         return nestedFieldNumber == fieldNumber;
       }
 
-      if (!skipField(nestedFieldNumber, nestedWireType, data, offset)) {
+      if (!skipField(nestedFieldNumber, nestedWireType, data, offset, depth + 1)) {
         return false;
       }
     }
@@ -156,7 +160,7 @@ bool skipField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& of
 }
 
 bool skipUnknownField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& offset) {
-  return skipField(fieldNumber, wireType, data, offset);
+  return skipField(fieldNumber, wireType, data, offset, 0);
 }
 
 bool skipMismatchedField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& offset) {
