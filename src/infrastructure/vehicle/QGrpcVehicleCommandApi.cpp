@@ -368,7 +368,22 @@ MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem&
 
 QGrpcVehicleCommandApi::QGrpcVehicleCommandApi() = default;
 
-QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() = default;
+QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() {
+  disconnect();
+  lifetimeGuard_.reset();
+}
+
+void QGrpcVehicleCommandApi::clearPendingHandshake() {
+  if (pendingHandshakeTimer_ != nullptr) {
+    pendingHandshakeTimer_->stop();
+    pendingHandshakeTimer_.clear();
+  }
+
+  if (pendingHandshakeContext_ != nullptr) {
+    pendingHandshakeContext_->deleteLater();
+    pendingHandshakeContext_.clear();
+  }
+}
 
 void QGrpcVehicleCommandApi::attachTelemetryStreamHandlers() {
   if (auto* operationContext = operationContextForStream(telemetryStream_.get());
@@ -574,7 +589,10 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
     return;
   }
 
+  ++connectAttemptId_;
   disconnect();
+  const std::uint64_t attemptId = connectAttemptId_;
+  const std::weak_ptr<int> lifetimeGuard = lifetimeGuard_;
 
   QGrpcChannelOptions channelOptions;
   channel_ = std::make_shared<QGrpcHttp2Channel>(endpoint, channelOptions);
@@ -608,18 +626,44 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   auto* handshakeTimer = new QTimer(handshakeContext);
   handshakeTimer->setSingleShot(true);
   auto handshakeComplete = std::make_shared<bool>(false);
+  QPointer<QObject> callbackContext(context);
+  const bool hadContext = (context != nullptr);
+  clearPendingHandshake();
+  pendingHandshakeContext_ = handshakeContext;
+  pendingHandshakeTimer_ = handshakeTimer;
+  const QPointer<QGrpcServerStream> localStream(telemetryStream_.get());
 
   auto finishHandshake = [this, endpoint, callback = std::move(callback), handshakeContext,
-                          handshakeTimer,
-                          handshakeComplete](CommandResult result, bool accepted) mutable {
+                          handshakeTimer, callbackContext, hadContext, attemptId, handshakeComplete,
+                          lifetimeGuard](CommandResult result, bool accepted) mutable {
+    if (lifetimeGuard.expired()) {
+      return;
+    }
+
+    if (attemptId != connectAttemptId_) {
+      return;
+    }
+
     if (*handshakeComplete) {
       return;
     }
 
     *handshakeComplete = true;
     handshakeTimer->stop();
+    if (pendingHandshakeTimer_ == handshakeTimer) {
+      pendingHandshakeTimer_.clear();
+    }
+    if (pendingHandshakeContext_ == handshakeContext) {
+      pendingHandshakeContext_.clear();
+    }
     if (!accepted) {
-      disconnect();
+      // Intentionally clear only connected_, latestTelemetry_, and connectedEndpoint_ here;
+      // channel_, client_, and telemetryStream_ stay intact to avoid re-entrancy or teardown
+      // ordering issues while RPC work may still be unwinding. Full cleanup is deferred to
+      // disconnect(), which runs on the next connection attempt or other guarded operations.
+      connected_ = false;
+      latestTelemetry_.reset();
+      connectedEndpoint_.clear();
     } else {
       connectedEndpoint_ = endpoint.toString().toStdString();
       connected_ = true;
@@ -629,7 +673,14 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
     handshakeContext->deleteLater();
 
     if (callback) {
-      callback(result);
+      if (callbackContext != nullptr) {
+        QTimer::singleShot(0, callbackContext,
+                           [callback = std::move(callback), result = std::move(result)]() mutable {
+                             callback(std::move(result));
+                           });
+      } else if (!hadContext) {
+        callback(std::move(result));
+      }
     }
   };
 
@@ -645,8 +696,17 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
       operationContext != nullptr) {
     QObject::connect(
         operationContext, &QGrpcOperationContext::messageReceived, handshakeContext,
-        [this, finishHandshake, endpoint](const QByteArray& payload) mutable {
-          if (telemetryStream_ == nullptr) {
+        [this, finishHandshake, endpoint, attemptId, lifetimeGuard,
+         localStream](const QByteArray& payload) mutable {
+          if (lifetimeGuard.expired()) {
+            return;
+          }
+
+          if (attemptId != connectAttemptId_) {
+            return;
+          }
+
+          if (localStream == nullptr || telemetryStream_.get() != localStream.data()) {
             finishHandshake(makeRejectedResult("The telemetry stream closed before the handshake."),
                             false);
             return;
@@ -678,14 +738,22 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   } else {
     QObject::connect(
         telemetryStream_.get(), &QGrpcServerStream::messageReceived, handshakeContext,
-        [this, finishHandshake, endpoint]() mutable {
-          if (telemetryStream_ == nullptr) {
+        [this, finishHandshake, endpoint, attemptId, lifetimeGuard, localStream]() mutable {
+          if (lifetimeGuard.expired()) {
+            return;
+          }
+
+          if (attemptId != connectAttemptId_) {
+            return;
+          }
+
+          if (localStream == nullptr || telemetryStream_.get() != localStream.data()) {
             finishHandshake(makeRejectedResult("The telemetry stream closed before the handshake."),
                             false);
             return;
           }
 
-          const auto response = telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
+          const auto response = localStream->read<drone::FetchTelemetryStreamResponse>();
           if (!response.has_value()) {
             finishHandshake(makeTelemetryDegradedResult(endpoint), true);
             return;
@@ -732,6 +800,8 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
 }
 
 CommandResult QGrpcVehicleCommandApi::disconnect() {
+  ++connectAttemptId_;
+  clearPendingHandshake();
   connected_ = false;
   latestTelemetry_.reset();
   if (telemetryStream_ != nullptr) {

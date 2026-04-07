@@ -3,6 +3,9 @@
 #include "application/vehicle/VehicleCommandApi.h"
 #include "drone/drone_service.qpb.h"
 
+#include <QtCore/QPointer>
+
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <string>
@@ -10,6 +13,7 @@
 class QAbstractGrpcChannel;
 class QGrpcServerStream;
 class QObject;
+class QTimer;
 
 namespace drone {
 namespace DroneService {
@@ -75,6 +79,7 @@ public:
 private:
   application::vehicle::CommandResult notImplemented(const char* actionName) const;
   void attachTelemetryStreamHandlers();
+  void clearPendingHandshake();
 
   std::shared_ptr<QAbstractGrpcChannel> channel_;
   std::unique_ptr<drone::DroneService::Client> client_;
@@ -82,6 +87,10 @@ private:
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry_;
   std::string connectedEndpoint_;
   bool connected_ = false;
+  std::uint64_t connectAttemptId_ = 0;
+  QPointer<QObject> pendingHandshakeContext_;
+  QPointer<QTimer> pendingHandshakeTimer_;
+  std::shared_ptr<int> lifetimeGuard_ = std::make_shared<int>(0);
 };
 
 } // namespace e2c::infrastructure::vehicle
