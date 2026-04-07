@@ -163,12 +163,35 @@ QLabel* makeTelemetryDetailValue(const QString& objectName, QWidget* parent) {
   return valueLabel;
 }
 
+QLabel* makeWrappingTelemetryDetailValue(const QString& objectName, QWidget* parent) {
+  auto* valueLabel = makeTelemetryDetailValue(objectName, parent);
+  valueLabel->setWordWrap(true);
+  valueLabel->setAlignment(Qt::AlignRight | Qt::AlignTop);
+  valueLabel->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Preferred);
+  return valueLabel;
+}
+
 void addTelemetryDetailRow(QGridLayout* layout, int row, const QString& labelText,
                            QLabel** valueLabelOut, const QString& objectName, QWidget* parent) {
   auto* titleLabel = new QLabel(labelText, parent);
   auto* valueLabel = makeTelemetryDetailValue(objectName, parent);
 
   layout->addWidget(titleLabel, row, 0);
+  layout->addWidget(valueLabel, row, 1);
+
+  if (valueLabelOut != nullptr) {
+    *valueLabelOut = valueLabel;
+  }
+}
+
+void addWrappingTelemetryDetailRow(QGridLayout* layout, int row, const QString& labelText,
+                                   QLabel** valueLabelOut, const QString& objectName,
+                                   QWidget* parent) {
+  auto* titleLabel = new QLabel(labelText, parent);
+  titleLabel->setAlignment(Qt::AlignLeft | Qt::AlignTop);
+  auto* valueLabel = makeWrappingTelemetryDetailValue(objectName, parent);
+
+  layout->addWidget(titleLabel, row, 0, Qt::AlignTop);
   layout->addWidget(valueLabel, row, 1);
 
   if (valueLabelOut != nullptr) {
@@ -283,8 +306,8 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
                         telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Severity", &statusSeverityValueLabel_,
                         "telemetryStatusSeverityValue", telemetryDetailsFrame);
-  addTelemetryDetailRow(telemetryGrid, row++, "Message", &statusMessageValueLabel_,
-                        "telemetryStatusMessageValue", telemetryDetailsFrame);
+  addWrappingTelemetryDetailRow(telemetryGrid, row++, "Message", &statusMessageValueLabel_,
+                                "telemetryStatusMessageValue", telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "Is Connected", &linkConnectedValueLabel_,
                         "telemetryLinkConnectedValue", telemetryDetailsFrame);
   addTelemetryDetailRow(telemetryGrid, row++, "RSSI", &linkRssiValueLabel_,

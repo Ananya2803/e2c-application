@@ -320,9 +320,12 @@ bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
       }
 
       if (fieldNumber == 1) {
-        snapshot.gpsFixType = parseCounterBytes(bytes);
-      } else {
-        snapshot.satellites = parseCounterBytes(bytes);
+        if (const auto parsedFixType = parseCounterBytes(bytes); parsedFixType.has_value()) {
+          snapshot.gpsFixType = *parsedFixType;
+        }
+      } else if (const auto parsedSatellites = parseCounterBytes(bytes);
+                 parsedSatellites.has_value()) {
+        snapshot.satellites = *parsedSatellites;
       }
       continue;
     }
@@ -411,8 +414,15 @@ bool parseStatusMessage(QByteArrayView data, TelemetrySnapshot& snapshot) {
     const int wireType = static_cast<int>(key & 0x07U);
 
     if (fieldNumber == 1) {
+      if (wireType != 0) {
+        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
+          return false;
+        }
+        continue;
+      }
+
       std::uint64_t value = 0;
-      if (wireType != 0 || !readVarint(data, offset, value)) {
+      if (!readVarint(data, offset, value)) {
         return false;
       }
       snapshot.statusSeverity = static_cast<int>(value);
@@ -420,8 +430,15 @@ bool parseStatusMessage(QByteArrayView data, TelemetrySnapshot& snapshot) {
     }
 
     if (fieldNumber == 2) {
+      if (wireType != 2) {
+        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
+          return false;
+        }
+        continue;
+      }
+
       QByteArrayView stringBytes;
-      if (wireType != 2 || !readLengthDelimited(data, offset, stringBytes)) {
+      if (!readLengthDelimited(data, offset, stringBytes)) {
         return false;
       }
       snapshot.statusMessage = QByteArray(stringBytes.data(), stringBytes.size()).toStdString();

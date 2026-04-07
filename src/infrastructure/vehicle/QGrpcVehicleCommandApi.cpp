@@ -100,8 +100,18 @@ application::vehicle::TelemetrySnapshot snapshotFromQtTelemetry(const drone::Tel
 
   if (telemetry.hasGpsInfo()) {
     const auto& gpsInfo = telemetry.gpsInfo();
-    snapshot.gpsFixType = parseCounterBytes(gpsInfo.fixType());
-    snapshot.satellites = parseCounterBytes(gpsInfo.numSatellites());
+    if (!gpsInfo.fixType().isEmpty()) {
+      if (const auto parsedFixType = parseCounterBytes(gpsInfo.fixType());
+          parsedFixType.has_value()) {
+        snapshot.gpsFixType = *parsedFixType;
+      }
+    }
+    if (!gpsInfo.numSatellites().isEmpty()) {
+      if (const auto parsedSatellites = parseCounterBytes(gpsInfo.numSatellites());
+          parsedSatellites.has_value()) {
+        snapshot.satellites = *parsedSatellites;
+      }
+    }
     snapshot.hdop = gpsInfo.hdop();
     snapshot.vdop = gpsInfo.vdop();
   }
@@ -463,10 +473,6 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
                          return;
                        }
 
-                       if (response->telemetry.has_value()) {
-                         latestTelemetry_ = response->telemetry;
-                       }
-
                        if (response->success.has_value() && !*response->success) {
                          result = makeRejectedResult(
                              QString("Telemetry stream rejected the request (result code %1).")
@@ -474,6 +480,10 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
                          handshakeComplete = true;
                          eventLoop.quit();
                          return;
+                       }
+
+                       if (response->telemetry.has_value()) {
+                         latestTelemetry_ = response->telemetry;
                        }
 
                        result = makeAcceptedResult(
@@ -493,10 +503,6 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
             return;
           }
 
-          if (response->hasData()) {
-            latestTelemetry_ = snapshotFromQtTelemetry(response->data());
-          }
-
           if (!response->success()) {
             result = makeRejectedResult(
                 QString("Telemetry stream rejected the request (result code %1).")
@@ -504,6 +510,10 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
             handshakeComplete = true;
             eventLoop.quit();
             return;
+          }
+
+          if (response->hasData()) {
+            latestTelemetry_ = snapshotFromQtTelemetry(response->data());
           }
 
           result = makeAcceptedResult(
@@ -648,16 +658,16 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
             return;
           }
 
-          if (response->telemetry.has_value()) {
-            latestTelemetry_ = response->telemetry;
-          }
-
           if (response->success.has_value() && !*response->success) {
             finishHandshake(makeRejectedResult(
                                 QString("Telemetry stream rejected the request (result code %1).")
                                     .arg(response->resultCode.value_or(0))),
                             false);
             return;
+          }
+
+          if (response->telemetry.has_value()) {
+            latestTelemetry_ = response->telemetry;
           }
 
           finishHandshake(
@@ -681,16 +691,16 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
             return;
           }
 
-          if (response->hasData()) {
-            latestTelemetry_ = snapshotFromQtTelemetry(response->data());
-          }
-
           if (!response->success()) {
             finishHandshake(makeRejectedResult(
                                 QString("Telemetry stream rejected the request (result code %1).")
                                     .arg(static_cast<int>(response->resultCode()))),
                             false);
             return;
+          }
+
+          if (response->hasData()) {
+            latestTelemetry_ = snapshotFromQtTelemetry(response->data());
           }
 
           finishHandshake(

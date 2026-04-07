@@ -2,8 +2,10 @@
 
 #include <QtCore/QByteArrayView>
 
+#include <optional>
+
 namespace e2c::infrastructure::vehicle {
 
-int parseCounterBytes(QByteArrayView bytes);
+std::optional<int> parseCounterBytes(QByteArrayView bytes);
 
 } // namespace e2c::infrastructure::vehicle

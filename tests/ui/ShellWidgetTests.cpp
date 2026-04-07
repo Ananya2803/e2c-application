@@ -669,6 +669,7 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   auto* messageValue = widget.findChild<QLabel*>("telemetryStatusMessageValue");
   auto* linkConnectedValue = widget.findChild<QLabel*>("telemetryLinkConnectedValue");
   auto* linkRssiValue = widget.findChild<QLabel*>("telemetryLinkRssiValue");
+  auto* linkLatencyValue = widget.findChild<QLabel*>("telemetryLinkLatencyValue");
   auto* timestampValue = widget.findChild<QLabel*>("telemetryTimestampValue");
 
   QVERIFY(headingValue != nullptr);
@@ -683,6 +684,7 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   QVERIFY(messageValue != nullptr);
   QVERIFY(linkConnectedValue != nullptr);
   QVERIFY(linkRssiValue != nullptr);
+  QVERIFY(linkLatencyValue != nullptr);
   QVERIFY(timestampValue != nullptr);
 
   QCOMPARE(headingValue->text(), QString("0.40 deg"));
@@ -697,6 +699,7 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   QCOMPARE(messageValue->text(), QString(""));
   QCOMPARE(linkConnectedValue->text(), QString("True"));
   QCOMPARE(linkRssiValue->text(), QString("255"));
+  QCOMPARE(linkLatencyValue->text(), QString("0 ms"));
   QVERIFY(timestampValue->text().contains("UTC"));
 }
 

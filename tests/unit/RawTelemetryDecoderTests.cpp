@@ -62,6 +62,9 @@ class RawTelemetryDecoderTests : public QObject {
 private slots:
   void decodeTelemetryStreamResponseParsesShiftedTelemetryFields();
   void decodeTelemetryStreamResponseSkipsUnknownFieldsAcrossNestedMessages();
+  void decodeTelemetryStreamResponseHandlesEmptyOrTruncatedPayload();
+  void decodeTelemetryStreamResponseHandlesMalformedVarint();
+  void decodeTelemetryStreamResponseHandlesInvalidWireType();
 };
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemetryFields() {
@@ -221,6 +224,35 @@ void RawTelemetryDecoderTests::
   QCOMPARE(*snapshot.satellites, 10);
   QVERIFY(std::abs(*snapshot.groundSpeedMetersPerSecond - 0.02) < 0.01);
   QVERIFY(std::abs(*snapshot.homeAltitudeMeters - 584.09) < 0.01);
+}
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesEmptyOrTruncatedPayload() {
+  QVERIFY(!e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(QByteArray()).has_value());
+
+  QByteArray truncatedResponse;
+  appendVarintField(truncatedResponse, 1, 1);
+  appendKey(truncatedResponse, 2, 2);
+  appendVarint(truncatedResponse, 4);
+  truncatedResponse.append('\x0a');
+  truncatedResponse.append('\x03');
+
+  QVERIFY(
+      !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(truncatedResponse).has_value());
+}
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesMalformedVarint() {
+  QByteArray malformedVarint(11, static_cast<char>(0x80));
+  QVERIFY(
+      !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(malformedVarint).has_value());
+}
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesInvalidWireType() {
+  QByteArray invalidWireType;
+  appendKey(invalidWireType, 1, 6);
+  invalidWireType.append('\x01');
+
+  QVERIFY(
+      !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(invalidWireType).has_value());
 }
 
 QTEST_MAIN(RawTelemetryDecoderTests)

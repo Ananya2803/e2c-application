@@ -2,11 +2,14 @@
 
 #include <QtCore/QString>
 
+#include <cstdint>
+#include <limits>
+
 namespace e2c::infrastructure::vehicle {
 
-int parseCounterBytes(QByteArrayView bytes) {
+std::optional<int> parseCounterBytes(QByteArrayView bytes) {
   if (bytes.isEmpty()) {
-    return 0;
+    return std::nullopt;
   }
 
   bool ok = false;
@@ -15,11 +18,23 @@ int parseCounterBytes(QByteArrayView bytes) {
     return textValue;
   }
 
-  int rawValue = 0;
+  if (bytes.size() > static_cast<qsizetype>(sizeof(std::uint64_t))) {
+    return std::nullopt;
+  }
+
+  std::uint64_t rawValue = 0;
   for (const auto byte : bytes) {
+    if (rawValue > (std::numeric_limits<std::uint64_t>::max() >> 8U)) {
+      return std::nullopt;
+    }
     rawValue = (rawValue << 8) | static_cast<unsigned char>(byte);
   }
-  return rawValue;
+
+  if (rawValue > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
+    return std::nullopt;
+  }
+
+  return static_cast<int>(rawValue);
 }
 
 } // namespace e2c::infrastructure::vehicle
