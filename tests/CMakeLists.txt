@@ -1,5 +1,6 @@
 set(E2C_TEST_SOURCES
     unit/DomainModelTests.cpp
+    unit/RawTelemetryDecoderTests.cpp
     ui/ShellWidgetTests.cpp
 )
 

@@ -1,0 +1,40 @@
+#include "infrastructure/vehicle/TelemetryUtils.h"
+
+#include <QtCore/QString>
+
+#include <cstdint>
+#include <limits>
+
+namespace e2c::infrastructure::vehicle {
+
+std::optional<int> parseCounterBytes(QByteArrayView bytes) {
+  if (bytes.isEmpty()) {
+    return std::nullopt;
+  }
+
+  bool ok = false;
+  const int textValue = QString::fromLatin1(bytes.data(), bytes.size()).trimmed().toInt(&ok);
+  if (ok) {
+    return textValue;
+  }
+
+  if (bytes.size() > static_cast<qsizetype>(sizeof(std::uint64_t))) {
+    return std::nullopt;
+  }
+
+  std::uint64_t rawValue = 0;
+  for (const auto byte : bytes) {
+    if (rawValue > (std::numeric_limits<std::uint64_t>::max() >> 8U)) {
+      return std::nullopt;
+    }
+    rawValue = (rawValue << 8) | static_cast<unsigned char>(byte);
+  }
+
+  if (rawValue > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
+    return std::nullopt;
+  }
+
+  return static_cast<int>(rawValue);
+}
+
+} // namespace e2c::infrastructure::vehicle

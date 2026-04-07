@@ -642,6 +642,11 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   telemetry.rollDeg = 0.07;
   telemetry.pitchDeg = 0.05;
   telemetry.yawDeg = -5.14;
+  telemetry.statusSeverity = 0;
+  telemetry.statusMessage = "";
+  telemetry.linkConnected = true;
+  telemetry.linkRssi = 255;
+  telemetry.linkLatencyMs = 0;
   telemetry.homeLatitudeDeg = -35.363262;
   telemetry.homeLongitudeDeg = 149.165237;
   telemetry.homeAltitudeMeters = 584.09;
@@ -660,6 +665,11 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   auto* voltageValue = widget.findChild<QLabel*>("telemetryVoltageValue");
   auto* modeValue = widget.findChild<QLabel*>("telemetryModeValue");
   auto* homeValidValue = widget.findChild<QLabel*>("telemetryHomeValidValue");
+  auto* severityValue = widget.findChild<QLabel*>("telemetryStatusSeverityValue");
+  auto* messageValue = widget.findChild<QLabel*>("telemetryStatusMessageValue");
+  auto* linkConnectedValue = widget.findChild<QLabel*>("telemetryLinkConnectedValue");
+  auto* linkRssiValue = widget.findChild<QLabel*>("telemetryLinkRssiValue");
+  auto* linkLatencyValue = widget.findChild<QLabel*>("telemetryLinkLatencyValue");
   auto* timestampValue = widget.findChild<QLabel*>("telemetryTimestampValue");
 
   QVERIFY(headingValue != nullptr);
@@ -670,6 +680,11 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   QVERIFY(voltageValue != nullptr);
   QVERIFY(modeValue != nullptr);
   QVERIFY(homeValidValue != nullptr);
+  QVERIFY(severityValue != nullptr);
+  QVERIFY(messageValue != nullptr);
+  QVERIFY(linkConnectedValue != nullptr);
+  QVERIFY(linkRssiValue != nullptr);
+  QVERIFY(linkLatencyValue != nullptr);
   QVERIFY(timestampValue != nullptr);
 
   QCOMPARE(headingValue->text(), QString("0.40 deg"));
@@ -680,6 +695,11 @@ void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
   QCOMPARE(voltageValue->text(), QString("12.60 V"));
   QCOMPARE(modeValue->text(), QString("STABILIZED"));
   QCOMPARE(homeValidValue->text(), QString("True"));
+  QCOMPARE(severityValue->text(), QString("0"));
+  QCOMPARE(messageValue->text(), QString(""));
+  QCOMPARE(linkConnectedValue->text(), QString("True"));
+  QCOMPARE(linkRssiValue->text(), QString("255"));
+  QCOMPARE(linkLatencyValue->text(), QString("0 ms"));
   QVERIFY(timestampValue->text().contains("UTC"));
 }
 

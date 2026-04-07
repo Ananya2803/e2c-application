@@ -5,6 +5,8 @@ set(E2C_BUNDLE_RESOURCES
 set(E2C_LIBRARY_SOURCES
     domain/assets/AssetTypes.cpp
     infrastructure/vehicle/QGrpcVehicleCommandApi.cpp
+    infrastructure/vehicle/RawTelemetryDecoder.cpp
+    infrastructure/vehicle/TelemetryUtils.cpp
     ui/dialogs/AddAssetDialog.cpp
     ui/helpers/WidgetStyling.cpp
     ui/main_window/MainWindow.cpp
@@ -29,6 +31,8 @@ set(E2C_LIBRARY_HEADERS
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
     infrastructure/vehicle/QGrpcVehicleCommandApi.h
+    infrastructure/vehicle/RawTelemetryDecoder.h
+    infrastructure/vehicle/TelemetryUtils.h
     ui/dialogs/AddAssetDialog.h
     ui/helpers/AssetDisplay.h
     ui/helpers/WidgetStyling.h

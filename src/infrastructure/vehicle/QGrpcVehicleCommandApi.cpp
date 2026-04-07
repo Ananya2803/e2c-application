@@ -2,6 +2,8 @@
 
 #include "drone/drone_service.qpb.h"
 #include "drone/drone_service_client.grpc.qpb.h"
+#include "infrastructure/vehicle/RawTelemetryDecoder.h"
+#include "infrastructure/vehicle/TelemetryUtils.h"
 
 #include <QtGrpc/qabstractgrpcchannel.h>
 #include <QtGrpc/qgrpccallreply.h>
@@ -9,6 +11,7 @@
 #include <QtGrpc/qgrpcchanneloptions.h>
 #include <QtGrpc/qgrpchttp2channel.h>
 #include <QtGrpc/qgrpcoperation.h>
+#include <QtGrpc/qgrpcoperationcontext.h>
 #include <QtGrpc/qgrpcstatus.h>
 #include <QtGrpc/qgrpcstream.h>
 #include <QtCore/QEventLoop>
@@ -45,6 +48,98 @@ CommandResult makeRejectedResult(QString message) {
 
 CommandResult makeAcceptedResult(QString message) {
   return {true, message.toStdString()};
+}
+
+CommandResult makeTelemetryDegradedResult(const QUrl& endpoint) {
+  return makeAcceptedResult(
+      QString("Connected to %1, but the telemetry payload could not be decoded. "
+              "Telemetry will stay unavailable until the client and server schemas match.")
+          .arg(endpoint.authority()));
+}
+
+// `operationContextForStream` relies on a Qt implementation detail: the current
+// QtGrpc implementation attaches `QGrpcOperationContext` as a child QObject of
+// `QGrpcServerStream`, which lets us probe it via `findChild<QGrpcOperationContext*>()`.
+// Returning `nullptr` preserves a safe fallback when that child is absent, and callers
+// should treat this as best-effort behavior because future Qt versions may change how
+// `QGrpcServerStream` owns or exposes `QGrpcOperationContext`.
+QGrpcOperationContext* operationContextForStream(QGrpcServerStream* stream) {
+  if (stream == nullptr) {
+    return nullptr;
+  }
+
+  return stream->findChild<QGrpcOperationContext*>();
+}
+
+application::vehicle::TelemetrySnapshot snapshotFromQtTelemetry(const drone::Telemetry& telemetry) {
+  application::vehicle::TelemetrySnapshot snapshot;
+
+  if (telemetry.hasPosition()) {
+    const auto& position = telemetry.position();
+    snapshot.latitudeDeg = position.latDeg();
+    snapshot.longitudeDeg = position.lonDeg();
+    snapshot.absoluteAltitudeMeters = position.absAltM();
+    snapshot.relativeAltitudeMeters = position.relAltM();
+    snapshot.headingDeg = position.headingDeg();
+  }
+
+  if (telemetry.hasSpeed()) {
+    const auto& speed = telemetry.speed();
+    snapshot.groundSpeedMetersPerSecond = speed.groundSpeedMs();
+    snapshot.airspeedMetersPerSecond = speed.airspeedMs();
+    snapshot.xVelocityMetersPerSecond = speed.vxMs();
+    snapshot.yVelocityMetersPerSecond = speed.vyMs();
+    snapshot.zVelocityMetersPerSecond = speed.vzMs();
+  }
+
+  if (telemetry.hasBattery()) {
+    const auto& battery = telemetry.battery();
+    snapshot.voltageVolts = battery.voltageV();
+    snapshot.remainingPercent = battery.remainingPercent();
+  }
+
+  if (telemetry.hasGpsInfo()) {
+    const auto& gpsInfo = telemetry.gpsInfo();
+    if (!gpsInfo.fixType().isEmpty()) {
+      if (const auto parsedFixType = parseCounterBytes(gpsInfo.fixType());
+          parsedFixType.has_value()) {
+        snapshot.gpsFixType = *parsedFixType;
+      }
+    }
+    if (!gpsInfo.numSatellites().isEmpty()) {
+      if (const auto parsedSatellites = parseCounterBytes(gpsInfo.numSatellites());
+          parsedSatellites.has_value()) {
+        snapshot.satellites = *parsedSatellites;
+      }
+    }
+    snapshot.hdop = gpsInfo.hdop();
+    snapshot.vdop = gpsInfo.vdop();
+  }
+
+  if (telemetry.hasAttitude()) {
+    const auto& attitude = telemetry.attitude();
+    snapshot.rollDeg = attitude.rollDeg();
+    snapshot.pitchDeg = attitude.pitchDeg();
+    snapshot.yawDeg = attitude.yawDeg();
+  }
+
+  if (telemetry.hasHomePosition()) {
+    const auto& homePosition = telemetry.homePosition();
+    snapshot.homeLatitudeDeg = homePosition.latDeg();
+    snapshot.homeLongitudeDeg = homePosition.lonDeg();
+    snapshot.homeAltitudeMeters = homePosition.altM();
+    snapshot.homeValid = homePosition.valid() != 0;
+  }
+
+  if (!telemetry.flightMode().isEmpty()) {
+    snapshot.flightMode = telemetry.flightMode().toStdString();
+  }
+  snapshot.armed = telemetry.armed() != 0;
+  if (telemetry.timestampMs() != 0) {
+    snapshot.timestampMs = telemetry.timestampMs();
+  }
+
+  return snapshot;
 }
 
 CommandResult makeTimeoutResult(const QString& actionName) {
@@ -276,20 +371,39 @@ QGrpcVehicleCommandApi::QGrpcVehicleCommandApi() = default;
 QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() = default;
 
 void QGrpcVehicleCommandApi::attachTelemetryStreamHandlers() {
-  QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived,
-                   telemetryStream_.get(), [this]() {
-                     if (telemetryStream_ == nullptr) {
-                       return;
-                     }
+  if (auto* operationContext = operationContextForStream(telemetryStream_.get());
+      operationContext != nullptr) {
+    QObject::connect(operationContext, &QGrpcOperationContext::messageReceived,
+                     telemetryStream_.get(), [this](const QByteArray& payload) {
+                       const auto response = decodeTelemetryStreamResponse(payload);
+                       if (!response.has_value()) {
+                         return;
+                       }
 
-                     const auto response =
-                         telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
-                     if (!response.has_value() || !response->success() || !response->hasData()) {
-                       return;
-                     }
+                       if (response->success.has_value() && !*response->success) {
+                         return;
+                       }
 
-                     latestTelemetry_ = response->data();
-                   });
+                       if (response->telemetry.has_value()) {
+                         latestTelemetry_ = response->telemetry;
+                       }
+                     });
+  } else {
+    QObject::connect(telemetryStream_.get(), &QGrpcServerStream::messageReceived,
+                     telemetryStream_.get(), [this]() {
+                       if (telemetryStream_ == nullptr) {
+                         return;
+                       }
+
+                       const auto response =
+                           telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
+                       if (!response.has_value() || !response->success() || !response->hasData()) {
+                         return;
+                       }
+
+                       latestTelemetry_ = snapshotFromQtTelemetry(response->data());
+                     });
+  }
 
   QObject::connect(telemetryStream_.get(), &QGrpcOperation::finished, telemetryStream_.get(),
                    [this](const QGrpcStatus&) {
@@ -346,36 +460,68 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
     eventLoop.quit();
   });
 
-  QObject::connect(
-      telemetryStream.get(), &QGrpcServerStream::messageReceived, &handshakeContext, [&]() {
-        handshakeTimer.stop();
-        const auto response = telemetryStream->read<drone::FetchTelemetryStreamResponse>();
-        if (!response.has_value()) {
-          result =
-              makeRejectedResult("Received a telemetry event but could not decode the payload.");
+  if (auto* operationContext = operationContextForStream(telemetryStream.get());
+      operationContext != nullptr) {
+    QObject::connect(operationContext, &QGrpcOperationContext::messageReceived, &handshakeContext,
+                     [&](const QByteArray& payload) {
+                       handshakeTimer.stop();
+                       const auto response = decodeTelemetryStreamResponse(payload);
+                       if (!response.has_value()) {
+                         result = makeTelemetryDegradedResult(endpoint);
+                         handshakeComplete = true;
+                         eventLoop.quit();
+                         return;
+                       }
+
+                       if (response->success.has_value() && !*response->success) {
+                         result = makeRejectedResult(
+                             QString("Telemetry stream rejected the request (result code %1).")
+                                 .arg(response->resultCode.value_or(0)));
+                         handshakeComplete = true;
+                         eventLoop.quit();
+                         return;
+                       }
+
+                       if (response->telemetry.has_value()) {
+                         latestTelemetry_ = response->telemetry;
+                       }
+
+                       result = makeAcceptedResult(
+                           QString("Telemetry stream connected at %1.").arg(endpoint.authority()));
+                       handshakeComplete = true;
+                       eventLoop.quit();
+                     });
+  } else {
+    QObject::connect(
+        telemetryStream.get(), &QGrpcServerStream::messageReceived, &handshakeContext, [&]() {
+          handshakeTimer.stop();
+          const auto response = telemetryStream->read<drone::FetchTelemetryStreamResponse>();
+          if (!response.has_value()) {
+            result = makeTelemetryDegradedResult(endpoint);
+            handshakeComplete = true;
+            eventLoop.quit();
+            return;
+          }
+
+          if (!response->success()) {
+            result = makeRejectedResult(
+                QString("Telemetry stream rejected the request (result code %1).")
+                    .arg(static_cast<int>(response->resultCode())));
+            handshakeComplete = true;
+            eventLoop.quit();
+            return;
+          }
+
+          if (response->hasData()) {
+            latestTelemetry_ = snapshotFromQtTelemetry(response->data());
+          }
+
+          result = makeAcceptedResult(
+              QString("Telemetry stream connected at %1.").arg(endpoint.authority()));
           handshakeComplete = true;
           eventLoop.quit();
-          return;
-        }
-
-        if (response->hasData()) {
-          latestTelemetry_ = response->data();
-        }
-
-        if (!response->success()) {
-          result =
-              makeRejectedResult(QString("Telemetry stream rejected the request (result code %1).")
-                                     .arg(static_cast<int>(response->resultCode())));
-          handshakeComplete = true;
-          eventLoop.quit();
-          return;
-        }
-
-        result = makeAcceptedResult(
-            QString("Telemetry stream connected at %1.").arg(endpoint.authority()));
-        handshakeComplete = true;
-        eventLoop.quit();
-      });
+        });
+  }
 
   QObject::connect(
       telemetryStream.get(), &QGrpcOperation::finished, &handshakeContext,
@@ -495,39 +641,74 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
             false);
       });
 
-  QObject::connect(
-      telemetryStream_.get(), &QGrpcServerStream::messageReceived, handshakeContext,
-      [this, finishHandshake, endpoint]() mutable {
-        if (telemetryStream_ == nullptr) {
-          finishHandshake(makeRejectedResult("The telemetry stream closed before the handshake."),
-                          false);
-          return;
-        }
+  if (auto* operationContext = operationContextForStream(telemetryStream_.get());
+      operationContext != nullptr) {
+    QObject::connect(
+        operationContext, &QGrpcOperationContext::messageReceived, handshakeContext,
+        [this, finishHandshake, endpoint](const QByteArray& payload) mutable {
+          if (telemetryStream_ == nullptr) {
+            finishHandshake(makeRejectedResult("The telemetry stream closed before the handshake."),
+                            false);
+            return;
+          }
 
-        const auto response = telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
-        if (!response.has_value()) {
+          const auto response = decodeTelemetryStreamResponse(payload);
+          if (!response.has_value()) {
+            finishHandshake(makeTelemetryDegradedResult(endpoint), true);
+            return;
+          }
+
+          if (response->success.has_value() && !*response->success) {
+            finishHandshake(makeRejectedResult(
+                                QString("Telemetry stream rejected the request (result code %1).")
+                                    .arg(response->resultCode.value_or(0))),
+                            false);
+            return;
+          }
+
+          if (response->telemetry.has_value()) {
+            latestTelemetry_ = response->telemetry;
+          }
+
           finishHandshake(
-              makeRejectedResult("Received a telemetry event but could not decode the payload."),
-              false);
-          return;
-        }
+              makeAcceptedResult(
+                  QString("Telemetry stream connected at %1.").arg(endpoint.authority())),
+              true);
+        });
+  } else {
+    QObject::connect(
+        telemetryStream_.get(), &QGrpcServerStream::messageReceived, handshakeContext,
+        [this, finishHandshake, endpoint]() mutable {
+          if (telemetryStream_ == nullptr) {
+            finishHandshake(makeRejectedResult("The telemetry stream closed before the handshake."),
+                            false);
+            return;
+          }
 
-        if (response->hasData()) {
-          latestTelemetry_ = response->data();
-        }
+          const auto response = telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
+          if (!response.has_value()) {
+            finishHandshake(makeTelemetryDegradedResult(endpoint), true);
+            return;
+          }
 
-        if (!response->success()) {
+          if (!response->success()) {
+            finishHandshake(makeRejectedResult(
+                                QString("Telemetry stream rejected the request (result code %1).")
+                                    .arg(static_cast<int>(response->resultCode()))),
+                            false);
+            return;
+          }
+
+          if (response->hasData()) {
+            latestTelemetry_ = snapshotFromQtTelemetry(response->data());
+          }
+
           finishHandshake(
-              makeRejectedResult(QString("Telemetry stream rejected the request (result code %1).")
-                                     .arg(static_cast<int>(response->resultCode()))),
-              false);
-          return;
-        }
-
-        finishHandshake(makeAcceptedResult(
-                            QString("Telemetry stream connected at %1.").arg(endpoint.authority())),
-                        true);
-      });
+              makeAcceptedResult(
+                  QString("Telemetry stream connected at %1.").arg(endpoint.authority())),
+              true);
+        });
+  }
 
   QObject::connect(
       telemetryStream_.get(), &QGrpcOperation::finished, handshakeContext,
@@ -967,89 +1148,7 @@ bool QGrpcVehicleCommandApi::isConnected() const {
 
 std::optional<application::vehicle::TelemetrySnapshot>
 QGrpcVehicleCommandApi::latestTelemetry() const {
-  if (!latestTelemetry_.has_value()) {
-    return std::nullopt;
-  }
-
-  const auto& telemetry = *latestTelemetry_;
-  application::vehicle::TelemetrySnapshot snapshot;
-
-  if (telemetry.hasPosition()) {
-    const auto& position = telemetry.position();
-    snapshot.latitudeDeg = position.latDeg();
-    snapshot.longitudeDeg = position.lonDeg();
-    snapshot.absoluteAltitudeMeters = position.absAltM();
-    snapshot.relativeAltitudeMeters = position.relAltM();
-    snapshot.headingDeg = position.headingDeg();
-  }
-
-  if (telemetry.hasSpeed()) {
-    const auto& speed = telemetry.speed();
-    snapshot.groundSpeedMetersPerSecond = speed.groundSpeedMs();
-    snapshot.airspeedMetersPerSecond = speed.airspeedMs();
-    snapshot.xVelocityMetersPerSecond = speed.vxMs();
-    snapshot.yVelocityMetersPerSecond = speed.vyMs();
-    snapshot.zVelocityMetersPerSecond = speed.vzMs();
-  }
-
-  if (telemetry.hasBattery()) {
-    const auto& battery = telemetry.battery();
-    snapshot.voltageVolts = battery.voltageV();
-    snapshot.remainingPercent = battery.remainingPercent();
-  }
-
-  auto parseCounterBytes = [](const QByteArray& bytes) -> int {
-    if (bytes.isEmpty()) {
-      return 0;
-    }
-
-    bool ok = false;
-    const int textValue = QString::fromLatin1(bytes).trimmed().toInt(&ok);
-    if (ok) {
-      return textValue;
-    }
-
-    int rawValue = 0;
-    for (unsigned char byte : bytes) {
-      rawValue = (rawValue << 8) | byte;
-    }
-    return rawValue;
-  };
-
-  if (telemetry.hasGpsInfo()) {
-    const auto& gpsInfo = telemetry.gpsInfo();
-    snapshot.gpsFixType = parseCounterBytes(gpsInfo.fixType());
-    snapshot.satellites = parseCounterBytes(gpsInfo.numSatellites());
-    snapshot.hdop = gpsInfo.hdop();
-    snapshot.vdop = gpsInfo.vdop();
-  }
-
-  if (telemetry.hasAttitude()) {
-    const auto& attitude = telemetry.attitude();
-    snapshot.rollDeg = attitude.rollDeg();
-    snapshot.pitchDeg = attitude.pitchDeg();
-    snapshot.yawDeg = attitude.yawDeg();
-  }
-
-  if (telemetry.hasHomePosition()) {
-    const auto& homePosition = telemetry.homePosition();
-    snapshot.homeLatitudeDeg = homePosition.latDeg();
-    snapshot.homeLongitudeDeg = homePosition.lonDeg();
-    snapshot.homeAltitudeMeters = homePosition.altM();
-    snapshot.homeValid = homePosition.valid() != 0;
-  }
-
-  if (!telemetry.flightMode().isEmpty()) {
-    snapshot.flightMode = telemetry.flightMode().toStdString();
-  }
-  // `armed` is a scalar field without generated explicit-presence accessors, so the
-  // protobuf default of `0` is treated as "not armed" when the sender omits it.
-  snapshot.armed = telemetry.armed() != 0;
-  if (telemetry.timestampMs() != 0) {
-    snapshot.timestampMs = telemetry.timestampMs();
-  }
-
-  return snapshot;
+  return latestTelemetry_;
 }
 
 CommandResult QGrpcVehicleCommandApi::notImplemented(const char* actionName) const {

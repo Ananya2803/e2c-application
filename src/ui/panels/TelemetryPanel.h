@@ -36,6 +36,11 @@ private:
   QLabel* hdopValueLabel_ = nullptr;
   QLabel* vdopValueLabel_ = nullptr;
   QLabel* yawValueLabel_ = nullptr;
+  QLabel* statusSeverityValueLabel_ = nullptr;
+  QLabel* statusMessageValueLabel_ = nullptr;
+  QLabel* linkConnectedValueLabel_ = nullptr;
+  QLabel* linkRssiValueLabel_ = nullptr;
+  QLabel* linkLatencyValueLabel_ = nullptr;
   QLabel* homeLatitudeValueLabel_ = nullptr;
   QLabel* homeLongitudeValueLabel_ = nullptr;
   QLabel* homeAltitudeValueLabel_ = nullptr;
