@@ -574,7 +574,9 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
     return;
   }
 
+  ++connectAttemptId_;
   disconnect();
+  const std::uint64_t attemptId = connectAttemptId_;
 
   QGrpcChannelOptions channelOptions;
   channel_ = std::make_shared<QGrpcHttp2Channel>(endpoint, channelOptions);
@@ -610,16 +612,28 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   auto handshakeComplete = std::make_shared<bool>(false);
   QPointer<QObject> callbackContext(context);
   const bool hadContext = (context != nullptr);
+  pendingHandshakeContext_ = handshakeContext;
+  pendingHandshakeTimer_ = handshakeTimer;
 
   auto finishHandshake = [this, endpoint, callback = std::move(callback), handshakeContext,
-                          handshakeTimer, callbackContext, hadContext,
+                          handshakeTimer, callbackContext, hadContext, attemptId,
                           handshakeComplete](CommandResult result, bool accepted) mutable {
+    if (attemptId != connectAttemptId_) {
+      return;
+    }
+
     if (*handshakeComplete) {
       return;
     }
 
     *handshakeComplete = true;
     handshakeTimer->stop();
+    if (pendingHandshakeTimer_ == handshakeTimer) {
+      pendingHandshakeTimer_.clear();
+    }
+    if (pendingHandshakeContext_ == handshakeContext) {
+      pendingHandshakeContext_.clear();
+    }
     if (!accepted) {
       // Intentionally clear only connected_, latestTelemetry_, and connectedEndpoint_ here;
       // channel_, client_, and telemetryStream_ stay intact to avoid re-entrancy or teardown
@@ -747,6 +761,15 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
 }
 
 CommandResult QGrpcVehicleCommandApi::disconnect() {
+  ++connectAttemptId_;
+  if (pendingHandshakeTimer_ != nullptr) {
+    pendingHandshakeTimer_->stop();
+    pendingHandshakeTimer_.clear();
+  }
+  if (pendingHandshakeContext_ != nullptr) {
+    pendingHandshakeContext_->deleteLater();
+    pendingHandshakeContext_.clear();
+  }
   connected_ = false;
   latestTelemetry_.reset();
   if (telemetryStream_ != nullptr) {
