@@ -79,6 +79,7 @@ public:
 private:
   application::vehicle::CommandResult notImplemented(const char* actionName) const;
   void attachTelemetryStreamHandlers();
+  void clearPendingHandshake();
 
   std::shared_ptr<QAbstractGrpcChannel> channel_;
   std::unique_ptr<drone::DroneService::Client> client_;
@@ -89,6 +90,7 @@ private:
   std::uint64_t connectAttemptId_ = 0;
   QPointer<QObject> pendingHandshakeContext_;
   QPointer<QTimer> pendingHandshakeTimer_;
+  std::shared_ptr<int> lifetimeGuard_ = std::make_shared<int>(0);
 };
 
 } // namespace e2c::infrastructure::vehicle

@@ -368,7 +368,22 @@ MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem&
 
 QGrpcVehicleCommandApi::QGrpcVehicleCommandApi() = default;
 
-QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() = default;
+QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() {
+  disconnect();
+  lifetimeGuard_.reset();
+}
+
+void QGrpcVehicleCommandApi::clearPendingHandshake() {
+  if (pendingHandshakeTimer_ != nullptr) {
+    pendingHandshakeTimer_->stop();
+    pendingHandshakeTimer_.clear();
+  }
+
+  if (pendingHandshakeContext_ != nullptr) {
+    pendingHandshakeContext_->deleteLater();
+    pendingHandshakeContext_.clear();
+  }
+}
 
 void QGrpcVehicleCommandApi::attachTelemetryStreamHandlers() {
   if (auto* operationContext = operationContextForStream(telemetryStream_.get());
@@ -577,6 +592,7 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   ++connectAttemptId_;
   disconnect();
   const std::uint64_t attemptId = connectAttemptId_;
+  const std::weak_ptr<int> lifetimeGuard = lifetimeGuard_;
 
   QGrpcChannelOptions channelOptions;
   channel_ = std::make_shared<QGrpcHttp2Channel>(endpoint, channelOptions);
@@ -612,12 +628,17 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   auto handshakeComplete = std::make_shared<bool>(false);
   QPointer<QObject> callbackContext(context);
   const bool hadContext = (context != nullptr);
+  clearPendingHandshake();
   pendingHandshakeContext_ = handshakeContext;
   pendingHandshakeTimer_ = handshakeTimer;
 
   auto finishHandshake = [this, endpoint, callback = std::move(callback), handshakeContext,
-                          handshakeTimer, callbackContext, hadContext, attemptId,
-                          handshakeComplete](CommandResult result, bool accepted) mutable {
+                          handshakeTimer, callbackContext, hadContext, attemptId, handshakeComplete,
+                          lifetimeGuard](CommandResult result, bool accepted) mutable {
+    if (lifetimeGuard.expired()) {
+      return;
+    }
+
     if (attemptId != connectAttemptId_) {
       return;
     }
@@ -762,14 +783,7 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
 
 CommandResult QGrpcVehicleCommandApi::disconnect() {
   ++connectAttemptId_;
-  if (pendingHandshakeTimer_ != nullptr) {
-    pendingHandshakeTimer_->stop();
-    pendingHandshakeTimer_.clear();
-  }
-  if (pendingHandshakeContext_ != nullptr) {
-    pendingHandshakeContext_->deleteLater();
-    pendingHandshakeContext_.clear();
-  }
+  clearPendingHandshake();
   connected_ = false;
   latestTelemetry_.reset();
   if (telemetryStream_ != nullptr) {
