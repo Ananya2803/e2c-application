@@ -631,6 +631,7 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   clearPendingHandshake();
   pendingHandshakeContext_ = handshakeContext;
   pendingHandshakeTimer_ = handshakeTimer;
+  const QPointer<QGrpcServerStream> localStream(telemetryStream_.get());
 
   auto finishHandshake = [this, endpoint, callback = std::move(callback), handshakeContext,
                           handshakeTimer, callbackContext, hadContext, attemptId, handshakeComplete,
@@ -695,8 +696,17 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
       operationContext != nullptr) {
     QObject::connect(
         operationContext, &QGrpcOperationContext::messageReceived, handshakeContext,
-        [this, finishHandshake, endpoint](const QByteArray& payload) mutable {
-          if (telemetryStream_ == nullptr) {
+        [this, finishHandshake, endpoint, attemptId, lifetimeGuard,
+         localStream](const QByteArray& payload) mutable {
+          if (lifetimeGuard.expired()) {
+            return;
+          }
+
+          if (attemptId != connectAttemptId_) {
+            return;
+          }
+
+          if (localStream == nullptr || telemetryStream_.get() != localStream.data()) {
             finishHandshake(makeRejectedResult("The telemetry stream closed before the handshake."),
                             false);
             return;
@@ -728,14 +738,22 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   } else {
     QObject::connect(
         telemetryStream_.get(), &QGrpcServerStream::messageReceived, handshakeContext,
-        [this, finishHandshake, endpoint]() mutable {
-          if (telemetryStream_ == nullptr) {
+        [this, finishHandshake, endpoint, attemptId, lifetimeGuard, localStream]() mutable {
+          if (lifetimeGuard.expired()) {
+            return;
+          }
+
+          if (attemptId != connectAttemptId_) {
+            return;
+          }
+
+          if (localStream == nullptr || telemetryStream_.get() != localStream.data()) {
             finishHandshake(makeRejectedResult("The telemetry stream closed before the handshake."),
                             false);
             return;
           }
 
-          const auto response = telemetryStream_->read<drone::FetchTelemetryStreamResponse>();
+          const auto response = localStream->read<drone::FetchTelemetryStreamResponse>();
           if (!response.has_value()) {
             finishHandshake(makeTelemetryDegradedResult(endpoint), true);
             return;
