@@ -608,9 +608,10 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
   auto* handshakeTimer = new QTimer(handshakeContext);
   handshakeTimer->setSingleShot(true);
   auto handshakeComplete = std::make_shared<bool>(false);
+  QPointer<QObject> callbackContext(context);
 
   auto finishHandshake = [this, endpoint, callback = std::move(callback), handshakeContext,
-                          handshakeTimer,
+                          handshakeTimer, callbackContext,
                           handshakeComplete](CommandResult result, bool accepted) mutable {
     if (*handshakeComplete) {
       return;
@@ -619,7 +620,9 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
     *handshakeComplete = true;
     handshakeTimer->stop();
     if (!accepted) {
-      disconnect();
+      connected_ = false;
+      latestTelemetry_.reset();
+      connectedEndpoint_.clear();
     } else {
       connectedEndpoint_ = endpoint.toString().toStdString();
       connected_ = true;
@@ -629,7 +632,14 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
     handshakeContext->deleteLater();
 
     if (callback) {
-      callback(result);
+      if (callbackContext != nullptr) {
+        QTimer::singleShot(0, callbackContext,
+                           [callback = std::move(callback), result = std::move(result)]() mutable {
+                             callback(std::move(result));
+                           });
+      } else {
+        callback(std::move(result));
+      }
     }
   };
 
