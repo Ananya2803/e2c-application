@@ -65,6 +65,8 @@ private slots:
   void decodeTelemetryStreamResponseHandlesEmptyOrTruncatedPayload();
   void decodeTelemetryStreamResponseHandlesMalformedVarint();
   void decodeTelemetryStreamResponseHandlesInvalidWireType();
+  void decodeTelemetryStreamResponseRejectsInvalidFieldNumber();
+  void decodeTelemetryStreamResponseRejectsBareEndGroup();
   void decodeTelemetryStreamResponseRejectsUnknownOnlyPayload();
 };
 
@@ -275,6 +277,22 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesInvalidWireTy
 
   QVERIFY(
       !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(invalidWireType).has_value());
+}
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseRejectsInvalidFieldNumber() {
+  QByteArray invalidFieldNumber;
+  appendKey(invalidFieldNumber, 0, 0);
+  invalidFieldNumber.append('\x01');
+
+  QVERIFY(
+      !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(invalidFieldNumber).has_value());
+}
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseRejectsBareEndGroup() {
+  QByteArray bareEndGroup;
+  appendKey(bareEndGroup, 1, 4);
+
+  QVERIFY(!e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(bareEndGroup).has_value());
 }
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseRejectsUnknownOnlyPayload() {

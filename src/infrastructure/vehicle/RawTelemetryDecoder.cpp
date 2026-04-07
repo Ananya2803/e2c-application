@@ -13,6 +13,8 @@ namespace {
 
 using application::vehicle::TelemetrySnapshot;
 
+constexpr std::uint64_t kMaxFieldNumber = 0x1fffffffULL;
+
 bool checkedIntCast(std::uint64_t value, int& out) {
   if (value > static_cast<std::uint64_t>(std::numeric_limits<int>::max())) {
     return false;
@@ -43,6 +45,22 @@ bool readVarint(QByteArrayView data, qsizetype& offset, std::uint64_t& value) {
   }
 
   return false;
+}
+
+bool readKey(QByteArrayView data, qsizetype& offset, int& fieldNumber, int& wireType) {
+  std::uint64_t key = 0;
+  if (!readVarint(data, offset, key)) {
+    return false;
+  }
+
+  const std::uint64_t rawFieldNumber = key >> 3U;
+  if (rawFieldNumber == 0 || rawFieldNumber > kMaxFieldNumber) {
+    return false;
+  }
+
+  fieldNumber = static_cast<int>(rawFieldNumber);
+  wireType = static_cast<int>(key & 0x07U);
+  return true;
 }
 
 bool readLengthDelimited(QByteArrayView data, qsizetype& offset, QByteArrayView& value) {
@@ -112,13 +130,11 @@ bool skipField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& of
   }
   case 3:
     while (offset < data.size()) {
-      std::uint64_t nestedKey = 0;
-      if (!readVarint(data, offset, nestedKey)) {
+      int nestedFieldNumber = 0;
+      int nestedWireType = 0;
+      if (!readKey(data, offset, nestedFieldNumber, nestedWireType)) {
         return false;
       }
-
-      const int nestedFieldNumber = static_cast<int>(nestedKey >> 3U);
-      const int nestedWireType = static_cast<int>(nestedKey & 0x07U);
       if (nestedWireType == 4) {
         return nestedFieldNumber == fieldNumber;
       }
@@ -129,7 +145,7 @@ bool skipField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& of
     }
     return false;
   case 4:
-    return true;
+    return false;
   case 5: {
     std::uint32_t ignored = 0;
     return readFixed32(data, offset, ignored);
@@ -154,13 +170,11 @@ bool skipMismatchedField(int fieldNumber, int wireType, QByteArrayView data, qsi
 bool parsePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     std::uint32_t fixed32 = 0;
     switch (fieldNumber) {
@@ -238,13 +252,11 @@ bool parsePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
 bool parseSpeed(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     if (wireType != 5) {
       if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
@@ -286,13 +298,11 @@ bool parseSpeed(QByteArrayView data, TelemetrySnapshot& snapshot) {
 bool parseBattery(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     if (wireType != 5) {
       if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
@@ -320,13 +330,11 @@ bool parseBattery(QByteArrayView data, TelemetrySnapshot& snapshot) {
 bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     if (fieldNumber == 1 || fieldNumber == 2) {
       QByteArrayView bytes;
@@ -377,13 +385,11 @@ bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
 bool parseAttitude(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     if (fieldNumber < 1 || fieldNumber > 3) {
       if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
@@ -420,13 +426,11 @@ bool parseAttitude(QByteArrayView data, TelemetrySnapshot& snapshot) {
 bool parseStatusMessage(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     if (fieldNumber == 1) {
       if (wireType != 0) {
@@ -475,13 +479,11 @@ bool parseStatusMessage(QByteArrayView data, TelemetrySnapshot& snapshot) {
 bool parseLinkStatus(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     if (fieldNumber < 1 || fieldNumber > 3) {
       if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
@@ -525,13 +527,11 @@ bool parseLinkStatus(QByteArrayView data, TelemetrySnapshot& snapshot) {
 bool parseHomePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     if (fieldNumber == 4) {
       std::uint64_t value = 0;
@@ -577,13 +577,11 @@ bool parseHomePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
 bool parseTelemetry(QByteArrayView data, TelemetrySnapshot& snapshot) {
   qsizetype offset = 0;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return false;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     switch (fieldNumber) {
     case 1:
@@ -690,13 +688,11 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
   qsizetype offset = 0;
   bool sawKnownField = false;
   while (offset < data.size()) {
-    std::uint64_t key = 0;
-    if (!readVarint(data, offset, key)) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
       return std::nullopt;
     }
-
-    const int fieldNumber = static_cast<int>(key >> 3U);
-    const int wireType = static_cast<int>(key & 0x07U);
 
     switch (fieldNumber) {
     case 1: {
