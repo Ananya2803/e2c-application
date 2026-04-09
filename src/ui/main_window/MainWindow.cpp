@@ -613,6 +613,10 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
     return;
   }
 
+  if (!assetPanel_->removeAsset(asset)) {
+    return;
+  }
+
   std::optional<application::vehicle::CommandResult> disconnectResult;
   if (connection != nullptr && connection->api != nullptr) {
     disconnectResult = connection->api->disconnect();
@@ -636,12 +640,6 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
 
   if (mapWorkspacePanel_ != nullptr) {
     mapWorkspacePanel_->removeAsset(asset);
-  }
-
-  if (!assetPanel_->removeAsset(asset)) {
-    updateLinkStatus();
-    refreshTelemetryPanel();
-    return;
   }
 
   if (missionSidebar_ != nullptr) {
