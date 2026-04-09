@@ -43,16 +43,6 @@ struct MissionStartOperationState {
   bool finished = false;
 };
 
-bool assetLinksMatch(const models::AssetLink& lhs, const models::AssetLink& rhs) {
-  if (!lhs.id.isEmpty() && !rhs.id.isEmpty()) {
-    return lhs.id == rhs.id;
-  }
-
-  return lhs.callsign == rhs.callsign && lhs.assetTypeId == rhs.assetTypeId &&
-         lhs.sysId == rhs.sysId && lhs.linkType == rhs.linkType && lhs.targetIp == rhs.targetIp &&
-         lhs.port == rhs.port;
-}
-
 QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
