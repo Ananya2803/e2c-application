@@ -830,8 +830,18 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
                                      .toStdString()});
     });
 
-    auto startMissionAfterPreparation = [this, connection, operation, beginMissionStartStep,
-                                         finishMissionStart, asset]() mutable {
+    auto liveConnectionForAsset = [this, asset]() -> AssetConnection* {
+      auto* liveConnection = findConnection(asset);
+      if (liveConnection == nullptr || liveConnection->api == nullptr) {
+        return nullptr;
+      }
+
+      return liveConnection;
+    };
+
+    auto startMissionAfterPreparation = [this, operation, beginMissionStartStep,
+                                         liveConnectionForAsset, finishMissionStart,
+                                         asset]() mutable {
       if (operation->finished || operation->cancelled) {
         return;
       }
@@ -840,8 +850,13 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
         return;
       }
 
+      AssetConnection* liveConnection = liveConnectionForAsset();
+      if (liveConnection == nullptr) {
+        return;
+      }
+
       beginMissionStartStep("starting mission");
-      connection->api->startMissionAsync(
+      liveConnection->api->startMissionAsync(
           this, [this, asset, operation,
                  finishMissionStart](const application::vehicle::CommandResult& result) mutable {
             if (operation->finished || operation->cancelled) {
@@ -876,7 +891,7 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
       }
     }
 
-    auto ensureLoiterAndStart = [this, asset, connection, operation, requiresLoiter,
+    auto ensureLoiterAndStart = [this, asset, operation, requiresLoiter, liveConnectionForAsset,
                                  beginMissionStartStep, startMissionAfterPreparation,
                                  finishMissionStart]() mutable {
       if (operation->finished || operation->cancelled) {
@@ -892,8 +907,13 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
         return;
       }
 
+      AssetConnection* liveConnection = liveConnectionForAsset();
+      if (liveConnection == nullptr) {
+        return;
+      }
+
       beginMissionStartStep("switching to loiter");
-      connection->api->setHoldModeAsync(
+      liveConnection->api->setHoldModeAsync(
           this, [this, asset, operation, startMissionAfterPreparation,
                  finishMissionStart](const application::vehicle::CommandResult& result) mutable {
             if (operation->finished || operation->cancelled) {
