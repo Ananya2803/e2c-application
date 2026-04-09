@@ -713,6 +713,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 
   const auto finishCommand = [this, asset,
                               commandLabel](const application::vehicle::CommandResult& result) {
+    if (!hasAssetConnection(asset)) {
+      return;
+    }
+
     showCommandResult(commandLabel, asset, result);
     if (result.accepted) {
       refreshTelemetryPanel();
@@ -759,6 +763,18 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
     finishMissionStart = [this, asset, commandLabel,
                           operation](const application::vehicle::CommandResult& result) {
       if (operation->finished) {
+        return;
+      }
+
+      if (!hasAssetConnection(asset)) {
+        operation->finished = true;
+        if (operation->timeoutTimer != nullptr) {
+          operation->timeoutTimer->stop();
+        }
+        if (operation->progressDialog != nullptr) {
+          operation->progressDialog->close();
+          operation->progressDialog->deleteLater();
+        }
         return;
       }
 
@@ -815,16 +831,24 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
     });
 
     auto startMissionAfterPreparation = [this, connection, operation, beginMissionStartStep,
-                                         finishMissionStart]() mutable {
+                                         finishMissionStart, asset]() mutable {
       if (operation->finished || operation->cancelled) {
+        return;
+      }
+
+      if (!hasAssetConnection(asset)) {
         return;
       }
 
       beginMissionStartStep("starting mission");
       connection->api->startMissionAsync(
-          this, [operation,
+          this, [this, asset, operation,
                  finishMissionStart](const application::vehicle::CommandResult& result) mutable {
             if (operation->finished || operation->cancelled) {
+              return;
+            }
+
+            if (!hasAssetConnection(asset)) {
               return;
             }
 
@@ -859,6 +883,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
         return;
       }
 
+      if (!hasAssetConnection(asset)) {
+        return;
+      }
+
       if (!requiresLoiter) {
         startMissionAfterPreparation();
         return;
@@ -869,6 +897,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
           this, [this, asset, operation, startMissionAfterPreparation,
                  finishMissionStart](const application::vehicle::CommandResult& result) mutable {
             if (operation->finished || operation->cancelled) {
+              return;
+            }
+
+            if (!hasAssetConnection(asset)) {
               return;
             }
 
@@ -899,6 +931,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
             return;
           }
 
+          if (!hasAssetConnection(asset)) {
+            return;
+          }
+
           if (!result.accepted) {
             finishMissionStart({false, QString("Failed to take off before mission start: %1")
                                            .arg(QString::fromStdString(result.message))
@@ -915,6 +951,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
   if (actionId == "clearQueue") {
     connection->api->deleteMissionAsync(
         this, [this, asset, commandLabel](const application::vehicle::CommandResult& result) {
+          if (!hasAssetConnection(asset)) {
+            return;
+          }
+
           if (result.accepted && !asset.id.isEmpty()) {
             uploadedMissionStatesByAssetId_.remove(asset.id);
             refreshMissionDraftOverlay();
@@ -940,6 +980,10 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
     connection->api->setHomeAsync(homePosition, this,
                                   [this, asset, homePosition, finishCommand](
                                       const application::vehicle::CommandResult& result) {
+                                    if (!hasAssetConnection(asset)) {
+                                      return;
+                                    }
+
                                     if (result.accepted && mapWorkspacePanel_ != nullptr) {
                                       mapWorkspacePanel_->setAssetHomeLocation(
                                           asset, homePosition.latitude, homePosition.longitude);
@@ -998,6 +1042,10 @@ void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& 
 
   const auto finishModeChange = [this, asset,
                                  mode](const application::vehicle::CommandResult& result) {
+    if (!hasAssetConnection(asset)) {
+      return;
+    }
+
     showCommandResult(mode, asset, result);
     if (result.accepted) {
       refreshTelemetryPanel();
@@ -1090,6 +1138,10 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
     connection->api->setHomeAsync(
         {latitude, longitude, *altitudeMeters}, this,
         [this, asset, latitude, longitude](const application::vehicle::CommandResult& result) {
+          if (!hasAssetConnection(asset)) {
+            return;
+          }
+
           if (result.accepted && mapWorkspacePanel_ != nullptr) {
             mapWorkspacePanel_->setAssetHomeLocation(asset, latitude, longitude);
           }
@@ -1240,6 +1292,17 @@ void MainWindow::handleMissionUploadRequested() {
         pendingUpload.missionItems, this,
         [this, uploadState, pendingUpload,
          finalizeUploads](application::vehicle::CommandResult result) mutable {
+          if (!hasAssetConnection(pendingUpload.assetId)) {
+            ++uploadState->completedCount;
+            if (uploadState->progressDialog != nullptr) {
+              uploadState->progressDialog->setValue(uploadState->completedCount);
+            }
+            if (uploadState->completedCount >= uploadState->totalCount) {
+              finalizeUploads();
+            }
+            return;
+          }
+
           if (result.accepted) {
             uploadedMissionStatesByAssetId_.insert(
                 pendingUpload.assetId, UploadedMissionState{uploadState->missionTitle,
@@ -1393,6 +1456,10 @@ void MainWindow::sendGotoLocation(const models::AssetLink& asset, double latitud
   connection->api->gotoLocationAsync(
       {latitude, longitude, altitudeMeters}, this,
       [this, asset](const application::vehicle::CommandResult& result) {
+        if (!hasAssetConnection(asset)) {
+          return;
+        }
+
         showCommandResult("Goto Location", asset, result);
         if (result.accepted) {
           refreshTelemetryPanel();
@@ -1453,6 +1520,22 @@ void MainWindow::refreshTelemetryPanel() {
 
   updateLinkStatus();
   rightSidebar_->setTelemetry(*telemetry);
+}
+
+bool MainWindow::hasAssetConnection(const models::AssetLink& asset) const {
+  return findConnection(asset) != nullptr;
+}
+
+bool MainWindow::hasAssetConnection(const QString& assetId) const {
+  if (assetId.isEmpty()) {
+    return false;
+  }
+
+  const auto assetConnectionIt = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
+                                              [&assetId](const AssetConnection& assetConnection) {
+                                                return assetConnection.asset.id == assetId;
+                                              });
+  return assetConnectionIt != assetConnections_.cend();
 }
 
 MainWindow::AssetConnection* MainWindow::findConnection(const models::AssetLink& asset) {

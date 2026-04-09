@@ -62,6 +62,8 @@ private:
   void refreshMissionDraftOverlay();
   void refreshMissionQueuePanel();
   void refreshTelemetryPanel();
+  bool hasAssetConnection(const models::AssetLink& asset) const;
+  bool hasAssetConnection(const QString& assetId) const;
   AssetConnection* findConnection(const models::AssetLink& asset);
   const AssetConnection* findConnection(const models::AssetLink& asset) const;
   void showCommandResult(const QString& commandLabel, const models::AssetLink& asset,
