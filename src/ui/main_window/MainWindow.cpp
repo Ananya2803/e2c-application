@@ -921,6 +921,14 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
             }
 
             if (!hasAssetConnection(asset)) {
+              operation->finished = true;
+              if (operation->timeoutTimer != nullptr) {
+                operation->timeoutTimer->stop();
+              }
+              if (operation->progressDialog != nullptr) {
+                operation->progressDialog->close();
+                operation->progressDialog->deleteLater();
+              }
               return;
             }
 
@@ -952,6 +960,14 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
           }
 
           if (!hasAssetConnection(asset)) {
+            operation->finished = true;
+            if (operation->timeoutTimer != nullptr) {
+              operation->timeoutTimer->stop();
+            }
+            if (operation->progressDialog != nullptr) {
+              operation->progressDialog->close();
+              operation->progressDialog->deleteLater();
+            }
             return;
           }
 
