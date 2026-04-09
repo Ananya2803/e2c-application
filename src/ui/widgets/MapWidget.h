@@ -21,6 +21,7 @@ public:
 
   void setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
                         double longitude, std::optional<double> headingDeg = std::nullopt);
+  void removeAsset(const QString& assetId);
   void setAssetHomeLocation(const QString& assetId, const QString& callsign, double latitude,
                             double longitude);
   void clearAssetHomeLocation(const QString& assetId);

@@ -72,6 +72,23 @@ void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double 
   mapWidget_->setAssetLocation(asset.id, asset.callsign, latitude, longitude, headingDeg);
 }
 
+void MapWorkspacePanel::removeAsset(const models::AssetLink& asset) {
+  if (asset.id.isEmpty()) {
+    return;
+  }
+
+  gotoTargetStates_.remove(asset.id);
+  if (selectedAsset_.has_value() && selectedAsset_->id == asset.id) {
+    selectedAsset_.reset();
+  }
+
+  if (mapWidget_ == nullptr) {
+    return;
+  }
+
+  mapWidget_->removeAsset(asset.id);
+}
+
 void MapWorkspacePanel::setAssetHomeLocation(const models::AssetLink& asset, double latitude,
                                              double longitude) {
   if (mapWidget_ == nullptr || asset.id.isEmpty()) {

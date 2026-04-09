@@ -421,6 +421,8 @@ QWidget* MainWindow::buildWorkspace() {
 
   connect(assetPanel_, &panels::AssetRosterPanel::addAssetRequested, this,
           &MainWindow::showAddAssetDialog);
+  connect(assetPanel_, &panels::AssetRosterPanel::removeAssetRequested, this,
+          &MainWindow::removeAsset);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar_,
           &panels::RightSidebar::setSelectedAsset);
   if (mapWorkspacePanel_ != nullptr) {
@@ -602,6 +604,71 @@ void MainWindow::showAddAssetDialog() {
   assetConnections_.push_back({asset, nullptr});
   updateLinkStatus();
   refreshTelemetryPanel();
+}
+
+void MainWindow::removeAsset(const models::AssetLink& asset) {
+  if (assetPanel_ == nullptr) {
+    return;
+  }
+
+  AssetConnection* connection = findConnection(asset);
+  const bool hadCommandLink = connection != nullptr && connection->api != nullptr;
+  const QString assetLabel = asset.callsign.trimmed().isEmpty() ? asset.id : asset.callsign;
+  const QString prompt =
+      hadCommandLink ? QString("Disconnect %1 and remove it from the asset roster?").arg(assetLabel)
+                     : QString("Remove %1 from the asset roster?").arg(assetLabel);
+  if (QMessageBox::question(this, hadCommandLink ? "Disconnect Asset" : "Remove Asset", prompt,
+                            QMessageBox::Yes | QMessageBox::Cancel,
+                            QMessageBox::Cancel) != QMessageBox::Yes) {
+    return;
+  }
+
+  std::optional<application::vehicle::CommandResult> disconnectResult;
+  if (connection != nullptr && connection->api != nullptr) {
+    disconnectResult = connection->api->disconnect();
+  }
+
+  assetConnections_.erase(std::remove_if(assetConnections_.begin(), assetConnections_.end(),
+                                         [&asset](const AssetConnection& assetConnection) {
+                                           return assetLinksMatch(assetConnection.asset, asset);
+                                         }),
+                          assetConnections_.end());
+  uploadedMissionStatesByAssetId_.remove(asset.id);
+
+  if (pendingHomePointSelectionAsset_.has_value() &&
+      assetLinksMatch(*pendingHomePointSelectionAsset_, asset)) {
+    pendingHomePointSelectionAsset_.reset();
+  }
+  if (pendingGotoLocationSelectionAsset_.has_value() &&
+      assetLinksMatch(*pendingGotoLocationSelectionAsset_, asset)) {
+    pendingGotoLocationSelectionAsset_.reset();
+  }
+
+  if (mapWorkspacePanel_ != nullptr) {
+    mapWorkspacePanel_->removeAsset(asset);
+  }
+
+  if (!assetPanel_->removeAsset(asset)) {
+    updateLinkStatus();
+    refreshTelemetryPanel();
+    return;
+  }
+
+  if (missionSidebar_ != nullptr) {
+    missionSidebar_->setAvailableAssets(assetPanel_->assets());
+  }
+
+  refreshMissionDraftOverlay();
+  refreshMissionQueuePanel();
+  refreshTelemetryPanel();
+  updateLinkStatus();
+
+  if (disconnectResult.has_value() && !disconnectResult->accepted) {
+    QMessageBox::warning(
+        this, "Disconnect Warning",
+        QString("Removed %1 from the roster, but the disconnect request reported: %2")
+            .arg(assetLabel, QString::fromStdString(disconnectResult->message)));
+  }
 }
 
 void MainWindow::handleControlAction(const QString& actionId, const models::AssetLink& asset) {
