@@ -9,6 +9,7 @@
 #include <vector>
 
 class QListWidget;
+class QPushButton;
 class QTabBar;
 
 /**
@@ -64,6 +65,7 @@ public:
   explicit AssetRosterPanel(QWidget* parent = nullptr);
 
   void addAsset(const models::AssetLink& asset);
+  bool removeAsset(const models::AssetLink& asset);
   // The returned reference aliases `assets_` and is only safe to use within the
   // current full-expression. Callers must not retain it across `addAsset()`,
   // which may reallocate the underlying vector.
@@ -75,6 +77,7 @@ protected:
 
 signals:
   void addAssetRequested();
+  void removeAssetRequested(const models::AssetLink& asset);
   void selectedAssetChanged(const models::AssetLink& asset);
   void selectedAssetCleared();
 
@@ -83,8 +86,10 @@ private:
   void notifySelectionChanged();
   void refreshAssetList(const QString& assetTypeId = QString());
   void setSelectedAssetIndex(int assetIndex);
+  void updateActionButtonState();
 
   QListWidget* assetList_ = nullptr;
+  QPushButton* removeAssetButton_ = nullptr;
   QTabBar* filterTabs_ = nullptr;
   QString currentFilterAssetTypeId_;
   std::vector<models::AssetLink> assets_;

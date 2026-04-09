@@ -19,6 +19,8 @@
 #include <QVBoxLayout>
 #include <QUuid>
 
+#include <algorithm>
+
 namespace e2c::ui::panels {
 
 namespace {
@@ -89,6 +91,29 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   });
   rosterLayout->addWidget(assetList_, 1);
 
+  auto* actionRow = new QHBoxLayout;
+  actionRow->setContentsMargins(0, 0, 0, 0);
+  actionRow->setSpacing(theme::kPanelContentSpacing);
+
+  removeAssetButton_ = new QPushButton("Disconnect / Remove", this);
+  removeAssetButton_->setObjectName("removeAssetButton");
+  removeAssetButton_->setAutoDefault(false);
+  removeAssetButton_->setDefault(false);
+  removeAssetButton_->setFixedHeight(theme::kPrimaryButtonHeight);
+  removeAssetButton_->setEnabled(false);
+#ifdef Q_OS_MAC
+  removeAssetButton_->setAttribute(Qt::WA_MacNormalSize, true);
+#endif
+  connect(removeAssetButton_, &QPushButton::clicked, this, [this]() {
+    const auto asset = selectedAsset();
+    if (!asset.has_value()) {
+      return;
+    }
+
+    emit removeAssetRequested(*asset);
+  });
+  actionRow->addWidget(removeAssetButton_);
+
   auto* addAssetButton = new QPushButton("Add New Asset", this);
   addAssetButton->setObjectName("addAssetButton");
   addAssetButton->setAutoDefault(false);
@@ -99,13 +124,15 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 #endif
 
   connect(addAssetButton, &QPushButton::clicked, this, &AssetRosterPanel::addAssetRequested);
+  actionRow->addWidget(addAssetButton);
 
   layout->addWidget(titleLabel);
   layout->addWidget(rosterBox, 1);
-  layout->addWidget(addAssetButton);
+  layout->addLayout(actionRow);
 
   filterTabs_->setCurrentIndex(0);
   refreshAssetList();
+  updateActionButtonState();
 }
 
 /**
@@ -133,7 +160,42 @@ void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
 
   selectedAssetIndex_ = 0;
   refreshAssetList(QString());
+  updateActionButtonState();
   notifySelectionChanged();
+}
+
+bool AssetRosterPanel::removeAsset(const models::AssetLink& asset) {
+  const auto assetIt = std::find_if(assets_.cbegin(), assets_.cend(),
+                                    [&asset](const models::AssetLink& existingAsset) {
+                                      return assetLinksMatch(existingAsset, asset);
+                                    });
+  if (assetIt == assets_.cend()) {
+    return false;
+  }
+
+  const int removedIndex = static_cast<int>(std::distance(assets_.cbegin(), assetIt));
+  assets_.erase(assets_.begin() + removedIndex);
+  pressedAssetIndex_ = -1;
+
+  bool shouldNotifySelection = false;
+  if (selectedAssetIndex_ == removedIndex) {
+    shouldNotifySelection = true;
+    if (assets_.empty()) {
+      selectedAssetIndex_ = -1;
+    } else if (removedIndex >= static_cast<int>(assets_.size())) {
+      selectedAssetIndex_ = static_cast<int>(assets_.size()) - 1;
+    }
+  } else if (selectedAssetIndex_ > removedIndex) {
+    --selectedAssetIndex_;
+  }
+
+  refreshAssetList(currentFilterAssetTypeId_);
+  updateActionButtonState();
+  if (shouldNotifySelection && (selectedAssetIndex_ != -1 || assets_.empty())) {
+    notifySelectionChanged();
+  }
+
+  return true;
 }
 
 const std::vector<models::AssetLink>& AssetRosterPanel::assets() const {
@@ -198,6 +260,7 @@ void AssetRosterPanel::clearSelectedAssetIndex() {
   }
 
   selectedAssetIndex_ = -1;
+  updateActionButtonState();
   notifySelectionChanged();
 }
 
@@ -245,6 +308,7 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
     assetList_->setCurrentItem(nullptr);
     pressedAssetIndex_ = -1;
     selectedAssetIndex_ = -1;
+    updateActionButtonState();
     if (hadSelection) {
       notifySelectionChanged();
     }
@@ -277,6 +341,15 @@ void AssetRosterPanel::setSelectedAssetIndex(int assetIndex) {
   }
 
   selectedAssetIndex_ = assetIndex;
+  updateActionButtonState();
   notifySelectionChanged();
+}
+
+void AssetRosterPanel::updateActionButtonState() {
+  if (removeAssetButton_ == nullptr) {
+    return;
+  }
+
+  removeAssetButton_->setEnabled(selectedAsset().has_value());
 }
 } // namespace e2c::ui::panels

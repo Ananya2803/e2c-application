@@ -53,6 +53,7 @@ private:
   void showAddAssetDialog();
   void handleControlAction(const QString& actionId, const models::AssetLink& asset);
   void handleModeChange(const QString& mode, const models::AssetLink& asset);
+  void removeAsset(const models::AssetLink& asset);
   void handleMapWaypointPlotted(double latitude, double longitude);
   void handleMapPlotModeChanged(bool enabled);
   void handleMissionUploadRequested();
@@ -61,6 +62,8 @@ private:
   void refreshMissionDraftOverlay();
   void refreshMissionQueuePanel();
   void refreshTelemetryPanel();
+  bool hasAssetConnection(const models::AssetLink& asset) const;
+  bool hasAssetConnection(const QString& assetId) const;
   AssetConnection* findConnection(const models::AssetLink& asset);
   const AssetConnection* findConnection(const models::AssetLink& asset) const;
   void showCommandResult(const QString& commandLabel, const models::AssetLink& asset,

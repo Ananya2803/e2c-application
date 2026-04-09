@@ -29,6 +29,16 @@ struct AssetLink {
   QString id;
 };
 
+inline bool assetLinksMatch(const AssetLink& lhs, const AssetLink& rhs) {
+  if (!lhs.id.isEmpty() && !rhs.id.isEmpty()) {
+    return lhs.id == rhs.id;
+  }
+
+  return lhs.callsign == rhs.callsign && lhs.assetTypeId == rhs.assetTypeId &&
+         lhs.sysId == rhs.sysId && lhs.linkType == rhs.linkType && lhs.targetIp == rhs.targetIp &&
+         lhs.port == rhs.port;
+}
+
 } // namespace e2c::ui::models
 
 Q_DECLARE_METATYPE(e2c::ui::models::AssetLink)

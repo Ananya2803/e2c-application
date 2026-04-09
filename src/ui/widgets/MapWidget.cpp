@@ -727,6 +727,37 @@ QString buildMapHtml(double latitude, double longitude) {
         homeLayer.removeLayer(markerEntry.marker);
         homeMarkers.delete(assetId);
       };
+      window.removeAsset = (assetId) => {
+        if (!assetId) {
+          return;
+        }
+
+        if (assetAnimationFrameIds.has(assetId)) {
+          cancelAnimationFrame(assetAnimationFrameIds.get(assetId));
+          assetAnimationFrameIds.delete(assetId);
+        }
+
+        if (assetMarkers.has(assetId)) {
+          const markerEntry = assetMarkers.get(assetId);
+          map.removeLayer(markerEntry.marker);
+          assetMarkers.delete(assetId);
+        }
+
+        if (homeMarkers.has(assetId)) {
+          const markerEntry = homeMarkers.get(assetId);
+          homeLayer.removeLayer(markerEntry.marker);
+          homeMarkers.delete(assetId);
+        }
+
+        clearGotoTarget(assetId, false);
+
+        if (activeAssetId === assetId) {
+          activeAssetId = null;
+          hasActiveAsset = false;
+          refreshGotoTargetInteractivity();
+          updateRoutePath();
+        }
+      };
 
       window.zoomMapIn = () => map.zoomIn();
       window.zoomMapOut = () => map.zoomOut();
@@ -892,6 +923,24 @@ void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign
 
   if (mapReady_) {
     syncAssetLocation(assetId);
+  }
+}
+
+void MapWidget::removeAsset(const QString& assetId) {
+  if (assetId.isEmpty()) {
+    return;
+  }
+
+  assetMarkerStates_.remove(assetId);
+  homeMarkerStates_.remove(assetId);
+  gotoTargetStates_.remove(assetId);
+  if (activeAssetId_ == assetId) {
+    activeAssetId_.clear();
+    hasActiveAsset_ = false;
+  }
+
+  if (mapReady_) {
+    runMapScript(QStringLiteral("window.removeAsset(%1);").arg(toJsStringLiteral(assetId)));
   }
 }
 
