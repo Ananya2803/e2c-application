@@ -23,6 +23,15 @@ class QVBoxLayout;
 
 namespace e2c::ui::panels {
 
+struct MissionLibraryEntry {
+  QString id;
+  QString title;
+  QString assetTypeId;
+  QString assetTypeLabel;
+  QString summary;
+  QString detail;
+};
+
 struct MissionDraftWaypoint {
   QString commandId = "waypoint";
   double altitudeMeters = 50.0;
@@ -48,6 +57,7 @@ public:
   explicit MissionSidebar(QWidget* parent = nullptr);
 
   void setAvailableAssets(const std::vector<models::AssetLink>& assets);
+  void setMissionTemplates(QVector<MissionLibraryEntry> missionTemplates);
   bool isEditingMission() const;
   bool isPlotModeEnabled() const;
   void setPlotModeEnabled(bool enabled);
@@ -60,15 +70,6 @@ signals:
   void uploadRequested();
 
 private:
-  struct MissionTemplate {
-    QString id;
-    QString title;
-    QString assetTypeId;
-    QString assetTypeLabel;
-    QString summary;
-    QString detail;
-  };
-
   void buildLibraryPage();
   void buildEditorPage();
   void rebuildLibraryCards();
@@ -79,7 +80,7 @@ private:
   void refreshWaypointEditor();
   void refreshPlotToggleButton();
   void setSelectedWaypointIndex(int index);
-  void openTemplate(const MissionTemplate& missionTemplate);
+  void openTemplate(const MissionLibraryEntry& missionTemplate);
   void openBlankMission();
   void closeEditor();
   void saveDraftToLibrary();
@@ -90,6 +91,7 @@ private:
   QWidget* editorPage_ = nullptr;
   QTabBar* filterTabs_ = nullptr;
   QVBoxLayout* missionListLayout_ = nullptr;
+  QLabel* missionEmptyStateLabel_ = nullptr;
   QVector<QWidget*> missionCards_;
   QPushButton* createMissionButton_ = nullptr;
   QPushButton* backButton_ = nullptr;
@@ -114,7 +116,7 @@ private:
   QPushButton* saveMissionButton_ = nullptr;
   QPushButton* uploadMissionButton_ = nullptr;
   QHash<QString, QCheckBox*> assetAssignmentCheckboxes_;
-  QVector<MissionTemplate> missionTemplates_;
+  QVector<MissionLibraryEntry> missionTemplates_;
   std::vector<models::AssetLink> availableAssets_;
   QVector<MissionDraftWaypoint> draftWaypoints_;
   QString currentTemplateId_;

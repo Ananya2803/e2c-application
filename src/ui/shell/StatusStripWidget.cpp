@@ -6,6 +6,8 @@
 #include <QHBoxLayout>
 #include <QLabel>
 
+#include <algorithm>
+
 namespace e2c::ui::shell {
 
 namespace {
@@ -37,18 +39,26 @@ StatusStripWidget::StatusStripWidget(QWidget* parent) : QWidget(parent) {
 
   auto* healthIndicator = makeSegmentLabel("•", this);
   auto* systemLabel = makeSegmentLabel("System nominal", this);
-  auto* assetsLabel = makeSegmentLabel("Assets: 3", this);
+  assetsLabel_ = makeSegmentLabel("Assets: 0", this);
   auto* statusLabel = makeSegmentLabel("System initialization complete", this);
   auto* buildLabel = makeSegmentLabel("E2C shell", this);
 
   layout->addWidget(healthIndicator);
   layout->addWidget(systemLabel);
   layout->addWidget(makeSeparator(this));
-  layout->addWidget(assetsLabel);
+  layout->addWidget(assetsLabel_);
   layout->addWidget(makeSeparator(this));
   layout->addWidget(statusLabel, 1);
   layout->addStretch();
   layout->addWidget(buildLabel);
+}
+
+void StatusStripWidget::setAssetCount(int assetCount) {
+  if (assetsLabel_ == nullptr) {
+    return;
+  }
+
+  assetsLabel_->setText(QString("Assets: %1").arg(std::max(assetCount, 0)));
 }
 
 } // namespace e2c::ui::shell

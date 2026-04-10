@@ -20,26 +20,11 @@
 #include <QUuid>
 
 #include <algorithm>
+#include <utility>
 
 namespace e2c::ui::panels {
 
-namespace {
-std::vector<models::AssetLink> seedAssets() {
-  return {
-      {"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "seed-uav-varuna"},
-      {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "seed-afib-01"},
-      {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "seed-auv-bel-01"},
-  };
-}
-
-} // namespace
-
 AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
-  assets_ = seedAssets();
-  if (!assets_.empty()) {
-    selectedAssetIndex_ = 0;
-  }
-
   setFixedWidth(300);
 
   auto* layout = new QVBoxLayout(this);
@@ -91,6 +76,11 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   });
   rosterLayout->addWidget(assetList_, 1);
 
+  emptyStateLabel_ = new QLabel("No assets connected yet. Add one to get started.", rosterBox);
+  emptyStateLabel_->setObjectName("assetRosterEmptyStateLabel");
+  emptyStateLabel_->setWordWrap(true);
+  rosterLayout->addWidget(emptyStateLabel_);
+
   auto* actionRow = new QHBoxLayout;
   actionRow->setContentsMargins(0, 0, 0, 0);
   actionRow->setSpacing(theme::kPanelContentSpacing);
@@ -135,6 +125,15 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   updateActionButtonState();
 }
 
+void AssetRosterPanel::setAssets(std::vector<models::AssetLink> assets) {
+  assets_ = std::move(assets);
+  selectedAssetIndex_ = assets_.empty() ? -1 : 0;
+  refreshAssetList(currentFilterAssetTypeId_);
+  updateActionButtonState();
+  emit assetCountChanged(static_cast<int>(assets_.size()));
+  notifySelectionChanged();
+}
+
 /**
  * @brief Adds an asset to the roster and refreshes the visible asset list.
  *
@@ -161,6 +160,7 @@ void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
   selectedAssetIndex_ = 0;
   refreshAssetList(QString());
   updateActionButtonState();
+  emit assetCountChanged(static_cast<int>(assets_.size()));
   notifySelectionChanged();
 }
 
@@ -191,6 +191,7 @@ bool AssetRosterPanel::removeAsset(const models::AssetLink& asset) {
 
   refreshAssetList(currentFilterAssetTypeId_);
   updateActionButtonState();
+  emit assetCountChanged(static_cast<int>(assets_.size()));
   if (shouldNotifySelection && (selectedAssetIndex_ != -1 || assets_.empty())) {
     notifySelectionChanged();
   }
@@ -300,6 +301,10 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
     if (index == selectedAssetIndex_) {
       selectedItem = item;
     }
+  }
+
+  if (emptyStateLabel_ != nullptr) {
+    emptyStateLabel_->setVisible(assetList_->count() == 0);
   }
 
   if (selectedItem == nullptr) {
