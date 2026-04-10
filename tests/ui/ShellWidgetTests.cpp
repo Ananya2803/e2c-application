@@ -27,6 +27,38 @@
 #include <QTabWidget>
 #include <QtTest/QtTest>
 
+namespace {
+
+std::vector<e2c::ui::models::AssetLink> buildDefaultAssets() {
+  return {{"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "uav-varuna"},
+          {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"},
+          {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "auv-bel-01"}};
+}
+
+std::vector<e2c::ui::models::AssetLink>
+buildAssetsById(std::initializer_list<const char*> assetIds) {
+  auto assets = buildDefaultAssets();
+  assets.erase(std::remove_if(assets.begin(), assets.end(),
+                              [&assetIds](const e2c::ui::models::AssetLink& asset) {
+                                return std::none_of(
+                                    assetIds.begin(), assetIds.end(),
+                                    [&asset](const char* assetId) { return asset.id == assetId; });
+                              }),
+               assets.end());
+  return assets;
+}
+
+e2c::ui::panels::MissionLibraryEntry makeNewTacticalRouteTemplate() {
+  return {"new-tactical-route",
+          "New Tactical Route",
+          "uav",
+          "UAV",
+          "3 waypoints",
+          "Low-friction patrol draft for the current aerial asset package."};
+}
+
+} // namespace
+
 class ShellWidgetTests : public QObject {
   Q_OBJECT
 
@@ -145,9 +177,7 @@ void ShellWidgetTests::assetRosterShowsActiveFilter() {
 
 void ShellWidgetTests::assetRosterFiltersByType() {
   e2c::ui::panels::AssetRosterPanel widget;
-  widget.setAssets({{"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "uav-varuna"},
-                    {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"},
-                    {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "auv-bel-01"}});
+  widget.setAssets(buildDefaultAssets());
 
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
   auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
@@ -169,8 +199,7 @@ void ShellWidgetTests::assetRosterFiltersByType() {
 
 void ShellWidgetTests::assetRosterPrependsAndSelectsAddedAsset() {
   e2c::ui::panels::AssetRosterPanel widget;
-  widget.setAssets({{"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"},
-                    {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "auv-bel-01"}});
+  widget.setAssets(buildAssetsById({"afib-01", "auv-bel-01"}));
 
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
   auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
@@ -210,9 +239,7 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
   qRegisterMetaType<e2c::ui::models::AssetLink>();
 
   e2c::ui::panels::AssetRosterPanel assetRoster;
-  assetRoster.setAssets({{"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "uav-varuna"},
-                         {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"},
-                         {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "auv-bel-01"}});
+  assetRoster.setAssets(buildDefaultAssets());
   e2c::ui::panels::RightSidebar sidebar;
   QSignalSpy selectionSpy(&assetRoster, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
 
@@ -267,8 +294,7 @@ void ShellWidgetTests::assetRosterClickingSelectedAssetTogglesSelectionOff() {
   qRegisterMetaType<e2c::ui::models::AssetLink>();
 
   e2c::ui::panels::AssetRosterPanel widget;
-  widget.setAssets({{"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "uav-varuna"},
-                    {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"}});
+  widget.setAssets(buildAssetsById({"uav-varuna", "afib-01"}));
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
   QVERIFY(assetList != nullptr);
   QVERIFY(assetList->currentItem() != nullptr);
@@ -549,9 +575,7 @@ void ShellWidgetTests::missionSidebarShowsMissionLibraryPlaceholders() {
 
 void ShellWidgetTests::missionSidebarOpensTemplateEditorAndTracksWaypoints() {
   e2c::ui::panels::MissionSidebar widget;
-  widget.setMissionTemplates(
-      {{"new-tactical-route", "New Tactical Route", "uav", "UAV", "3 waypoints",
-        "Low-friction patrol draft for the current aerial asset package."}});
+  widget.setMissionTemplates({makeNewTacticalRouteTemplate()});
 
   auto* templateButton = widget.findChild<QPushButton*>("missionLibraryCard_new-tactical-route");
   QVERIFY(templateButton != nullptr);
@@ -584,9 +608,7 @@ void ShellWidgetTests::missionSidebarOpensTemplateEditorAndTracksWaypoints() {
 
 void ShellWidgetTests::missionSidebarKeepsSelectedWaypointWhileEditing() {
   e2c::ui::panels::MissionSidebar widget;
-  widget.setMissionTemplates(
-      {{"new-tactical-route", "New Tactical Route", "uav", "UAV", "3 waypoints",
-        "Low-friction patrol draft for the current aerial asset package."}});
+  widget.setMissionTemplates({makeNewTacticalRouteTemplate()});
 
   auto* templateButton = widget.findChild<QPushButton*>("missionLibraryCard_new-tactical-route");
   QVERIFY(templateButton != nullptr);
