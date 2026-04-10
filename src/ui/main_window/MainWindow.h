@@ -86,6 +86,7 @@ private:
   std::vector<AssetConnection> assetConnections_;
   std::optional<models::AssetLink> pendingHomePointSelectionAsset_;
   std::optional<models::AssetLink> pendingGotoLocationSelectionAsset_;
+  bool manualMapPlotModeEnabled_ = false;
   std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
 };
 
