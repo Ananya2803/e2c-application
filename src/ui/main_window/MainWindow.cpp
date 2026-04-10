@@ -441,16 +441,13 @@ QWidget* MainWindow::buildWorkspace() {
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this, [this]() {
     manualMapPlotModeEnabled_ = false;
     refreshMissionQueuePanel();
-  });
-  if (mapWorkspacePanel_ != nullptr) {
-    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this, [this]() {
+    if (mapWorkspacePanel_ != nullptr) {
       pendingHomePointSelectionAsset_.reset();
       pendingGotoLocationSelectionAsset_.reset();
       syncMapInteractionState();
       refreshMissionDraftOverlay();
-      refreshMissionQueuePanel();
-    });
-  }
+    }
+  });
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this,
           [this]() { refreshTelemetryPanel(); });
   connect(rightSidebar_, &panels::RightSidebar::controlActionRequested, this,
@@ -707,7 +704,9 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
         targetPoint.has_value()) {
       pendingHomePointSelectionAsset_.reset();
       pendingGotoLocationSelectionAsset_.reset();
+      manualMapPlotModeEnabled_ = false;
       mapWorkspacePanel_->setPlotModeEnabled(false);
+      syncMapInteractionState();
       sendGotoLocation(asset, targetPoint->latitude, targetPoint->longitude);
       return;
     }
@@ -1151,7 +1150,9 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
   pendingGotoLocationSelectionAsset_.reset();
 
   if (mapWorkspacePanel_ != nullptr) {
+    manualMapPlotModeEnabled_ = false;
     mapWorkspacePanel_->setPlotModeEnabled(false);
+    syncMapInteractionState();
     if (!isHomeSelection) {
       mapWorkspacePanel_->setAssetGotoTarget(asset, latitude, longitude);
     }
