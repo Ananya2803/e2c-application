@@ -77,9 +77,13 @@ function(e2c_add_grpc_proto_library target_name proto_file)
 
   add_library(${target_name} STATIC
       "${proto_src}"
-      "${proto_hdr}"
       "${grpc_src}"
-      "${grpc_hdr}"
+  )
+
+  target_sources(${target_name}
+      PUBLIC
+          "${proto_hdr}"
+          "${grpc_hdr}"
   )
 
   target_include_directories(${target_name}
