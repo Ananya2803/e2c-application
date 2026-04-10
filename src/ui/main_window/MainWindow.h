@@ -24,8 +24,9 @@ class RightSidebar;
 } // namespace e2c::ui::panels
 
 namespace e2c::ui::shell {
+class StatusStripWidget;
 class TopBarWidget;
-}
+} // namespace e2c::ui::shell
 
 namespace e2c::ui::main_window {
 
@@ -74,6 +75,7 @@ private:
   panels::MapWorkspacePanel* mapWorkspacePanel_ = nullptr;
   panels::MissionSidebar* missionSidebar_ = nullptr;
   panels::RightSidebar* rightSidebar_ = nullptr;
+  shell::StatusStripWidget* statusStrip_ = nullptr;
   shell::TopBarWidget* topBar_ = nullptr;
   QTimer* telemetryRefreshTimer_ = nullptr;
   QStackedWidget* mapSidebarStack_ = nullptr;

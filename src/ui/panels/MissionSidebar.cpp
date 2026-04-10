@@ -25,6 +25,7 @@
 #include <QVBoxLayout>
 
 #include <cmath>
+#include <utility>
 
 namespace e2c::ui::panels {
 
@@ -103,15 +104,6 @@ QString assetTypeDisplayLabel(const QString& assetTypeId) {
 MissionSidebar::MissionSidebar(QWidget* parent) : QWidget(parent) {
   setObjectName("missionSidebar");
   setFixedWidth(kMissionSidebarWidth);
-
-  missionTemplates_ = {
-      {"demo-harbor-sweep", "Demo Harbor Sweep", "usv", "USV", "2 waypoints",
-       "Harbor entrance sweep with a short outbound leg and return."},
-      {"new-tactical-route", "New Tactical Route", "uav", "UAV", "3 waypoints",
-       "Low-friction patrol draft for the current aerial asset package."},
-      {"shelf-survey-track", "Shelf Survey Track", "uuv", "UUV", "4 waypoints",
-       "Underwater survey lane set with a final hold near the objective."},
-  };
 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(theme::kPanelCompactPadding, theme::kPanelCompactPadding,
@@ -435,6 +427,11 @@ void MissionSidebar::setAvailableAssets(const std::vector<models::AssetLink>& as
   emit draftChanged();
 }
 
+void MissionSidebar::setMissionTemplates(QVector<MissionLibraryEntry> missionTemplates) {
+  missionTemplates_ = std::move(missionTemplates);
+  rebuildLibraryCards();
+}
+
 bool MissionSidebar::isEditingMission() const {
   return editingMission_;
 }
@@ -496,6 +493,7 @@ void MissionSidebar::rebuildLibraryCards() {
 
   clearLayout(missionListLayout_);
   missionCards_.clear();
+  missionEmptyStateLabel_ = nullptr;
 
   for (const auto& missionTemplate : missionTemplates_) {
     auto* card = new QFrame(libraryPage_);
@@ -531,6 +529,11 @@ void MissionSidebar::rebuildLibraryCards() {
     missionListLayout_->addWidget(card);
   }
 
+  missionEmptyStateLabel_ =
+      new QLabel("No saved missions yet. Create one to start planning.", libraryPage_);
+  missionEmptyStateLabel_->setObjectName("missionLibraryEmptyStateLabel");
+  missionEmptyStateLabel_->setWordWrap(true);
+  missionListLayout_->addWidget(missionEmptyStateLabel_);
   missionListLayout_->addStretch();
   updateMissionVisibility();
 }
@@ -541,13 +544,20 @@ void MissionSidebar::updateMissionVisibility() {
   }
 
   const QString assetTypeId = filterTabs_->tabData(filterTabs_->currentIndex()).toString();
+  bool hasVisibleMission = false;
   for (auto* missionCard : missionCards_) {
     if (missionCard == nullptr) {
       continue;
     }
 
-    missionCard->setVisible(assetTypeId.isEmpty() ||
-                            missionCard->property("assetTypeId").toString() == assetTypeId);
+    const bool isVisible =
+        assetTypeId.isEmpty() || missionCard->property("assetTypeId").toString() == assetTypeId;
+    missionCard->setVisible(isVisible);
+    hasVisibleMission = hasVisibleMission || isVisible;
+  }
+
+  if (missionEmptyStateLabel_ != nullptr) {
+    missionEmptyStateLabel_->setVisible(!hasVisibleMission);
   }
 }
 
@@ -722,7 +732,7 @@ void MissionSidebar::setSelectedWaypointIndex(int index) {
   refreshWaypointEditor();
 }
 
-void MissionSidebar::openTemplate(const MissionTemplate& missionTemplate) {
+void MissionSidebar::openTemplate(const MissionLibraryEntry& missionTemplate) {
   editingMission_ = true;
   currentTemplateId_ = missionTemplate.id;
   draftWaypoints_.clear();
@@ -756,8 +766,8 @@ void MissionSidebar::openTemplate(const MissionTemplate& missionTemplate) {
 }
 
 void MissionSidebar::openBlankMission() {
-  MissionTemplate blankTemplate{"blank-mission", "New Mission", "uav",
-                                "UAV",           "0 waypoints", "Blank mission draft."};
+  MissionLibraryEntry blankTemplate{"blank-mission", "New Mission", "uav",
+                                    "UAV",           "0 waypoints", "Blank mission draft."};
   openTemplate(blankTemplate);
 }
 
@@ -773,7 +783,7 @@ void MissionSidebar::closeEditor() {
 }
 
 void MissionSidebar::saveDraftToLibrary() {
-  MissionTemplate savedTemplate;
+  MissionLibraryEntry savedTemplate;
   savedTemplate.id = currentTemplateId_.isEmpty()
                          ? QUuid::createUuid().toString(QUuid::WithoutBraces)
                          : currentTemplateId_;

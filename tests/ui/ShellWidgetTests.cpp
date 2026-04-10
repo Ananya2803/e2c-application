@@ -86,9 +86,16 @@ void ShellWidgetTests::statusStripShowsShellStatus() {
   }
 
   QVERIFY(texts.contains("System nominal"));
-  QVERIFY(texts.contains("Assets: 3"));
+  QVERIFY(texts.contains("Assets: 0"));
   QVERIFY(texts.contains("System initialization complete"));
   QVERIFY(texts.contains("E2C shell"));
+
+  widget.setAssetCount(2);
+  texts.clear();
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    texts.append(label->text());
+  }
+  QVERIFY(texts.contains("Assets: 2"));
 }
 
 void ShellWidgetTests::assetRosterListsSeedAssets() {
@@ -97,11 +104,13 @@ void ShellWidgetTests::assetRosterListsSeedAssets() {
 
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
   auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
+  auto* emptyStateLabel = widget.findChild<QLabel*>("assetRosterEmptyStateLabel");
   QVERIFY(assetList != nullptr);
   QVERIFY(filterTabs != nullptr);
-  QCOMPARE(assetList->count(), 3);
-  QCOMPARE(assetList->item(0)->text(), QString("UAV-VARUNA"));
-  QCOMPARE(assetList->item(2)->text(), QString("AUV-BEL-01"));
+  QVERIFY(emptyStateLabel != nullptr);
+  QCOMPARE(assetList->count(), 0);
+  QCOMPARE(emptyStateLabel->text(), QString("No assets connected yet. Add one to get started."));
+  QVERIFY(!emptyStateLabel->isHidden());
 
   QStringList filterTexts;
   for (int index = 0; index < filterTabs->count(); ++index) {
@@ -136,6 +145,9 @@ void ShellWidgetTests::assetRosterShowsActiveFilter() {
 
 void ShellWidgetTests::assetRosterFiltersByType() {
   e2c::ui::panels::AssetRosterPanel widget;
+  widget.setAssets({{"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "uav-varuna"},
+                    {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"},
+                    {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "auv-bel-01"}});
 
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
   auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
@@ -157,6 +169,8 @@ void ShellWidgetTests::assetRosterFiltersByType() {
 
 void ShellWidgetTests::assetRosterPrependsAndSelectsAddedAsset() {
   e2c::ui::panels::AssetRosterPanel widget;
+  widget.setAssets({{"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"},
+                    {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "auv-bel-01"}});
 
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
   auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
@@ -167,12 +181,12 @@ void ShellWidgetTests::assetRosterPrependsAndSelectsAddedAsset() {
   filterTabs->setCurrentIndex(2);
   widget.addAsset({"UAV-BRAVO-02", "uav", 7, "UDP", "10.0.0.42", 14551});
 
-  QCOMPARE(assetList->count(), 4);
+  QCOMPARE(assetList->count(), 3);
   QCOMPARE(filterTabs->currentIndex(), 0);
   QCOMPARE(assetList->item(0)->text(), QString("UAV-BRAVO-02"));
 
   filterTabs->setCurrentIndex(1);
-  QCOMPARE(assetList->count(), 2);
+  QCOMPARE(assetList->count(), 1);
   QCOMPARE(assetList->item(0)->text(), QString("UAV-BRAVO-02"));
 
   const auto selectedAsset = widget.selectedAsset();
@@ -196,6 +210,9 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
   qRegisterMetaType<e2c::ui::models::AssetLink>();
 
   e2c::ui::panels::AssetRosterPanel assetRoster;
+  assetRoster.setAssets({{"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "uav-varuna"},
+                         {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"},
+                         {"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200, "auv-bel-01"}});
   e2c::ui::panels::RightSidebar sidebar;
   QSignalSpy selectionSpy(&assetRoster, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
 
@@ -250,6 +267,8 @@ void ShellWidgetTests::assetRosterClickingSelectedAssetTogglesSelectionOff() {
   qRegisterMetaType<e2c::ui::models::AssetLink>();
 
   e2c::ui::panels::AssetRosterPanel widget;
+  widget.setAssets({{"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550, "uav-varuna"},
+                    {"AFIB-01", "usv", 5, "TCP", "192.168.10.50", 5760, "afib-01"}});
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
   QVERIFY(assetList != nullptr);
   QVERIFY(assetList->currentItem() != nullptr);
@@ -504,6 +523,7 @@ void ShellWidgetTests::mainWindowSwitchesToMissionWorkspace() {
 
 void ShellWidgetTests::missionSidebarShowsMissionLibraryPlaceholders() {
   e2c::ui::panels::MissionSidebar widget;
+  auto* emptyStateLabel = widget.findChild<QLabel*>("missionLibraryEmptyStateLabel");
 
   QStringList texts;
   for (auto* label : widget.findChildren<QLabel*>()) {
@@ -518,16 +538,18 @@ void ShellWidgetTests::missionSidebarShowsMissionLibraryPlaceholders() {
 
   QVERIFY(filterTabs != nullptr);
   QVERIFY(createMissionButton != nullptr);
+  QVERIFY(emptyStateLabel != nullptr);
   QCOMPARE(filterTabs->count(), 4);
   QVERIFY(texts.contains("Mission Library"));
-  QVERIFY(texts.contains("Demo Harbor Sweep"));
-  QVERIFY(texts.contains("New Tactical Route"));
-  QVERIFY(texts.contains("Shelf Survey Track"));
+  QVERIFY(texts.contains("No saved missions yet. Create one to start planning."));
   QCOMPARE(createMissionButton->text(), QString("Create New Mission"));
 }
 
 void ShellWidgetTests::missionSidebarOpensTemplateEditorAndTracksWaypoints() {
   e2c::ui::panels::MissionSidebar widget;
+  widget.setMissionTemplates(
+      {{"new-tactical-route", "New Tactical Route", "uav", "UAV", "3 waypoints",
+        "Low-friction patrol draft for the current aerial asset package."}});
 
   auto* templateButton = widget.findChild<QPushButton*>("missionLibraryCard_new-tactical-route");
   QVERIFY(templateButton != nullptr);
@@ -560,6 +582,9 @@ void ShellWidgetTests::missionSidebarOpensTemplateEditorAndTracksWaypoints() {
 
 void ShellWidgetTests::missionSidebarKeepsSelectedWaypointWhileEditing() {
   e2c::ui::panels::MissionSidebar widget;
+  widget.setMissionTemplates(
+      {{"new-tactical-route", "New Tactical Route", "uav", "UAV", "3 waypoints",
+        "Low-friction patrol draft for the current aerial asset package."}});
 
   auto* templateButton = widget.findChild<QPushButton*>("missionLibraryCard_new-tactical-route");
   QVERIFY(templateButton != nullptr);

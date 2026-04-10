@@ -305,7 +305,13 @@ QWidget* MainWindow::buildCentralShell() {
           &MainWindow::setCurrentWorkspaceView);
   layout->addWidget(topBar_);
   layout->addWidget(buildWorkspace(), 1);
-  layout->addWidget(new shell::StatusStripWidget(root));
+  statusStrip_ = new shell::StatusStripWidget(root);
+  if (assetPanel_ != nullptr) {
+    connect(assetPanel_, &panels::AssetRosterPanel::assetCountChanged, statusStrip_,
+            &shell::StatusStripWidget::setAssetCount);
+    statusStrip_->setAssetCount(static_cast<int>(assetPanel_->assets().size()));
+  }
+  layout->addWidget(statusStrip_);
 
   telemetryRefreshTimer_ = new QTimer(root);
   telemetryRefreshTimer_->setInterval(500);
@@ -334,6 +340,7 @@ QWidget* MainWindow::buildMapWorkspaceShell() {
   mapSidebarStack_->setMaximumWidth(360);
   rightSidebar_ = new panels::RightSidebar(mapSidebarStack_);
   missionSidebar_ = new panels::MissionSidebar(mapSidebarStack_);
+  missionSidebar_->setMissionTemplates({});
   mapSidebarStack_->addWidget(rightSidebar_);
   mapSidebarStack_->addWidget(missionSidebar_);
   mapSidebarStack_->setCurrentWidget(rightSidebar_);
@@ -382,6 +389,7 @@ QWidget* MainWindow::buildPlaceholderWorkspace(const QString& title, const QStri
 QWidget* MainWindow::buildWorkspace() {
   auto* workspaceSplitter = new QSplitter(Qt::Horizontal, this);
   assetPanel_ = new panels::AssetRosterPanel(workspaceSplitter);
+  assetPanel_->setAssets({});
   workspaceStack_ = new QStackedWidget(workspaceSplitter);
   workspaceStack_->setObjectName("workspaceStack");
 
