@@ -438,8 +438,10 @@ QWidget* MainWindow::buildWorkspace() {
           });
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
           &panels::RightSidebar::clearSelectedAsset);
-  connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this,
-          [this]() { refreshMissionQueuePanel(); });
+  connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this, [this]() {
+    manualMapPlotModeEnabled_ = false;
+    refreshMissionQueuePanel();
+  });
   if (mapWorkspacePanel_ != nullptr) {
     connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this, [this]() {
       pendingHomePointSelectionAsset_.reset();
@@ -1201,22 +1203,37 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
 }
 
 void MainWindow::handleMapPlotModeChanged(bool enabled) {
-  if (currentWorkspaceId_ != QString::fromLatin1(shell::view_ids::kMissionPlanningView) ||
-      missionSidebar_ == nullptr) {
-    if (enabled) {
-      syncMapInteractionState();
+  if (!enabled) {
+    if (missionSidebar_ != nullptr && missionSidebar_->isEditingMission()) {
+      missionSidebar_->setPlotModeEnabled(false);
     }
+    manualMapPlotModeEnabled_ = false;
+    pendingHomePointSelectionAsset_.reset();
+    pendingGotoLocationSelectionAsset_.reset();
+    syncMapInteractionState();
     return;
   }
 
-  if (!missionSidebar_->isEditingMission()) {
-    if (enabled) {
-      syncMapInteractionState();
-    }
+  if (currentWorkspaceId_ == QString::fromLatin1(shell::view_ids::kMissionPlanningView) &&
+      missionSidebar_ != nullptr && missionSidebar_->isEditingMission()) {
+    missionSidebar_->setPlotModeEnabled(true);
     return;
   }
 
-  missionSidebar_->setPlotModeEnabled(enabled);
+  if (pendingHomePointSelectionAsset_.has_value() ||
+      pendingGotoLocationSelectionAsset_.has_value()) {
+    syncMapInteractionState();
+    return;
+  }
+
+  if (assetPanel_ == nullptr || !assetPanel_->selectedAsset().has_value()) {
+    manualMapPlotModeEnabled_ = false;
+    syncMapInteractionState();
+    return;
+  }
+
+  manualMapPlotModeEnabled_ = true;
+  syncMapInteractionState();
 }
 
 void MainWindow::handleMissionUploadRequested() {
@@ -1384,6 +1401,11 @@ void MainWindow::syncMapInteractionState() {
       currentWorkspaceId_ == QString::fromLatin1(shell::view_ids::kMissionPlanningView) &&
       missionSidebar_ != nullptr && missionSidebar_->isEditingMission() &&
       missionSidebar_->isPlotModeEnabled()) {
+    plotModeEnabled = true;
+  }
+
+  if (!plotModeEnabled && manualMapPlotModeEnabled_ && assetPanel_ != nullptr &&
+      assetPanel_->selectedAsset().has_value()) {
     plotModeEnabled = true;
   }
 
