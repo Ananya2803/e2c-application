@@ -541,7 +541,9 @@ void ShellWidgetTests::missionSidebarShowsMissionLibraryPlaceholders() {
   QVERIFY(emptyStateLabel != nullptr);
   QCOMPARE(filterTabs->count(), 4);
   QVERIFY(texts.contains("Mission Library"));
-  QVERIFY(texts.contains("No saved missions yet. Create one to start planning."));
+  QCOMPARE(emptyStateLabel->text(),
+           QString("No saved missions yet. Create one to start planning."));
+  QVERIFY(!emptyStateLabel->isHidden());
   QCOMPARE(createMissionButton->text(), QString("Create New Mission"));
 }
 
