@@ -162,11 +162,11 @@ echo "Configuring $BUILD_TYPE build in $BUILD_DIR"
 "${CONFIGURE_CMD[@]}" "${CONFIGURE_ARGS[@]}"
 
 echo "Building with $JOBS job(s)"
-cmake --build "$BUILD_DIR" --parallel "$JOBS"
+cmake --build "$BUILD_DIR" --config "$BUILD_TYPE" --parallel "$JOBS"
 
 if [[ "$RUN_TESTS" -eq 1 ]]; then
   echo "Running tests"
-  ctest --test-dir "$BUILD_DIR" --output-on-failure
+  ctest -C "$BUILD_TYPE" --test-dir "$BUILD_DIR" --output-on-failure
 fi
 
 sync_compile_commands
