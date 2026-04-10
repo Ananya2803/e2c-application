@@ -81,7 +81,7 @@ function(e2c_add_grpc_proto_library target_name proto_file)
   )
 
   target_sources(${target_name}
-      PUBLIC
+      PRIVATE
           "${proto_hdr}"
           "${grpc_hdr}"
   )
