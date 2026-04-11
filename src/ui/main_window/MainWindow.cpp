@@ -238,9 +238,9 @@ std::uint32_t missionCommandForWaypoint(const panels::MissionDraftWaypoint& wayp
 
 using MissionBuildResult = std::variant<std::vector<domain::mission::MissionItem>, QString>;
 
-MissionBuildResult buildMissionItemsForDraft(
-    const panels::MissionSidebarDraft& missionDraft,
-    const std::optional<domain::navigation::GeoPoint>& startAnchor) {
+MissionBuildResult
+buildMissionItemsForDraft(const panels::MissionSidebarDraft& missionDraft,
+                          const std::optional<domain::navigation::GeoPoint>& startAnchor) {
   const std::size_t startAnchorOffset = startAnchor.has_value() ? 1U : 0U;
   const std::size_t missionItemCount =
       static_cast<std::size_t>(missionDraft.waypoints.size()) + startAnchorOffset;
@@ -1314,8 +1314,7 @@ void MainWindow::handleMissionUploadRequested() {
 
     auto missionItems = buildMissionItemsForDraft(missionDraft, missionStartAnchor);
     if (std::holds_alternative<QString>(missionItems)) {
-      resultLines.append(
-          QString("%1: %2").arg(assetIt->callsign, std::get<QString>(missionItems)));
+      resultLines.append(QString("%1: %2").arg(assetIt->callsign, std::get<QString>(missionItems)));
       continue;
     }
 
