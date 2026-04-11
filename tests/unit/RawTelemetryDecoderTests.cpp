@@ -3,9 +3,11 @@
 #include <QtCore/QByteArray>
 #include <QtTest/QtTest>
 
+#include <array>
 #include <cmath>
 #include <cstdint>
 #include <cstring>
+#include <limits>
 
 namespace {
 
@@ -28,6 +30,11 @@ void appendKey(QByteArray& bytes, int fieldNumber, int wireType) {
 void appendVarintField(QByteArray& bytes, int fieldNumber, std::uint64_t value) {
   appendKey(bytes, fieldNumber, 0);
   appendVarint(bytes, value);
+}
+
+void appendSignedInt32Field(QByteArray& bytes, int fieldNumber, std::int32_t value) {
+  const auto signExtendedValue = static_cast<std::uint64_t>(static_cast<std::int64_t>(value));
+  appendVarintField(bytes, fieldNumber, signExtendedValue);
 }
 
 void appendFloatField(QByteArray& bytes, int fieldNumber, float value) {
@@ -65,6 +72,7 @@ private slots:
   void decodeTelemetryStreamResponseHandlesEmptyOrTruncatedPayload();
   void decodeTelemetryStreamResponseHandlesMalformedVarint();
   void decodeTelemetryStreamResponseHandlesInvalidWireType();
+  void decodeTelemetryStreamResponseParsesSignedResultCodeValues();
   void decodeTelemetryStreamResponseRejectsInvalidFieldNumber();
   void decodeTelemetryStreamResponseRejectsBareEndGroup();
   void decodeTelemetryStreamResponseRejectsUnknownOnlyPayload();
@@ -279,6 +287,21 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseHandlesInvalidWireTy
 
   QVERIFY(
       !e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(invalidWireType).has_value());
+}
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesSignedResultCodeValues() {
+  const std::array<std::int32_t, 3> resultCodes = {-1, std::numeric_limits<std::int32_t>::min(),
+                                                   std::numeric_limits<std::int32_t>::max()};
+
+  for (const auto expectedResultCode : resultCodes) {
+    QByteArray response;
+    appendSignedInt32Field(response, 3, expectedResultCode);
+
+    const auto decoded = e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(response);
+    QVERIFY(decoded.has_value());
+    QVERIFY(decoded->resultCode.has_value());
+    QCOMPARE(*decoded->resultCode, expectedResultCode);
+  }
 }
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseRejectsInvalidFieldNumber() {
