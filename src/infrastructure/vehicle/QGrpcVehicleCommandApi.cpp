@@ -267,11 +267,7 @@ void invokeUnaryCommandAsync(drone::DroneService::Client* client, bool connected
     timeoutTimer->stop();
     operationContext->deleteLater();
     if (callback) {
-      try {
-        callback(std::move(result));
-      } catch (...) {
-        throw;
-      }
+      callback(std::move(result));
     }
   };
 
