@@ -21,8 +21,14 @@ e2c_detect_jobs() {
 }
 
 e2c_normalize_path_from_root() {
+  # ROOT_DIR must be set by the script that sources this helper.
   local raw_path="$1"
   local absolute_path=""
+
+  if [[ -z "${ROOT_DIR:-}" ]]; then
+    printf 'ROOT_DIR must be set before calling e2c_normalize_path_from_root\n' >&2
+    return 1
+  fi
 
   if [[ -z "$raw_path" ]]; then
     printf '%s\n' ""
