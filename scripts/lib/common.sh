@@ -65,7 +65,7 @@ e2c_require_option_value() {
 
   if [[ -z "$option_value" || "$option_value" == -* ]]; then
     echo "Missing value for ${option_name}" >&2
-    if declare -F usage >/dev/null 2>&1 || command -v usage >/dev/null 2>&1; then
+    if declare -F usage >/dev/null 2>&1; then
       usage >&2
     else
       echo "usage() is not defined for this script" >&2
