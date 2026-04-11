@@ -58,6 +58,7 @@ e2c_normalize_path_from_root() {
   printf '%s\n' "$absolute_path"
 }
 
+# The sourcing script should provide usage() so option errors can print help text.
 e2c_require_option_value() {
   local option_name="$1"
   local option_value="${2-}"
@@ -66,6 +67,8 @@ e2c_require_option_value() {
     echo "Missing value for ${option_name}" >&2
     if declare -F usage >/dev/null 2>&1 || command -v usage >/dev/null 2>&1; then
       usage >&2
+    else
+      echo "usage() is not defined for this script" >&2
     fi
     exit 1
   fi
