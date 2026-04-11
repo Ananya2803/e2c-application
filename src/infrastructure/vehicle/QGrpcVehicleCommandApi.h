@@ -23,6 +23,10 @@ class Client;
 
 namespace e2c::infrastructure::vehicle {
 
+// QGrpcVehicleCommandApi implements the generic VehicleCommandApi contract and
+// also exposes the implementation-specific connectAsync helper. Callers should
+// use connectAsync only through QGrpcVehicleCommandApi; VehicleCommandApi does
+// not declare that method and does not promise async connection support.
 class QGrpcVehicleCommandApi : public application::vehicle::VehicleCommandApi {
 public:
   using ConnectCallback = application::vehicle::CommandCallback;
@@ -32,6 +36,7 @@ public:
   ~QGrpcVehicleCommandApi() override;
 
   application::vehicle::CommandResult connect(const std::string& connectionString) override;
+  // Implementation-specific async connect entry point; not part of VehicleCommandApi.
   void connectAsync(const std::string& connectionString, QObject* context,
                     ConnectCallback callback);
   application::vehicle::CommandResult disconnect() override;
