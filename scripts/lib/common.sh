@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 
 e2c_detect_jobs() {
+  local jobs=""
+
   if command -v nproc >/dev/null 2>&1; then
-    nproc
-    return
+    if jobs="$(nproc 2>/dev/null)" && [[ -n "$jobs" ]]; then
+      printf '%s\n' "$jobs"
+      return
+    fi
   fi
 
   if command -v sysctl >/dev/null 2>&1; then
-    sysctl -n hw.ncpu
-    return
+    if jobs="$(sysctl -n hw.ncpu 2>/dev/null)" && [[ -n "$jobs" ]]; then
+      printf '%s\n' "$jobs"
+      return
+    fi
   fi
 
   echo 4
@@ -53,7 +59,9 @@ e2c_require_option_value() {
 
   if [[ -z "$option_value" || "$option_value" == -* ]]; then
     echo "Missing value for ${option_name}" >&2
-    usage >&2
+    if declare -F usage >/dev/null 2>&1 || command -v usage >/dev/null 2>&1; then
+      usage >&2
+    fi
     exit 1
   fi
 }
