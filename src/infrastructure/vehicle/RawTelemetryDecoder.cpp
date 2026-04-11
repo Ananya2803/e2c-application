@@ -737,7 +737,8 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
       if (wireType != 0 || !readVarint(data, offset, value)) {
         return std::nullopt;
       }
-      const std::int64_t signedValue = static_cast<std::int64_t>(value);
+      const std::int32_t protobufResultCode = static_cast<std::int32_t>(value);
+      const std::int64_t signedValue = static_cast<std::int64_t>(protobufResultCode);
       int resultCode = 0;
       if (!checkedIntCast(signedValue, resultCode)) {
         return std::nullopt;
