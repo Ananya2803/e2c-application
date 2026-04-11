@@ -25,6 +25,16 @@ bool checkedIntCast(std::uint64_t value, int& out) {
   return true;
 }
 
+bool checkedIntCast(std::int64_t value, int& out) {
+  if (value < static_cast<std::int64_t>(std::numeric_limits<int>::min()) ||
+      value > static_cast<std::int64_t>(std::numeric_limits<int>::max())) {
+    return false;
+  }
+
+  out = static_cast<int>(value);
+  return true;
+}
+
 bool readVarint(QByteArrayView data, qsizetype& offset, std::uint64_t& value) {
   value = 0;
 
@@ -727,8 +737,9 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
       if (wireType != 0 || !readVarint(data, offset, value)) {
         return std::nullopt;
       }
+      const std::int64_t signedValue = static_cast<std::int64_t>(value);
       int resultCode = 0;
-      if (!checkedIntCast(value, resultCode)) {
+      if (!checkedIntCast(signedValue, resultCode)) {
         return std::nullopt;
       }
       response.resultCode = resultCode;
