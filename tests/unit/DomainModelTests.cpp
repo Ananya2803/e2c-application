@@ -26,7 +26,7 @@ void DomainModelTests::geoPointDefaultsToOrigin() {
 void DomainModelTests::missionItemStartsAtSequenceZero() {
   const e2c::domain::mission::MissionItem item;
 
-  QCOMPARE(item.sequence, 0);
+  QCOMPARE(item.sequence, std::uint16_t{0});
   QCOMPARE(item.frame, 3U);
   QCOMPARE(item.command, 16U);
   QCOMPARE(item.current, false);

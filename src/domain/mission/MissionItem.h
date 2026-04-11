@@ -9,7 +9,7 @@ inline constexpr std::uint32_t kMavCmdNavWaypoint = 16U;
 inline constexpr std::uint32_t kMavMissionTypeStandard = 0U;
 
 struct MissionItem {
-  int sequence = 0;
+  std::uint16_t sequence = 0U;
   std::uint32_t frame = kMavFrameGlobalRelativeAlt;
   std::uint32_t command = kMavCmdNavWaypoint;
   bool current = false;

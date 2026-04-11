@@ -28,6 +28,8 @@
 #include <algorithm>
 #include <cmath>
 #include <functional>
+#include <limits>
+#include <variant>
 
 namespace e2c::ui::main_window {
 
@@ -234,16 +236,26 @@ std::uint32_t missionCommandForWaypoint(const panels::MissionDraftWaypoint& wayp
   return domain::mission::kMavCmdNavWaypoint;
 }
 
-std::vector<domain::mission::MissionItem>
+using MissionBuildResult = std::variant<std::vector<domain::mission::MissionItem>, QString>;
+
+MissionBuildResult
 buildMissionItemsForDraft(const panels::MissionSidebarDraft& missionDraft,
                           const std::optional<domain::navigation::GeoPoint>& startAnchor) {
+  const std::size_t startAnchorOffset = startAnchor.has_value() ? 1U : 0U;
+  const std::size_t missionItemCount =
+      static_cast<std::size_t>(missionDraft.waypoints.size()) + startAnchorOffset;
+  constexpr auto kMaxMissionSequence = std::numeric_limits<std::uint16_t>::max();
+  if (missionItemCount > kMaxMissionSequence) {
+    return QString("mission exceeds MAVLink sequence limit of %1 items")
+        .arg(static_cast<qulonglong>(kMaxMissionSequence));
+  }
+
   std::vector<domain::mission::MissionItem> missionItems;
-  const int missionItemCount = missionDraft.waypoints.size() + (startAnchor.has_value() ? 1 : 0);
   missionItems.reserve(static_cast<std::size_t>(missionItemCount));
 
   if (startAnchor.has_value()) {
     domain::mission::MissionItem anchorItem;
-    anchorItem.sequence = 0;
+    anchorItem.sequence = 0U;
     anchorItem.frame = domain::mission::kMavFrameGlobalRelativeAlt;
     anchorItem.command = domain::mission::kMavCmdNavWaypoint;
     anchorItem.current = true;
@@ -262,8 +274,15 @@ buildMissionItemsForDraft(const panels::MissionSidebarDraft& missionDraft,
 
   for (int index = 0; index < missionDraft.waypoints.size(); ++index) {
     const auto& waypoint = missionDraft.waypoints.at(index);
+    const std::size_t intendedSequence = static_cast<std::size_t>(index) + startAnchorOffset;
+    if (intendedSequence > kMaxMissionSequence) {
+      return QString("waypoint %1 exceeds MAVLink sequence limit of %2")
+          .arg(index + 1)
+          .arg(static_cast<qulonglong>(kMaxMissionSequence));
+    }
+
     domain::mission::MissionItem missionItem;
-    missionItem.sequence = index + (startAnchor.has_value() ? 1 : 0);
+    missionItem.sequence = static_cast<std::uint16_t>(intendedSequence);
     missionItem.frame = domain::mission::kMavFrameGlobalRelativeAlt;
     missionItem.command = missionCommandForWaypoint(waypoint);
     missionItem.current = !startAnchor.has_value() && index == 0;
@@ -1293,8 +1312,15 @@ void MainWindow::handleMissionUploadRequested() {
       missionStartAnchor = missionStartAnchorFromTelemetry(*telemetry);
     }
 
-    pendingUploads.push_back({assetId, assetIt->callsign, connection->api.get(),
-                              buildMissionItemsForDraft(missionDraft, missionStartAnchor)});
+    auto missionItems = buildMissionItemsForDraft(missionDraft, missionStartAnchor);
+    if (std::holds_alternative<QString>(missionItems)) {
+      resultLines.append(QString("%1: %2").arg(assetIt->callsign, std::get<QString>(missionItems)));
+      continue;
+    }
+
+    pendingUploads.push_back(
+        {assetId, assetIt->callsign, connection->api.get(),
+         std::get<std::vector<domain::mission::MissionItem>>(std::move(missionItems))});
   }
 
   const bool uploadsAttempted = !pendingUploads.empty();

@@ -23,6 +23,7 @@
 #include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <limits>
 #include <utility>
 #include <variant>
 
@@ -41,6 +42,8 @@ constexpr std::uint32_t kMissionAutoContinueTrue = 1U;
 constexpr std::uint32_t kMissionFrameGlobalRelativeAlt = 3U;
 constexpr std::uint32_t kMissionCommandNavWaypoint = 16U;
 constexpr std::uint32_t kMissionTypeStandard = 0U;
+constexpr std::size_t kMaxMissionItemCount =
+    static_cast<std::size_t>(std::numeric_limits<std::uint16_t>::max());
 
 CommandResult makeRejectedResult(QString message) {
   return {false, message.toStdString()};
@@ -311,12 +314,21 @@ bool isValidLongitude(double longitude) {
 
 using MissionItemConversionResult = std::variant<drone::MissionItem, QString>;
 
+QString missionItemCountError(std::size_t missionItemCount) {
+  if (missionItemCount > kMaxMissionItemCount) {
+    return QString("Mission exceeds MAVLink sequence limit of %1 items.")
+        .arg(static_cast<qulonglong>(kMaxMissionItemCount));
+  }
+
+  return {};
+}
+
 MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem& missionItem,
-                                             int expectedSequence) {
-  if (missionItem.sequence != expectedSequence || missionItem.sequence < 0) {
+                                             std::uint16_t expectedSequence) {
+  if (missionItem.sequence != expectedSequence) {
     return QString("sequence mismatch; expected %1 but received %2")
-        .arg(expectedSequence)
-        .arg(missionItem.sequence);
+        .arg(static_cast<qulonglong>(expectedSequence))
+        .arg(static_cast<qulonglong>(missionItem.sequence));
   }
 
   if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000) {
@@ -1078,15 +1090,19 @@ CommandResult QGrpcVehicleCommandApi::uploadMission(
   if (missionItems.empty()) {
     return makeRejectedResult("Add at least one mission item before uploading.");
   }
+  if (const auto countError = missionItemCountError(missionItems.size()); !countError.isEmpty()) {
+    return makeRejectedResult(countError);
+  }
 
   QList<drone::MissionItem> rpcMissionItems;
   rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
 
-  for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
-    const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
+  for (std::size_t index = 0; index < missionItems.size(); ++index) {
+    const auto rpcMissionItem =
+        toRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
     if (std::holds_alternative<QString>(rpcMissionItem)) {
       return makeRejectedResult(QString("Mission item %1 is invalid: %2")
-                                    .arg(index)
+                                    .arg(static_cast<qulonglong>(index))
                                     .arg(std::get<QString>(rpcMissionItem)));
     }
 
@@ -1112,16 +1128,23 @@ void QGrpcVehicleCommandApi::uploadMissionAsync(
     }
     return;
   }
+  if (const auto countError = missionItemCountError(missionItems.size()); !countError.isEmpty()) {
+    if (callback) {
+      callback(makeRejectedResult(countError));
+    }
+    return;
+  }
 
   QList<drone::MissionItem> rpcMissionItems;
   rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
 
-  for (int index = 0; index < static_cast<int>(missionItems.size()); ++index) {
-    const auto rpcMissionItem = toRpcMissionItem(missionItems.at(index), index);
+  for (std::size_t index = 0; index < missionItems.size(); ++index) {
+    const auto rpcMissionItem =
+        toRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
     if (std::holds_alternative<QString>(rpcMissionItem)) {
       if (callback) {
         callback(makeRejectedResult(QString("Mission item %1 is invalid: %2")
-                                        .arg(index)
+                                        .arg(static_cast<qulonglong>(index))
                                         .arg(std::get<QString>(rpcMissionItem))));
       }
       return;
