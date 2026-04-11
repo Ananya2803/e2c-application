@@ -43,7 +43,7 @@ constexpr std::uint32_t kMissionFrameGlobalRelativeAlt = 3U;
 constexpr std::uint32_t kMissionCommandNavWaypoint = 16U;
 constexpr std::uint32_t kMissionTypeStandard = 0U;
 constexpr std::size_t kMaxMissionItemCount =
-    static_cast<std::size_t>(std::numeric_limits<std::uint16_t>::max()) + 1U;
+    static_cast<std::size_t>(std::numeric_limits<std::uint16_t>::max());
 
 CommandResult makeRejectedResult(QString message) {
   return {false, message.toStdString()};
