@@ -1,14 +1,20 @@
 #!/usr/bin/env bash
 
 e2c_detect_jobs() {
+  local jobs=""
+
   if command -v nproc >/dev/null 2>&1; then
-    nproc
-    return
+    if jobs="$(nproc 2>/dev/null)" && [[ -n "$jobs" ]]; then
+      printf '%s\n' "$jobs"
+      return
+    fi
   fi
 
   if command -v sysctl >/dev/null 2>&1; then
-    sysctl -n hw.ncpu 2>/dev/null
-    return
+    if jobs="$(sysctl -n hw.ncpu 2>/dev/null)" && [[ -n "$jobs" ]]; then
+      printf '%s\n' "$jobs"
+      return
+    fi
   fi
 
   echo 4
