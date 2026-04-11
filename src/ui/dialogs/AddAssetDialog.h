@@ -1,6 +1,5 @@
 #pragma once
 
-#include "application/vehicle/VehicleCommandApi.h"
 #include "ui/models/AssetLink.h"
 
 #include <QDialog>
@@ -9,6 +8,10 @@ class QComboBox;
 class QLineEdit;
 class QPushButton;
 class QSpinBox;
+
+namespace e2c::application::vehicle {
+class VehicleCommandApi;
+} // namespace e2c::application::vehicle
 
 namespace e2c::ui::dialogs {
 
