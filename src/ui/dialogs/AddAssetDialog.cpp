@@ -1,5 +1,6 @@
 #include "ui/dialogs/AddAssetDialog.h"
 
+#include "application/vehicle/VehicleCommandApi.h"
 #include "domain/assets/AssetTypes.h"
 
 #include <QComboBox>
