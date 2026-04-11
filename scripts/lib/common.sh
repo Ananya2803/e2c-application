@@ -25,11 +25,6 @@ e2c_normalize_path_from_root() {
   local raw_path="$1"
   local absolute_path=""
 
-  if [[ -z "${ROOT_DIR:-}" ]]; then
-    printf 'ROOT_DIR must be set before calling e2c_normalize_path_from_root\n' >&2
-    return 1
-  fi
-
   if [[ -z "$raw_path" ]]; then
     printf '%s\n' ""
     return
@@ -38,6 +33,10 @@ e2c_normalize_path_from_root() {
   if [[ "$raw_path" == /* ]]; then
     absolute_path="$raw_path"
   else
+    if [[ -z "${ROOT_DIR:-}" ]]; then
+      printf 'ROOT_DIR must be set before calling e2c_normalize_path_from_root with a relative path\n' >&2
+      return 1
+    fi
     absolute_path="$ROOT_DIR/$raw_path"
   fi
 
