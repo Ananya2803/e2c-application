@@ -7,7 +7,7 @@ e2c_detect_jobs() {
   fi
 
   if command -v sysctl >/dev/null 2>&1; then
-    sysctl -n hw.ncpu
+    sysctl -n hw.ncpu 2>/dev/null
     return
   fi
 
