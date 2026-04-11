@@ -21,6 +21,7 @@ e2c_detect_jobs() {
 }
 
 e2c_normalize_path_from_root() {
+  # ROOT_DIR is required only when normalizing a relative path.
   local raw_path="$1"
   local absolute_path=""
 
@@ -32,6 +33,10 @@ e2c_normalize_path_from_root() {
   if [[ "$raw_path" == /* ]]; then
     absolute_path="$raw_path"
   else
+    if [[ -z "${ROOT_DIR:-}" ]]; then
+      printf 'ROOT_DIR must be set before calling e2c_normalize_path_from_root with a relative path\n' >&2
+      return 1
+    fi
     absolute_path="$ROOT_DIR/$raw_path"
   fi
 
