@@ -263,8 +263,7 @@ buildMissionItemsForDraft(const panels::MissionSidebarDraft& missionDraft,
   for (int index = 0; index < missionDraft.waypoints.size(); ++index) {
     const auto& waypoint = missionDraft.waypoints.at(index);
     domain::mission::MissionItem missionItem;
-    missionItem.sequence =
-        static_cast<std::uint16_t>(index + (startAnchor.has_value() ? 1 : 0));
+    missionItem.sequence = static_cast<std::uint16_t>(index + (startAnchor.has_value() ? 1 : 0));
     missionItem.frame = domain::mission::kMavFrameGlobalRelativeAlt;
     missionItem.command = missionCommandForWaypoint(waypoint);
     missionItem.current = !startAnchor.has_value() && index == 0;
