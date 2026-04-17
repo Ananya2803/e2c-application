@@ -1,7 +1,6 @@
 #include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
 
-#include "drone/drone_service.qpb.h"
-#include "drone/drone_service_client.grpc.qpb.h"
+#include "e2c/gcs/asset/uav/common/command_client.grpc.qpb.h"
 #include "infrastructure/vehicle/RawTelemetryDecoder.h"
 #include "infrastructure/vehicle/TelemetryUtils.h"
 

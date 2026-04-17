@@ -1,7 +1,7 @@
 #pragma once
 
 #include "application/vehicle/VehicleCommandApi.h"
-#include "drone/drone_service.qpb.h"
+#include "e2c/gcs/asset/uav/common/command.qpb.h"
 
 #include <QtCore/QPointer>
 
@@ -15,11 +15,11 @@ class QGrpcServerStream;
 class QObject;
 class QTimer;
 
-namespace drone {
-namespace DroneService {
+namespace e2c::gcs::asset::uav::common::DroneService {
 class Client;
-} // namespace DroneService
-} // namespace drone
+} // namespace e2c::gcs::asset::uav::common::DroneService
+
+namespace drone = ::e2c::gcs::asset::uav::common;
 
 namespace e2c::infrastructure::vehicle {
 

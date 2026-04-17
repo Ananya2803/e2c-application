@@ -7,6 +7,13 @@
 - A C++17 compiler
 - Git
 
+The protobuf schemas now come from the root `proto/` git submodule.
+After cloning the repo, fetch it with:
+
+```bash
+git submodule update --init --recursive
+```
+
 ## Local gRPC Toolchain
 
 This repo now uses a repo-local gRPC + protobuf toolchain instead of asking you

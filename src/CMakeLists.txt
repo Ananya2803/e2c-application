@@ -58,26 +58,73 @@ set_source_files_properties(${E2C_BUNDLE_RESOURCES} PROPERTIES
     MACOSX_PACKAGE_LOCATION "Resources"
 )
 
+set(E2C_PROTO_SUBMODULE_DIR "${PROJECT_SOURCE_DIR}/proto")
+set(E2C_PROTO_BASE_DIR "${E2C_PROTO_SUBMODULE_DIR}/proto")
+set(E2C_UAV_TYPES_PROTO_FILE "${E2C_PROTO_BASE_DIR}/platforms/uav/common/types.proto")
+set(E2C_UAV_PROTO_FILE "${E2C_PROTO_BASE_DIR}/platforms/uav/common/command.proto")
+
+if(NOT EXISTS "${E2C_UAV_PROTO_FILE}" OR NOT EXISTS "${E2C_UAV_TYPES_PROTO_FILE}")
+    message(FATAL_ERROR
+        "Expected UAV proto files under ${E2C_PROTO_BASE_DIR}. "
+        "Run `git submodule update --init --recursive` to fetch the proto submodule.")
+endif()
+
+set(E2C_QT_PROTO_STAGING_DIR "${CMAKE_CURRENT_BINARY_DIR}/qt_proto/uav")
+set(E2C_QT_TYPES_PROTO_FILE "${E2C_QT_PROTO_STAGING_DIR}/types.proto")
+set(E2C_QT_COMMAND_PROTO_FILE "${E2C_QT_PROTO_STAGING_DIR}/command.proto")
+
+file(MAKE_DIRECTORY "${E2C_QT_PROTO_STAGING_DIR}")
+configure_file("${E2C_UAV_TYPES_PROTO_FILE}" "${E2C_QT_TYPES_PROTO_FILE}" COPYONLY)
+file(READ "${E2C_UAV_PROTO_FILE}" E2C_UAV_COMMAND_PROTO_CONTENT)
+string(REPLACE "import \"platforms/uav/common/types.proto\";"
+               "import \"types.proto\";"
+               E2C_QT_COMMAND_PROTO_CONTENT
+               "${E2C_UAV_COMMAND_PROTO_CONTENT}")
+if(E2C_QT_COMMAND_PROTO_CONTENT STREQUAL E2C_UAV_COMMAND_PROTO_CONTENT)
+    message(FATAL_ERROR
+        "Failed to rewrite the UAV command.proto import for Qt code generation.")
+endif()
+file(WRITE "${E2C_QT_COMMAND_PROTO_FILE}" "${E2C_QT_COMMAND_PROTO_CONTENT}")
+
+add_library(e2c_drone_proto_types STATIC)
+
+qt_add_protobuf(e2c_drone_proto_types
+    PROTO_FILES
+        ${E2C_QT_TYPES_PROTO_FILE}
+    PROTO_FILES_BASE_DIR
+        ${E2C_QT_PROTO_STAGING_DIR}
+)
+
+target_link_libraries(e2c_drone_proto_types
+    PUBLIC
+        Qt6::Protobuf
+)
+
 add_library(e2c_drone_proto STATIC)
 
 qt_add_protobuf(e2c_drone_proto
     GENERATE_PACKAGE_SUBFOLDERS
     PROTO_FILES
-        ${PROJECT_SOURCE_DIR}/proto/e2c/vehicle/v1/drone_service.proto
+        ${E2C_QT_COMMAND_PROTO_FILE}
     PROTO_FILES_BASE_DIR
-        ${PROJECT_SOURCE_DIR}/proto
+        ${E2C_QT_PROTO_STAGING_DIR}
+    PROTO_INCLUDES
+        ${E2C_QT_PROTO_STAGING_DIR}
 )
 
 qt_add_grpc(e2c_drone_proto CLIENT
     GENERATE_PACKAGE_SUBFOLDERS
     PROTO_FILES
-        ${PROJECT_SOURCE_DIR}/proto/e2c/vehicle/v1/drone_service.proto
+        ${E2C_QT_COMMAND_PROTO_FILE}
     PROTO_FILES_BASE_DIR
-        ${PROJECT_SOURCE_DIR}/proto
+        ${E2C_QT_PROTO_STAGING_DIR}
+    PROTO_INCLUDES
+        ${E2C_QT_PROTO_STAGING_DIR}
 )
 
 target_link_libraries(e2c_drone_proto
     PUBLIC
+        e2c_drone_proto_types
         Qt6::Grpc
         Qt6::Protobuf
 )
