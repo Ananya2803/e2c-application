@@ -47,6 +47,20 @@ void appendFloatField(QByteArray& bytes, int fieldNumber, float value) {
   bytes.append(static_cast<char>((raw >> 24U) & 0xffU));
 }
 
+void appendDoubleField(QByteArray& bytes, int fieldNumber, double value) {
+  appendKey(bytes, fieldNumber, 1);
+  std::uint64_t raw = 0;
+  std::memcpy(&raw, &value, sizeof(raw));
+  bytes.append(static_cast<char>(raw & 0xffU));
+  bytes.append(static_cast<char>((raw >> 8U) & 0xffU));
+  bytes.append(static_cast<char>((raw >> 16U) & 0xffU));
+  bytes.append(static_cast<char>((raw >> 24U) & 0xffU));
+  bytes.append(static_cast<char>((raw >> 32U) & 0xffU));
+  bytes.append(static_cast<char>((raw >> 40U) & 0xffU));
+  bytes.append(static_cast<char>((raw >> 48U) & 0xffU));
+  bytes.append(static_cast<char>((raw >> 56U) & 0xffU));
+}
+
 void appendBytesField(QByteArray& bytes, int fieldNumber, const QByteArray& value) {
   appendKey(bytes, fieldNumber, 2);
   appendVarint(bytes, static_cast<std::uint64_t>(value.size()));
@@ -80,9 +94,9 @@ private slots:
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemetryFields() {
   QByteArray position;
-  appendFloatField(position, 1, -35.363262f);
-  appendFloatField(position, 2, 149.165237f);
-  appendFloatField(position, 3, 584.07f);
+  appendDoubleField(position, 1, -35.363262);
+  appendDoubleField(position, 2, 149.165237);
+  appendDoubleField(position, 3, 584.07);
   appendFloatField(position, 4, -0.01f);
   appendFloatField(position, 5, 354.0f);
 
@@ -98,8 +112,8 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemet
   appendFloatField(battery, 2, 100.0f);
 
   QByteArray gpsInfo;
-  appendBytesField(gpsInfo, 1, QByteArray("6"));
-  appendBytesField(gpsInfo, 2, QByteArray("10"));
+  appendVarintField(gpsInfo, 1, 6);
+  appendVarintField(gpsInfo, 2, 10);
   appendFloatField(gpsInfo, 3, 1.21f);
   appendFloatField(gpsInfo, 4, 2.00f);
 
@@ -109,8 +123,8 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemet
   appendFloatField(attitude, 3, -6.01f);
 
   QByteArray homePosition;
-  appendFloatField(homePosition, 1, -35.363262f);
-  appendFloatField(homePosition, 2, 149.165237f);
+  appendDoubleField(homePosition, 1, -35.363262);
+  appendDoubleField(homePosition, 2, 149.165237);
   appendFloatField(homePosition, 3, 584.09f);
   appendVarintField(homePosition, 4, 1);
 
@@ -182,7 +196,7 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemet
 void RawTelemetryDecoderTests::
     decodeTelemetryStreamResponseSkipsUnknownFieldsAcrossNestedMessages() {
   QByteArray position;
-  appendFloatField(position, 1, -35.363262f);
+  appendDoubleField(position, 1, -35.363262);
   appendBytesField(position, 99, QByteArray("ignored"));
 
   QByteArray speed;
@@ -194,8 +208,8 @@ void RawTelemetryDecoderTests::
   appendVarintField(battery, 77, 42);
 
   QByteArray gpsInfo;
-  appendBytesField(gpsInfo, 1, QByteArray("6"));
-  appendBytesField(gpsInfo, 2, QByteArray("10"));
+  appendVarintField(gpsInfo, 1, 6);
+  appendVarintField(gpsInfo, 2, 10);
   appendFloatField(gpsInfo, 3, 1.21f);
   appendFloatField(gpsInfo, 4, 2.00f);
   appendVarintField(gpsInfo, 55, 7);
@@ -208,8 +222,8 @@ void RawTelemetryDecoderTests::
   appendVarintField(attitude, 80, 1);
 
   QByteArray homePosition;
-  appendFloatField(homePosition, 1, -35.363262f);
-  appendFloatField(homePosition, 2, 149.165237f);
+  appendDoubleField(homePosition, 1, -35.363262);
+  appendDoubleField(homePosition, 2, 149.165237);
   appendFloatField(homePosition, 3, 584.09f);
   appendVarintField(homePosition, 4, 1);
   appendBytesField(homePosition, 90, QByteArray("skip-home"));

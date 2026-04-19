@@ -125,6 +125,34 @@ float fixed32ToFloat(std::uint32_t value) {
   return result;
 }
 
+double fixed64ToDouble(std::uint64_t value) {
+  double result = 0.0;
+  std::memcpy(&result, &value, sizeof(result));
+  return result;
+}
+
+bool readFloatingPointValue(QByteArrayView data, qsizetype& offset, int wireType, double& value) {
+  if (wireType == 5) {
+    std::uint32_t fixed32 = 0;
+    if (!readFixed32(data, offset, fixed32)) {
+      return false;
+    }
+    value = fixed32ToFloat(fixed32);
+    return true;
+  }
+
+  if (wireType == 1) {
+    std::uint64_t fixed64 = 0;
+    if (!readFixed64(data, offset, fixed64)) {
+      return false;
+    }
+    value = fixed64ToDouble(fixed64);
+    return true;
+  }
+
+  return false;
+}
+
 bool skipField(int fieldNumber, int wireType, QByteArrayView data, qsizetype& offset, int depth) {
   switch (wireType) {
   case 0: {
@@ -190,67 +218,67 @@ bool parsePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
       return false;
     }
 
-    std::uint32_t fixed32 = 0;
+    double value = 0.0;
     switch (fieldNumber) {
     case 1:
-      if (wireType != 5) {
+      if (wireType != 1 && wireType != 5) {
         if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
           return false;
         }
         continue;
       }
-      if (!readFixed32(data, offset, fixed32)) {
+      if (!readFloatingPointValue(data, offset, wireType, value)) {
         return false;
       }
-      snapshot.latitudeDeg = fixed32ToFloat(fixed32);
+      snapshot.latitudeDeg = value;
       break;
     case 2:
-      if (wireType != 5) {
+      if (wireType != 1 && wireType != 5) {
         if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
           return false;
         }
         continue;
       }
-      if (!readFixed32(data, offset, fixed32)) {
+      if (!readFloatingPointValue(data, offset, wireType, value)) {
         return false;
       }
-      snapshot.longitudeDeg = fixed32ToFloat(fixed32);
+      snapshot.longitudeDeg = value;
       break;
     case 3:
-      if (wireType != 5) {
+      if (wireType != 1 && wireType != 5) {
         if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
           return false;
         }
         continue;
       }
-      if (!readFixed32(data, offset, fixed32)) {
+      if (!readFloatingPointValue(data, offset, wireType, value)) {
         return false;
       }
-      snapshot.absoluteAltitudeMeters = fixed32ToFloat(fixed32);
+      snapshot.absoluteAltitudeMeters = value;
       break;
     case 4:
-      if (wireType != 5) {
+      if (wireType != 1 && wireType != 5) {
         if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
           return false;
         }
         continue;
       }
-      if (!readFixed32(data, offset, fixed32)) {
+      if (!readFloatingPointValue(data, offset, wireType, value)) {
         return false;
       }
-      snapshot.relativeAltitudeMeters = fixed32ToFloat(fixed32);
+      snapshot.relativeAltitudeMeters = value;
       break;
     case 5:
-      if (wireType != 5) {
+      if (wireType != 1 && wireType != 5) {
         if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
           return false;
         }
         continue;
       }
-      if (!readFixed32(data, offset, fixed32)) {
+      if (!readFloatingPointValue(data, offset, wireType, value)) {
         return false;
       }
-      snapshot.headingDeg = fixed32ToFloat(fixed32);
+      snapshot.headingDeg = value;
       break;
     default:
       if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
@@ -272,19 +300,17 @@ bool parseSpeed(QByteArrayView data, TelemetrySnapshot& snapshot) {
       return false;
     }
 
-    if (wireType != 5) {
+    if (wireType != 1 && wireType != 5) {
       if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
         return false;
       }
       continue;
     }
 
-    std::uint32_t fixed32 = 0;
-    if (!readFixed32(data, offset, fixed32)) {
+    double value = 0.0;
+    if (!readFloatingPointValue(data, offset, wireType, value)) {
       return false;
     }
-
-    const double value = fixed32ToFloat(fixed32);
     switch (fieldNumber) {
     case 1:
       snapshot.groundSpeedMetersPerSecond = value;
@@ -318,19 +344,17 @@ bool parseBattery(QByteArrayView data, TelemetrySnapshot& snapshot) {
       return false;
     }
 
-    if (wireType != 5) {
+    if (wireType != 1 && wireType != 5) {
       if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
         return false;
       }
       continue;
     }
 
-    std::uint32_t fixed32 = 0;
-    if (!readFixed32(data, offset, fixed32)) {
+    double value = 0.0;
+    if (!readFloatingPointValue(data, offset, wireType, value)) {
       return false;
     }
-
-    const double value = fixed32ToFloat(fixed32);
     if (fieldNumber == 1) {
       snapshot.voltageVolts = value;
     } else if (fieldNumber == 2) {
@@ -351,18 +375,44 @@ bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
     }
 
     if (fieldNumber == 1 || fieldNumber == 2) {
-      QByteArrayView bytes;
-      if (wireType != 2 || !readLengthDelimited(data, offset, bytes)) {
-        return false;
+      if (wireType == 0) {
+        std::uint64_t value = 0;
+        if (!readVarint(data, offset, value)) {
+          return false;
+        }
+
+        int parsedValue = 0;
+        if (!checkedIntCast(value, parsedValue)) {
+          return false;
+        }
+
+        if (fieldNumber == 1) {
+          snapshot.gpsFixType = parsedValue;
+        } else {
+          snapshot.satellites = parsedValue;
+        }
+        continue;
       }
 
-      if (fieldNumber == 1) {
-        if (const auto parsedFixType = parseCounterBytes(bytes); parsedFixType.has_value()) {
-          snapshot.gpsFixType = *parsedFixType;
+      if (wireType == 2) {
+        QByteArrayView bytes;
+        if (!readLengthDelimited(data, offset, bytes)) {
+          return false;
         }
-      } else if (const auto parsedSatellites = parseCounterBytes(bytes);
-                 parsedSatellites.has_value()) {
-        snapshot.satellites = *parsedSatellites;
+
+        if (fieldNumber == 1) {
+          if (const auto parsedFixType = parseCounterBytes(bytes); parsedFixType.has_value()) {
+            snapshot.gpsFixType = *parsedFixType;
+          }
+        } else if (const auto parsedSatellites = parseCounterBytes(bytes);
+                   parsedSatellites.has_value()) {
+          snapshot.satellites = *parsedSatellites;
+        }
+        continue;
+      }
+
+      if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
+        return false;
       }
       continue;
     }
@@ -374,22 +424,22 @@ bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
       continue;
     }
 
-    if (wireType != 5) {
+    if (wireType != 1 && wireType != 5) {
       if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
         return false;
       }
       continue;
     }
 
-    std::uint32_t fixed32 = 0;
-    if (!readFixed32(data, offset, fixed32)) {
+    double value = 0.0;
+    if (!readFloatingPointValue(data, offset, wireType, value)) {
       return false;
     }
 
     if (fieldNumber == 3) {
-      snapshot.hdop = fixed32ToFloat(fixed32);
+      snapshot.hdop = value;
     } else if (fieldNumber == 4) {
-      snapshot.vdop = fixed32ToFloat(fixed32);
+      snapshot.vdop = value;
     }
   }
 
@@ -412,19 +462,17 @@ bool parseAttitude(QByteArrayView data, TelemetrySnapshot& snapshot) {
       continue;
     }
 
-    if (wireType != 5) {
+    if (wireType != 1 && wireType != 5) {
       if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
         return false;
       }
       continue;
     }
 
-    std::uint32_t fixed32 = 0;
-    if (!readFixed32(data, offset, fixed32)) {
+    double value = 0.0;
+    if (!readFloatingPointValue(data, offset, wireType, value)) {
       return false;
     }
-
-    const double value = fixed32ToFloat(fixed32);
     if (fieldNumber == 1) {
       snapshot.rollDeg = value;
     } else if (fieldNumber == 2) {
@@ -563,19 +611,17 @@ bool parseHomePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
       continue;
     }
 
-    if (wireType != 5) {
+    if (wireType != 1 && wireType != 5) {
       if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
         return false;
       }
       continue;
     }
 
-    std::uint32_t fixed32 = 0;
-    if (!readFixed32(data, offset, fixed32)) {
+    double value = 0.0;
+    if (!readFloatingPointValue(data, offset, wireType, value)) {
       return false;
     }
-
-    const double value = fixed32ToFloat(fixed32);
     if (fieldNumber == 1) {
       snapshot.homeLatitudeDeg = value;
     } else if (fieldNumber == 2) {

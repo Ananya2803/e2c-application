@@ -23,6 +23,8 @@ namespace drone = ::e2c::gcs::asset::uav::common;
 
 namespace e2c::infrastructure::vehicle {
 
+struct NativeGrpcState;
+
 // QGrpcVehicleCommandApi implements the generic VehicleCommandApi contract and
 // also exposes the implementation-specific connectAsync helper. Callers should
 // use connectAsync only through QGrpcVehicleCommandApi; VehicleCommandApi does
@@ -82,15 +84,27 @@ public:
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry() const override;
 
 private:
+  enum class Backend {
+    None,
+    Qt,
+    Native,
+  };
+
   application::vehicle::CommandResult notImplemented(const char* actionName) const;
   void attachTelemetryStreamHandlers();
   void clearPendingHandshake();
+  application::vehicle::CommandResult connectWithNativeGrpc(const std::string& connectionString);
+  void connectWithNativeGrpcAsync(const std::string& connectionString, QObject* context,
+                                  ConnectCallback callback);
+  application::vehicle::CommandResult disconnectNativeGrpc();
 
   std::shared_ptr<QAbstractGrpcChannel> channel_;
   std::unique_ptr<drone::DroneService::Client> client_;
   std::unique_ptr<QGrpcServerStream> telemetryStream_;
+  std::unique_ptr<NativeGrpcState> nativeGrpc_;
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry_;
   std::string connectedEndpoint_;
+  Backend backend_ = Backend::None;
   bool connected_ = false;
   std::uint64_t connectAttemptId_ = 0;
   QPointer<QObject> pendingHandshakeContext_;

@@ -1,3 +1,6 @@
+include(E2CGrpc)
+e2c_configure_grpc()
+
 set(E2C_BUNDLE_RESOURCES
     resources/icons/app_icon.png
 )
@@ -72,6 +75,9 @@ endif()
 set(E2C_QT_PROTO_STAGING_DIR "${CMAKE_CURRENT_BINARY_DIR}/qt_proto/uav")
 set(E2C_QT_TYPES_PROTO_FILE "${E2C_QT_PROTO_STAGING_DIR}/types.proto")
 set(E2C_QT_COMMAND_PROTO_FILE "${E2C_QT_PROTO_STAGING_DIR}/command.proto")
+set(E2C_NATIVE_PROTO_STAGING_DIR "${CMAKE_CURRENT_BINARY_DIR}/native_proto/uav")
+set(E2C_NATIVE_TYPES_PROTO_FILE "${E2C_NATIVE_PROTO_STAGING_DIR}/types.proto")
+set(E2C_NATIVE_COMMAND_PROTO_FILE "${E2C_NATIVE_PROTO_STAGING_DIR}/command.proto")
 
 file(MAKE_DIRECTORY "${E2C_QT_PROTO_STAGING_DIR}")
 configure_file("${E2C_UAV_TYPES_PROTO_FILE}" "${E2C_QT_TYPES_PROTO_FILE}" COPYONLY)
@@ -85,6 +91,89 @@ if(E2C_QT_COMMAND_PROTO_CONTENT STREQUAL E2C_UAV_COMMAND_PROTO_CONTENT)
         "Failed to rewrite the UAV command.proto import for Qt code generation.")
 endif()
 file(WRITE "${E2C_QT_COMMAND_PROTO_FILE}" "${E2C_QT_COMMAND_PROTO_CONTENT}")
+
+file(MAKE_DIRECTORY "${E2C_NATIVE_PROTO_STAGING_DIR}")
+file(READ "${E2C_UAV_TYPES_PROTO_FILE}" E2C_UAV_TYPES_PROTO_CONTENT)
+string(REPLACE "package e2c.gcs.asset.uav.common;"
+               "package e2c.nativegrpc.asset.uav.common;"
+               E2C_NATIVE_TYPES_PROTO_CONTENT
+               "${E2C_UAV_TYPES_PROTO_CONTENT}")
+if(E2C_NATIVE_TYPES_PROTO_CONTENT STREQUAL E2C_UAV_TYPES_PROTO_CONTENT)
+    message(FATAL_ERROR
+        "Failed to rewrite the UAV types.proto package for native gRPC code generation.")
+endif()
+file(WRITE "${E2C_NATIVE_TYPES_PROTO_FILE}" "${E2C_NATIVE_TYPES_PROTO_CONTENT}")
+
+string(REPLACE "package e2c.gcs.asset.uav.common;"
+               "package e2c.nativegrpc.asset.uav.common;"
+               E2C_NATIVE_COMMAND_PROTO_CONTENT
+               "${E2C_UAV_COMMAND_PROTO_CONTENT}")
+string(REPLACE "import \"platforms/uav/common/types.proto\";"
+               "import \"types.proto\";"
+               E2C_NATIVE_COMMAND_PROTO_CONTENT
+               "${E2C_NATIVE_COMMAND_PROTO_CONTENT}")
+if(E2C_NATIVE_COMMAND_PROTO_CONTENT STREQUAL E2C_UAV_COMMAND_PROTO_CONTENT)
+    message(FATAL_ERROR
+        "Failed to rewrite the UAV command.proto package/imports for native gRPC code generation.")
+endif()
+file(WRITE "${E2C_NATIVE_COMMAND_PROTO_FILE}" "${E2C_NATIVE_COMMAND_PROTO_CONTENT}")
+
+set(E2C_NATIVE_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/e2c_native_drone_proto")
+set(E2C_NATIVE_TYPES_PB_SRC "${E2C_NATIVE_GENERATED_DIR}/types.pb.cc")
+set(E2C_NATIVE_TYPES_PB_HDR "${E2C_NATIVE_GENERATED_DIR}/types.pb.h")
+set(E2C_NATIVE_COMMAND_PB_SRC "${E2C_NATIVE_GENERATED_DIR}/command.pb.cc")
+set(E2C_NATIVE_COMMAND_PB_HDR "${E2C_NATIVE_GENERATED_DIR}/command.pb.h")
+set(E2C_NATIVE_COMMAND_GRPC_SRC "${E2C_NATIVE_GENERATED_DIR}/command.grpc.pb.cc")
+set(E2C_NATIVE_COMMAND_GRPC_HDR "${E2C_NATIVE_GENERATED_DIR}/command.grpc.pb.h")
+
+add_custom_command(
+    OUTPUT
+        "${E2C_NATIVE_TYPES_PB_SRC}"
+        "${E2C_NATIVE_TYPES_PB_HDR}"
+        "${E2C_NATIVE_COMMAND_PB_SRC}"
+        "${E2C_NATIVE_COMMAND_PB_HDR}"
+        "${E2C_NATIVE_COMMAND_GRPC_SRC}"
+        "${E2C_NATIVE_COMMAND_GRPC_HDR}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${E2C_NATIVE_GENERATED_DIR}"
+    COMMAND $<TARGET_FILE:protobuf::protoc>
+    ARGS
+        "--proto_path=${E2C_NATIVE_PROTO_STAGING_DIR}"
+        "--cpp_out=${E2C_NATIVE_GENERATED_DIR}"
+        "--grpc_out=${E2C_NATIVE_GENERATED_DIR}"
+        "--plugin=protoc-gen-grpc=$<TARGET_FILE:gRPC::grpc_cpp_plugin>"
+        "${E2C_NATIVE_TYPES_PROTO_FILE}"
+        "${E2C_NATIVE_COMMAND_PROTO_FILE}"
+    DEPENDS
+        "${E2C_NATIVE_TYPES_PROTO_FILE}"
+        "${E2C_NATIVE_COMMAND_PROTO_FILE}"
+        protobuf::protoc
+        gRPC::grpc_cpp_plugin
+    VERBATIM
+)
+
+add_library(e2c_native_drone_proto STATIC
+    "${E2C_NATIVE_TYPES_PB_SRC}"
+    "${E2C_NATIVE_COMMAND_PB_SRC}"
+    "${E2C_NATIVE_COMMAND_GRPC_SRC}"
+)
+
+target_sources(e2c_native_drone_proto
+    PRIVATE
+        "${E2C_NATIVE_TYPES_PB_HDR}"
+        "${E2C_NATIVE_COMMAND_PB_HDR}"
+        "${E2C_NATIVE_COMMAND_GRPC_HDR}"
+)
+
+target_include_directories(e2c_native_drone_proto
+    PUBLIC
+        "${E2C_NATIVE_GENERATED_DIR}"
+)
+
+target_link_libraries(e2c_native_drone_proto
+    PUBLIC
+        gRPC::grpc++
+        protobuf::libprotobuf
+)
 
 add_library(e2c_drone_proto_types STATIC)
 
@@ -148,6 +237,7 @@ target_include_directories(e2c_ui
 target_link_libraries(e2c_ui
     PUBLIC
         e2c_drone_proto
+        e2c_native_drone_proto
         Qt6::Widgets
         Qt6::WebChannel
         Qt6::WebEngineWidgets
