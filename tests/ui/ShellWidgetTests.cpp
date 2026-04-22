@@ -70,6 +70,7 @@ private slots:
   void assetRosterFiltersByType();
   void assetRosterPrependsAndSelectsAddedAsset();
   void assetRosterEmitsAddAssetRequested();
+  void assetRosterUpdatesSelectedAssetVideoFeed();
   void assetRosterUpdatesSelectedVehicle();
   void assetRosterClickingSelectedAssetTogglesSelectionOff();
   void addAssetDialogShowsDefaultConnectionForm();
@@ -233,6 +234,27 @@ void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
   addAssetButton->click();
 
   QCOMPARE(spy.count(), 1);
+}
+
+void ShellWidgetTests::assetRosterUpdatesSelectedAssetVideoFeed() {
+  e2c::ui::panels::AssetRosterPanel widget;
+  widget.setAssets(buildAssetsById({"uav-varuna"}));
+
+  auto* configureButton = widget.findChild<QPushButton*>("configureVideoStreamButton");
+  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+
+  QVERIFY(configureButton != nullptr);
+  QVERIFY(assetList != nullptr);
+  QVERIFY(configureButton->isEnabled());
+  QCOMPARE(configureButton->text(), QString("Configure Stream Feed"));
+
+  QVERIFY(widget.updateAssetVideoStream("uav-varuna", "srt://relay.example.com:9000?streamid=uav"));
+
+  const auto selectedAsset = widget.selectedAsset();
+  QVERIFY(selectedAsset.has_value());
+  QCOMPARE(selectedAsset->videoStreamUrl, QString("srt://relay.example.com:9000?streamid=uav"));
+  QCOMPARE(configureButton->text(), QString("Update Stream Feed"));
+  QVERIFY(assetList->item(0)->toolTip().contains("srt://relay.example.com:9000?streamid=uav"));
 }
 
 void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
@@ -637,6 +659,10 @@ void ShellWidgetTests::missionSidebarKeepsSelectedWaypointWhileEditing() {
 
 void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {
   e2c::ui::panels::VideoWorkspacePanel widget;
+  auto assets = buildDefaultAssets();
+  assets[0].videoStreamUrl = "srt://relay.example.com:9000?streamid=uav-varuna";
+  assets[2].videoStreamUrl = "srt://relay.example.com:9000?streamid=auv-bel-01";
+  widget.setAssets(assets);
 
   QStringList texts;
   for (auto* label : widget.findChildren<QLabel*>()) {
@@ -644,11 +670,15 @@ void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {
   }
 
   QVERIFY(texts.contains("All-Domain ISR Multi-Stream"));
-  QVERIFY(texts.contains("Live encrypted feed"));
+  QVERIFY(texts.contains("2 feeds configured"));
   QVERIFY(texts.contains("UAV-VARUNA (UAV)"));
-  QVERIFY(texts.contains("AFIB-01 (USV)"));
   QVERIFY(texts.contains("AUV-BEL-01 (UUV)"));
-  QCOMPARE(texts.count("VIDEO PLACEHOLDER"), 3);
+  QVERIFY(!texts.contains("AFIB-01 (USV)"));
+  QVERIFY(texts.contains("Configured URL: srt://relay.example.com:9000?streamid=uav-varuna"));
+  QVERIFY(texts.contains("Configured URL: srt://relay.example.com:9000?streamid=auv-bel-01"));
+  QVERIFY(texts.contains("Playback URL: srt://relay.example.com:9000?streamid=uav-varuna"));
+  QVERIFY(texts.contains("Playback URL: srt://relay.example.com:9000?streamid=auv-bel-01"));
+  QCOMPARE(widget.findChildren<QLabel*>(QRegularExpression("^videoFeedWidget_")).size(), 2);
 }
 
 void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {

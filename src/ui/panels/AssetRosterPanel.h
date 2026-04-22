@@ -68,6 +68,7 @@ public:
   void setAssets(std::vector<models::AssetLink> assets);
   void addAsset(const models::AssetLink& asset);
   bool removeAsset(const models::AssetLink& asset);
+  bool updateAssetVideoStream(const QString& assetId, const QString& videoStreamUrl);
   // The returned reference aliases `assets_` and is only safe to use within the
   // current full-expression. Callers must not retain it across `addAsset()`,
   // which may reallocate the underlying vector.
@@ -80,6 +81,7 @@ protected:
 signals:
   void addAssetRequested();
   void assetCountChanged(int count);
+  void configureVideoStreamRequested(const models::AssetLink& asset);
   void removeAssetRequested(const models::AssetLink& asset);
   void selectedAssetChanged(const models::AssetLink& asset);
   void selectedAssetCleared();
@@ -93,6 +95,7 @@ private:
 
   QListWidget* assetList_ = nullptr;
   QLabel* emptyStateLabel_ = nullptr;
+  QPushButton* configureVideoStreamButton_ = nullptr;
   QPushButton* removeAssetButton_ = nullptr;
   QTabBar* filterTabs_ = nullptr;
   QString currentFilterAssetTypeId_;

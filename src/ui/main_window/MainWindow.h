@@ -21,6 +21,7 @@ class AssetRosterPanel;
 class MapWorkspacePanel;
 class MissionSidebar;
 class RightSidebar;
+class VideoWorkspacePanel;
 } // namespace e2c::ui::panels
 
 namespace e2c::ui::shell {
@@ -52,6 +53,7 @@ private:
   QWidget* buildWorkspace();
   void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
+  void showConfigureVideoStreamDialog(const models::AssetLink& asset);
   void handleControlAction(const QString& actionId, const models::AssetLink& asset);
   void handleModeChange(const QString& mode, const models::AssetLink& asset);
   void removeAsset(const models::AssetLink& asset);
@@ -75,6 +77,7 @@ private:
   panels::MapWorkspacePanel* mapWorkspacePanel_ = nullptr;
   panels::MissionSidebar* missionSidebar_ = nullptr;
   panels::RightSidebar* rightSidebar_ = nullptr;
+  panels::VideoWorkspacePanel* videoWorkspacePanel_ = nullptr;
   shell::StatusStripWidget* statusStrip_ = nullptr;
   shell::TopBarWidget* topBar_ = nullptr;
   QTimer* telemetryRefreshTimer_ = nullptr;

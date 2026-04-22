@@ -49,6 +49,10 @@ QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
 
+bool isSrtUrl(const QString& value) {
+  return value.trimmed().startsWith("srt://", Qt::CaseInsensitive);
+}
+
 QString controlActionLabel(const QString& actionId) {
   static const QHash<QString, QString> kActionLabels = {
       {"armSystem", "Arm System"},
@@ -413,15 +417,15 @@ QWidget* MainWindow::buildWorkspace() {
   workspaceStack_->setObjectName("workspaceStack");
 
   auto* mapWorkspaceShell = buildMapWorkspaceShell();
-  auto* videoWorkspace = new panels::VideoWorkspacePanel(workspaceStack_);
+  videoWorkspacePanel_ = new panels::VideoWorkspacePanel(workspaceStack_);
   auto* replayWorkspace = buildPlaceholderWorkspace("Replay View", "Replay workspace placeholder.");
 
   workspaceStack_->addWidget(mapWorkspaceShell);
-  workspaceStack_->addWidget(videoWorkspace);
+  workspaceStack_->addWidget(videoWorkspacePanel_);
   workspaceStack_->addWidget(replayWorkspace);
 
   workspacesById_.insert(QString::fromLatin1(shell::view_ids::kFlyView), mapWorkspaceShell);
-  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kVideoView), videoWorkspace);
+  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kVideoView), videoWorkspacePanel_);
   workspacesById_.insert(QString::fromLatin1(shell::view_ids::kMissionPlanningView),
                          mapWorkspaceShell);
   workspacesById_.insert(QString::fromLatin1(shell::view_ids::kReplayView), replayWorkspace);
@@ -438,6 +442,8 @@ QWidget* MainWindow::buildWorkspace() {
 
   connect(assetPanel_, &panels::AssetRosterPanel::addAssetRequested, this,
           &MainWindow::showAddAssetDialog);
+  connect(assetPanel_, &panels::AssetRosterPanel::configureVideoStreamRequested, this,
+          &MainWindow::showConfigureVideoStreamDialog);
   connect(assetPanel_, &panels::AssetRosterPanel::removeAssetRequested, this,
           &MainWindow::removeAsset);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar_,
@@ -489,6 +495,9 @@ QWidget* MainWindow::buildWorkspace() {
             &MainWindow::handleMapWaypointPlotted);
     connect(mapWorkspacePanel_, &panels::MapWorkspacePanel::plotModeChanged, this,
             &MainWindow::handleMapPlotModeChanged);
+  }
+  if (videoWorkspacePanel_ != nullptr) {
+    videoWorkspacePanel_->setAssets(assetPanel_->assets());
   }
 
   if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
@@ -606,6 +615,9 @@ void MainWindow::showAddAssetDialog() {
           if (missionSidebar_ != nullptr) {
             missionSidebar_->setAvailableAssets(assetPanel_->assets());
           }
+          if (videoWorkspacePanel_ != nullptr) {
+            videoWorkspacePanel_->setAssets(assetPanel_->assets());
+          }
           assetConnections_.push_back({asset, std::move(vehicleCommandApi)});
           updateLinkStatus();
           refreshTelemetryPanel();
@@ -617,9 +629,51 @@ void MainWindow::showAddAssetDialog() {
   if (missionSidebar_ != nullptr) {
     missionSidebar_->setAvailableAssets(assetPanel_->assets());
   }
+  if (videoWorkspacePanel_ != nullptr) {
+    videoWorkspacePanel_->setAssets(assetPanel_->assets());
+  }
   assetConnections_.push_back({asset, nullptr});
   updateLinkStatus();
   refreshTelemetryPanel();
+}
+
+void MainWindow::showConfigureVideoStreamDialog(const models::AssetLink& asset) {
+  if (assetPanel_ == nullptr) {
+    return;
+  }
+
+  bool accepted = false;
+  const QString initialValue = asset.videoStreamUrl.trimmed();
+  const QString videoStreamUrl = QInputDialog::getText(
+      this, "Configure Stream Feed",
+      QString("Enter the SRT relay URL for %1.").arg(asset.callsign), QLineEdit::Normal,
+      initialValue, &accepted);
+  if (!accepted) {
+    return;
+  }
+
+  const QString trimmedVideoStreamUrl = videoStreamUrl.trimmed();
+  if (trimmedVideoStreamUrl.isEmpty()) {
+    QMessageBox::warning(this, "Stream Feed Required",
+                         "Provide an SRT relay URL such as srt://relay-host:port.");
+    return;
+  }
+
+  if (!isSrtUrl(trimmedVideoStreamUrl)) {
+    QMessageBox::warning(this, "Invalid Stream Feed",
+                         "The video stream feed must start with srt://");
+    return;
+  }
+
+  if (!assetPanel_->updateAssetVideoStream(asset.id, trimmedVideoStreamUrl)) {
+    QMessageBox::warning(this, "Stream Feed Update Failed",
+                         "The selected drone could not be updated.");
+    return;
+  }
+
+  if (videoWorkspacePanel_ != nullptr) {
+    videoWorkspacePanel_->setAssets(assetPanel_->assets());
+  }
 }
 
 void MainWindow::removeAsset(const models::AssetLink& asset) {
@@ -670,6 +724,9 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
 
   if (missionSidebar_ != nullptr) {
     missionSidebar_->setAvailableAssets(assetPanel_->assets());
+  }
+  if (videoWorkspacePanel_ != nullptr) {
+    videoWorkspacePanel_->setAssets(assetPanel_->assets());
   }
 
   refreshMissionDraftOverlay();

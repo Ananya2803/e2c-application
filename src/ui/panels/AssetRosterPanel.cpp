@@ -81,6 +81,29 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   emptyStateLabel_->setWordWrap(true);
   rosterLayout->addWidget(emptyStateLabel_);
 
+  auto* actionLayout = new QVBoxLayout;
+  actionLayout->setContentsMargins(0, 0, 0, 0);
+  actionLayout->setSpacing(theme::kPanelContentSpacing);
+
+  configureVideoStreamButton_ = new QPushButton("Configure Stream Feed", this);
+  configureVideoStreamButton_->setObjectName("configureVideoStreamButton");
+  configureVideoStreamButton_->setAutoDefault(false);
+  configureVideoStreamButton_->setDefault(false);
+  configureVideoStreamButton_->setFixedHeight(theme::kPrimaryButtonHeight);
+  configureVideoStreamButton_->setEnabled(false);
+#ifdef Q_OS_MAC
+  configureVideoStreamButton_->setAttribute(Qt::WA_MacNormalSize, true);
+#endif
+  connect(configureVideoStreamButton_, &QPushButton::clicked, this, [this]() {
+    const auto asset = selectedAsset();
+    if (!asset.has_value()) {
+      return;
+    }
+
+    emit configureVideoStreamRequested(*asset);
+  });
+  actionLayout->addWidget(configureVideoStreamButton_);
+
   auto* actionRow = new QHBoxLayout;
   actionRow->setContentsMargins(0, 0, 0, 0);
   actionRow->setSpacing(theme::kPanelContentSpacing);
@@ -118,7 +141,8 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
 
   layout->addWidget(titleLabel);
   layout->addWidget(rosterBox, 1);
-  layout->addLayout(actionRow);
+  actionLayout->addLayout(actionRow);
+  layout->addLayout(actionLayout);
 
   filterTabs_->setCurrentIndex(0);
   refreshAssetList();
@@ -193,6 +217,31 @@ bool AssetRosterPanel::removeAsset(const models::AssetLink& asset) {
   updateActionButtonState();
   emit assetCountChanged(static_cast<int>(assets_.size()));
   if (shouldNotifySelection && (selectedAssetIndex_ != -1 || assets_.empty())) {
+    notifySelectionChanged();
+  }
+
+  return true;
+}
+
+bool AssetRosterPanel::updateAssetVideoStream(const QString& assetId, const QString& videoStreamUrl) {
+  const auto assetIt =
+      std::find_if(assets_.begin(), assets_.end(),
+                   [&assetId](const models::AssetLink& asset) { return asset.id == assetId; });
+  if (assetIt == assets_.end()) {
+    return false;
+  }
+
+  const QString trimmedVideoStreamUrl = videoStreamUrl.trimmed();
+  if (assetIt->videoStreamUrl == trimmedVideoStreamUrl) {
+    return true;
+  }
+
+  assetIt->videoStreamUrl = trimmedVideoStreamUrl;
+  refreshAssetList(currentFilterAssetTypeId_);
+  updateActionButtonState();
+
+  if (selectedAssetIndex_ >= 0 && selectedAssetIndex_ < static_cast<int>(assets_.size()) &&
+      assets_[selectedAssetIndex_].id == assetId) {
     notifySelectionChanged();
   }
 
@@ -292,11 +341,13 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
 
     auto* item = new QListWidgetItem(asset.callsign, assetList_);
     item->setData(Qt::UserRole, index);
-    item->setToolTip(QString("%1 | %2 | SysID %3 | %4:%5")
+    item->setToolTip(QString("%1 | %2 | SysID %3 | %4:%5 | Stream %6")
                          .arg(helpers::assetTypeDisplayName(asset.assetTypeId), asset.linkType)
                          .arg(asset.sysId)
                          .arg(asset.targetIp)
-                         .arg(asset.port));
+                         .arg(asset.port)
+                         .arg(asset.videoStreamUrl.isEmpty() ? "not configured"
+                                                             : asset.videoStreamUrl));
 
     if (index == selectedAssetIndex_) {
       selectedItem = item;
@@ -351,10 +402,19 @@ void AssetRosterPanel::setSelectedAssetIndex(int assetIndex) {
 }
 
 void AssetRosterPanel::updateActionButtonState() {
-  if (removeAssetButton_ == nullptr) {
+  const auto asset = selectedAsset();
+
+  if (removeAssetButton_ != nullptr) {
+    removeAssetButton_->setEnabled(asset.has_value());
+  }
+
+  if (configureVideoStreamButton_ == nullptr) {
     return;
   }
 
-  removeAssetButton_->setEnabled(selectedAsset().has_value());
+  configureVideoStreamButton_->setEnabled(asset.has_value());
+  configureVideoStreamButton_->setText(asset.has_value() && !asset->videoStreamUrl.isEmpty()
+                                           ? "Update Stream Feed"
+                                           : "Configure Stream Feed");
 }
 } // namespace e2c::ui::panels

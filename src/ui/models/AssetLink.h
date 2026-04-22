@@ -16,6 +16,7 @@
  * @var QString targetIp IP address or hostname of the target endpoint.
  * @var int port Network port for the connection; defaults to 50051.
  * @var QString id Unique identifier for this AssetLink instance.
+ * @var QString videoStreamUrl Relay-provided SRT stream URL mapped to this asset.
  */
 namespace e2c::ui::models {
 
@@ -27,6 +28,7 @@ struct AssetLink {
   QString targetIp;
   int port = 50051;
   QString id;
+  QString videoStreamUrl;
 };
 
 inline bool assetLinksMatch(const AssetLink& lhs, const AssetLink& rhs) {
@@ -36,7 +38,7 @@ inline bool assetLinksMatch(const AssetLink& lhs, const AssetLink& rhs) {
 
   return lhs.callsign == rhs.callsign && lhs.assetTypeId == rhs.assetTypeId &&
          lhs.sysId == rhs.sysId && lhs.linkType == rhs.linkType && lhs.targetIp == rhs.targetIp &&
-         lhs.port == rhs.port;
+         lhs.port == rhs.port && lhs.videoStreamUrl == rhs.videoStreamUrl;
 }
 
 } // namespace e2c::ui::models

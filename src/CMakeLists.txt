@@ -238,6 +238,8 @@ target_link_libraries(e2c_ui
     PUBLIC
         e2c_drone_proto
         e2c_native_drone_proto
+        Qt6::Multimedia
+        Qt6::MultimediaWidgets
         Qt6::Widgets
         Qt6::WebChannel
         Qt6::WebEngineWidgets

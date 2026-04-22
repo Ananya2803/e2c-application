@@ -2,8 +2,11 @@
 #include "ui/main_window/MainWindow.h"
 
 #include <QApplication>
+#include <QtGlobal>
 
 int main(int argc, char* argv[]) {
+  qputenv("QT_MEDIA_BACKEND", "ffmpeg");
+
   QApplication app(argc, argv);
   app.setApplicationName("e2c");
   app.setOrganizationName("E2C");
