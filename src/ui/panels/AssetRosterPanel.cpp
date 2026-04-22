@@ -85,25 +85,6 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   actionLayout->setContentsMargins(0, 0, 0, 0);
   actionLayout->setSpacing(theme::kPanelContentSpacing);
 
-  configureVideoStreamButton_ = new QPushButton("Configure Stream Feed", this);
-  configureVideoStreamButton_->setObjectName("configureVideoStreamButton");
-  configureVideoStreamButton_->setAutoDefault(false);
-  configureVideoStreamButton_->setDefault(false);
-  configureVideoStreamButton_->setFixedHeight(theme::kPrimaryButtonHeight);
-  configureVideoStreamButton_->setEnabled(false);
-#ifdef Q_OS_MAC
-  configureVideoStreamButton_->setAttribute(Qt::WA_MacNormalSize, true);
-#endif
-  connect(configureVideoStreamButton_, &QPushButton::clicked, this, [this]() {
-    const auto asset = selectedAsset();
-    if (!asset.has_value()) {
-      return;
-    }
-
-    emit configureVideoStreamRequested(*asset);
-  });
-  actionLayout->addWidget(configureVideoStreamButton_);
-
   auto* actionRow = new QHBoxLayout;
   actionRow->setContentsMargins(0, 0, 0, 0);
   actionRow->setSpacing(theme::kPanelContentSpacing);
@@ -407,14 +388,5 @@ void AssetRosterPanel::updateActionButtonState() {
   if (removeAssetButton_ != nullptr) {
     removeAssetButton_->setEnabled(asset.has_value());
   }
-
-  if (configureVideoStreamButton_ == nullptr) {
-    return;
-  }
-
-  configureVideoStreamButton_->setEnabled(asset.has_value());
-  configureVideoStreamButton_->setText(asset.has_value() && !asset->videoStreamUrl.isEmpty()
-                                           ? "Update Stream Feed"
-                                           : "Configure Stream Feed");
 }
 } // namespace e2c::ui::panels

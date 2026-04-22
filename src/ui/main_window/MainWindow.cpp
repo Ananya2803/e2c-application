@@ -442,8 +442,6 @@ QWidget* MainWindow::buildWorkspace() {
 
   connect(assetPanel_, &panels::AssetRosterPanel::addAssetRequested, this,
           &MainWindow::showAddAssetDialog);
-  connect(assetPanel_, &panels::AssetRosterPanel::configureVideoStreamRequested, this,
-          &MainWindow::showConfigureVideoStreamDialog);
   connect(assetPanel_, &panels::AssetRosterPanel::removeAssetRequested, this,
           &MainWindow::removeAsset);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar_,

@@ -87,12 +87,6 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   assetSectionLabel->setFont(sectionFont);
   rootLayout->addWidget(assetSectionLabel);
 
-  auto* formLayout = new QGridLayout;
-  formLayout->setHorizontalSpacing(18);
-  formLayout->setVerticalSpacing(12);
-  formLayout->setColumnStretch(0, 1);
-  formLayout->setColumnStretch(1, 1);
-
   auto* callsignLabel = new QLabel("Asset Callsign", this);
   callsignEdit_ = new QLineEdit(this);
   callsignEdit_->setObjectName("callsignEdit");
@@ -100,10 +94,6 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
       QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
   callsignEdit_->setMinimumHeight(32);
   callsignEdit_->setClearButtonEnabled(true);
-  formLayout->addWidget(callsignLabel, 0, 0, 1, 2);
-  formLayout->addWidget(callsignEdit_, 1, 0, 1, 2);
-  formLayout->setRowMinimumHeight(1, 40);
-  formLayout->setRowMinimumHeight(2, 12);
 
   auto* assetTypeLabel = new QLabel("Asset Type", this);
   assetTypeCombo_ = new QComboBox(this);
@@ -121,18 +111,30 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   sysIdSpinBox_->setValue(4);
   sysIdSpinBox_->setMinimumHeight(32);
 
-  formLayout->addWidget(assetTypeLabel, 2, 0);
-  formLayout->addWidget(sysIdLabel, 2, 1);
-  formLayout->addWidget(assetTypeCombo_, 3, 0);
-  formLayout->addWidget(sysIdSpinBox_, 3, 1);
-  formLayout->setRowMinimumHeight(3, 40);
+  auto* assetLayout = new QVBoxLayout;
+  assetLayout->setContentsMargins(0, 0, 0, 0);
+  assetLayout->setSpacing(10);
+  assetLayout->addWidget(callsignLabel);
+  assetLayout->addWidget(callsignEdit_);
+
+  auto* assetTypeRow = new QGridLayout;
+  assetTypeRow->setContentsMargins(0, 0, 0, 0);
+  assetTypeRow->setHorizontalSpacing(18);
+  assetTypeRow->setVerticalSpacing(8);
+  assetTypeRow->setColumnStretch(0, 1);
+  assetTypeRow->setColumnStretch(1, 1);
+  assetTypeRow->addWidget(assetTypeLabel, 0, 0);
+  assetTypeRow->addWidget(sysIdLabel, 0, 1);
+  assetTypeRow->addWidget(assetTypeCombo_, 1, 0);
+  assetTypeRow->addWidget(sysIdSpinBox_, 1, 1);
+  assetLayout->addLayout(assetTypeRow);
 
   auto* connectionSectionLabel = new QLabel("Connection Settings", this);
   connectionSectionLabel->setFont(sectionFont);
 
   auto* connectionLayout = new QGridLayout;
   connectionLayout->setHorizontalSpacing(16);
-  connectionLayout->setVerticalSpacing(12);
+  connectionLayout->setVerticalSpacing(8);
   connectionLayout->setColumnStretch(0, 1);
   connectionLayout->setColumnStretch(1, 1);
 
@@ -161,10 +163,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connectionLayout->addWidget(linkTypeCombo_, 1, 0);
   connectionLayout->addWidget(targetIpEdit_, 1, 1);
   connectionLayout->addWidget(portLabel, 2, 0);
-  connectionLayout->addWidget(portSpinBox_, 3, 0);
-  connectionLayout->setRowMinimumHeight(1, 40);
-  connectionLayout->setRowMinimumHeight(2, 12);
-  connectionLayout->setRowMinimumHeight(3, 40);
+  connectionLayout->addWidget(portSpinBox_, 3, 0, 1, 2);
 
   auto* videoSectionLabel = new QLabel("Video Feed", this);
   videoSectionLabel->setFont(sectionFont);
@@ -181,7 +180,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   videoStreamUrlEdit_->setMinimumHeight(32);
   videoStreamUrlEdit_->setClearButtonEnabled(true);
 
-  rootLayout->addLayout(formLayout);
+  rootLayout->addLayout(assetLayout);
   rootLayout->addSpacing(8);
   rootLayout->addWidget(connectionSectionLabel);
   rootLayout->addLayout(connectionLayout);

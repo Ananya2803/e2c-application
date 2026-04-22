@@ -241,20 +241,16 @@ void ShellWidgetTests::assetRosterUpdatesSelectedAssetVideoFeed() {
   e2c::ui::panels::AssetRosterPanel widget;
   widget.setAssets(buildAssetsById({"uav-varuna"}));
 
-  auto* configureButton = widget.findChild<QPushButton*>("configureVideoStreamButton");
   auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
 
-  QVERIFY(configureButton != nullptr);
   QVERIFY(assetList != nullptr);
-  QVERIFY(configureButton->isEnabled());
-  QCOMPARE(configureButton->text(), QString("Configure Stream Feed"));
+  QVERIFY(widget.findChild<QPushButton*>("configureVideoStreamButton") == nullptr);
 
   QVERIFY(widget.updateAssetVideoStream("uav-varuna", "srt://relay.example.com:9000?streamid=uav"));
 
   const auto selectedAsset = widget.selectedAsset();
   QVERIFY(selectedAsset.has_value());
   QCOMPARE(selectedAsset->videoStreamUrl, QString("srt://relay.example.com:9000?streamid=uav"));
-  QCOMPARE(configureButton->text(), QString("Update Stream Feed"));
   QVERIFY(assetList->item(0)->toolTip().contains("srt://relay.example.com:9000?streamid=uav"));
 }
 

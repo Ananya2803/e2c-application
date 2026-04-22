@@ -81,7 +81,6 @@ protected:
 signals:
   void addAssetRequested();
   void assetCountChanged(int count);
-  void configureVideoStreamRequested(const models::AssetLink& asset);
   void removeAssetRequested(const models::AssetLink& asset);
   void selectedAssetChanged(const models::AssetLink& asset);
   void selectedAssetCleared();
@@ -95,7 +94,6 @@ private:
 
   QListWidget* assetList_ = nullptr;
   QLabel* emptyStateLabel_ = nullptr;
-  QPushButton* configureVideoStreamButton_ = nullptr;
   QPushButton* removeAssetButton_ = nullptr;
   QTabBar* filterTabs_ = nullptr;
   QString currentFilterAssetTypeId_;
