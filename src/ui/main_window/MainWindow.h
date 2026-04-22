@@ -53,6 +53,7 @@ private:
   QWidget* buildWorkspace();
   void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
+  void showAddExternalCameraDialog();
   void showConfigureVideoStreamDialog(const models::AssetLink& asset);
   void handleControlAction(const QString& actionId, const models::AssetLink& asset);
   void handleModeChange(const QString& mode, const models::AssetLink& asset);

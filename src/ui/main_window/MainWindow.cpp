@@ -477,6 +477,8 @@ QWidget* MainWindow::buildWorkspace() {
           [this]() { refreshTelemetryPanel(); });
   connect(rightSidebar_, &panels::RightSidebar::controlActionRequested, this,
           &MainWindow::handleControlAction);
+  connect(rightSidebar_, &panels::RightSidebar::configureVideoStreamRequested, this,
+          &MainWindow::showConfigureVideoStreamDialog);
   connect(rightSidebar_, &panels::RightSidebar::modeChangeRequested, this,
           &MainWindow::handleModeChange);
   if (missionSidebar_ != nullptr) {
@@ -498,6 +500,8 @@ QWidget* MainWindow::buildWorkspace() {
   }
   if (videoWorkspacePanel_ != nullptr) {
     videoWorkspacePanel_->setAssets(assetPanel_->assets());
+    connect(videoWorkspacePanel_, &panels::VideoWorkspacePanel::addExternalCameraRequested, this,
+            &MainWindow::showAddExternalCameraDialog);
   }
 
   if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
@@ -671,9 +675,47 @@ void MainWindow::showConfigureVideoStreamDialog(const models::AssetLink& asset) 
     return;
   }
 
+  for (auto& assetConnection : assetConnections_) {
+    if (assetConnection.asset.id == asset.id) {
+      assetConnection.asset.videoStreamUrl = trimmedVideoStreamUrl;
+    }
+  }
+
   if (videoWorkspacePanel_ != nullptr) {
     videoWorkspacePanel_->setAssets(assetPanel_->assets());
   }
+
+  refreshTelemetryPanel();
+}
+
+void MainWindow::showAddExternalCameraDialog() {
+  if (videoWorkspacePanel_ == nullptr) {
+    return;
+  }
+
+  bool accepted = false;
+  const QString videoStreamUrl = QInputDialog::getText(
+      this, "Add External Camera",
+      "Enter the SRT relay URL for the external camera.", QLineEdit::Normal, QString(),
+      &accepted);
+  if (!accepted) {
+    return;
+  }
+
+  const QString trimmedVideoStreamUrl = videoStreamUrl.trimmed();
+  if (trimmedVideoStreamUrl.isEmpty()) {
+    QMessageBox::warning(this, "Stream Feed Required",
+                         "Provide an SRT relay URL such as srt://relay-host:port.");
+    return;
+  }
+
+  if (!isSrtUrl(trimmedVideoStreamUrl)) {
+    QMessageBox::warning(this, "Invalid Stream Feed",
+                         "The video stream feed must start with srt://");
+    return;
+  }
+
+  videoWorkspacePanel_->addExternalCameraFeed(QString(), trimmedVideoStreamUrl);
 }
 
 void MainWindow::removeAsset(const models::AssetLink& asset) {

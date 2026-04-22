@@ -36,6 +36,10 @@ bool requiresTargetEndpoint(const QString& linkType) {
   return linkType == "UDP" || linkType == "TCP";
 }
 
+bool isSrtUrl(const QString& value) {
+  return value.trimmed().startsWith("srt://", Qt::CaseInsensitive);
+}
+
 int getDefaultPortForLinkType(const QString& linkType) {
   if (linkType == "UDP") {
     return 14550;
@@ -162,10 +166,30 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connectionLayout->setRowMinimumHeight(2, 12);
   connectionLayout->setRowMinimumHeight(3, 40);
 
+  auto* videoSectionLabel = new QLabel("Video Feed", this);
+  videoSectionLabel->setFont(sectionFont);
+
+  auto* videoHelpLabel = new QLabel("Optional SRT feed for this asset. You can add or update it later "
+                                    "from the telemetry panel.",
+                                    this);
+  videoHelpLabel->setWordWrap(true);
+
+  auto* videoStreamUrlLabel = new QLabel("Video Stream URL (optional)", this);
+  videoStreamUrlEdit_ = new QLineEdit(this);
+  videoStreamUrlEdit_->setObjectName("videoStreamUrlEdit");
+  videoStreamUrlEdit_->setPlaceholderText("srt://relay.example.com:9000?streamid=read:asset-01");
+  videoStreamUrlEdit_->setMinimumHeight(32);
+  videoStreamUrlEdit_->setClearButtonEnabled(true);
+
   rootLayout->addLayout(formLayout);
   rootLayout->addSpacing(8);
   rootLayout->addWidget(connectionSectionLabel);
   rootLayout->addLayout(connectionLayout);
+  rootLayout->addSpacing(8);
+  rootLayout->addWidget(videoSectionLabel);
+  rootLayout->addWidget(videoHelpLabel);
+  rootLayout->addWidget(videoStreamUrlLabel);
+  rootLayout->addWidget(videoStreamUrlEdit_);
   rootLayout->addSpacing(8);
   rootLayout->addStretch();
 
@@ -186,6 +210,8 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
     updateAcceptButtonState();
   });
   connect(targetIpEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
+  connect(videoStreamUrlEdit_, &QLineEdit::textChanged, this,
+          &AddAssetDialog::updateAcceptButtonState);
 
   auto* buttonRow = new QHBoxLayout;
   buttonRow->addStretch();
@@ -220,6 +246,8 @@ models::AssetLink AddAssetDialog::assetLink() const {
           ? portSpinBox_->value()
           : getDefaultPortForLinkType(linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText()
                                                                 : QString()),
+      QString(),
+      videoStreamUrlEdit_ != nullptr ? videoStreamUrlEdit_->text().trimmed() : QString(),
   };
 }
 
@@ -232,6 +260,12 @@ void AddAssetDialog::accept() {
 
   if (requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
     updateAcceptButtonState();
+    return;
+  }
+
+  if (!asset.videoStreamUrl.isEmpty() && !isSrtUrl(asset.videoStreamUrl)) {
+    QMessageBox::warning(this, "Invalid Stream Feed",
+                         "The video stream feed must start with srt://");
     return;
   }
 
@@ -253,6 +287,9 @@ void AddAssetDialog::accept() {
 
   callsignEdit_->setText(asset.callsign);
   targetIpEdit_->setText(asset.targetIp);
+  if (videoStreamUrlEdit_ != nullptr) {
+    videoStreamUrlEdit_->setText(asset.videoStreamUrl);
+  }
   QDialog::accept();
 }
 
@@ -265,8 +302,9 @@ void AddAssetDialog::updateAcceptButtonState() {
   const bool hasCallsign = !asset.callsign.isEmpty();
   const bool hasRequiredTarget =
       !requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
+  const bool hasValidOptionalStream = asset.videoStreamUrl.isEmpty() || isSrtUrl(asset.videoStreamUrl);
 
-  connectButton_->setEnabled(hasCallsign && hasRequiredTarget);
+  connectButton_->setEnabled(hasCallsign && hasRequiredTarget && hasValidOptionalStream);
 }
 
 } // namespace e2c::ui::dialogs

@@ -1,6 +1,8 @@
 #include "ui/panels/TelemetryPanel.h"
 
+#include "ui/helpers/WidgetStyling.h"
 #include "ui/theme/UiTokens.h"
+#include "ui/widgets/VideoFeedSurface.h"
 
 #include <QDateTime>
 #include <QFont>
@@ -8,6 +10,7 @@
 #include <QGridLayout>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QPushButton>
 #include <QScrollArea>
 #include <QTimeZone>
 #include <QVBoxLayout>
@@ -152,6 +155,15 @@ QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
   layout->addSpacing(12);
   layout->addLayout(bodyLayout, 1);
 
+  return frame;
+}
+
+QFrame* makePanelFrame(int minimumHeight, QWidget* parent) {
+  auto* frame = new QFrame(parent);
+  frame->setFrameShape(QFrame::StyledPanel);
+  frame->setFrameShadow(QFrame::Plain);
+  frame->setLineWidth(1);
+  frame->setMinimumHeight(minimumHeight);
   return frame;
 }
 
@@ -331,9 +343,61 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
 
   telemetryDetailsLayout->addLayout(telemetryGrid);
 
-  auto* cameraFeed = makeFeedPlaceholder("CAMERA FEED", "OFFLINE", "NO VIDEO SOURCE",
-                                         "Waiting for telemetry source", 320, content);
+  auto* cameraFeed = makePanelFrame(320, content);
   cameraFeed->setObjectName("telemetryCameraPlaceholder");
+
+  auto* cameraLayout = new QVBoxLayout(cameraFeed);
+  cameraLayout->setContentsMargins(18, 16, 18, 16);
+  cameraLayout->setSpacing(theme::kPanelContentSpacing);
+
+  auto* cameraHeaderRow = new QHBoxLayout;
+  cameraHeaderRow->setContentsMargins(0, 0, 0, 0);
+  cameraHeaderRow->setSpacing(theme::kCompactSpacing);
+
+  cameraTitleLabel_ = new QLabel("CAMERA FEED", cameraFeed);
+  cameraTitleLabel_->setWordWrap(true);
+  cameraTitleLabel_->setFont(makeTelemetryHeadingFont(cameraTitleLabel_));
+
+  cameraStatusLabel_ = new QLabel("OFFLINE", cameraFeed);
+  cameraStatusLabel_->setWordWrap(true);
+  cameraStatusLabel_->setFont(makeTelemetryHeadingFont(cameraStatusLabel_));
+
+  cameraHeaderRow->addWidget(cameraTitleLabel_);
+  cameraHeaderRow->addStretch();
+  cameraHeaderRow->addWidget(cameraStatusLabel_, 0, Qt::AlignTop);
+
+  cameraSourceLabel_ = new QLabel("Select an asset to preview its video feed.", cameraFeed);
+  cameraSourceLabel_->setWordWrap(true);
+  cameraSourceLabel_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+
+  auto* surface = new widgets::VideoFeedSurface(cameraFeed);
+  surface->setObjectName("telemetryCameraFeedSurface");
+  cameraFeedSurface_ = surface;
+
+  configureVideoButton_ = new QPushButton("Add Video Feed", cameraFeed);
+  configureVideoButton_->setObjectName("telemetryConfigureVideoButton");
+  configureVideoButton_->setFixedHeight(theme::kPrimaryButtonHeight);
+  helpers::applyNativeButtonSizing(configureVideoButton_);
+  configureVideoButton_->setVisible(false);
+
+  connect(configureVideoButton_, &QPushButton::clicked, this, [this]() {
+    if (!selectedAsset_.has_value()) {
+      return;
+    }
+
+    emit configureVideoStreamRequested(*selectedAsset_);
+  });
+  connect(surface, &widgets::VideoFeedSurface::playbackStateChanged, this,
+          [this](const QString& statusText, const QString&, const QString&) {
+            if (cameraStatusLabel_ != nullptr) {
+              cameraStatusLabel_->setText(statusText);
+            }
+          });
+
+  cameraLayout->addLayout(cameraHeaderRow);
+  cameraLayout->addWidget(cameraSourceLabel_);
+  cameraLayout->addWidget(surface, 1);
+  cameraLayout->addWidget(configureVideoButton_, 0, Qt::AlignLeft);
 
   auto* pfdFeed = makeFeedPlaceholder("PRIMARY FLIGHT DISPLAY", "OFFLINE", "ATTITUDE / PFD",
                                       "Waiting for telemetry source", 460, content);
@@ -349,6 +413,7 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(scrollArea);
 
   clearTelemetry();
+  clearSelectedAsset();
 }
 
 void TelemetryPanel::clearTelemetry() {
@@ -390,6 +455,16 @@ void TelemetryPanel::clearTelemetry() {
   resetLabel(armedValueLabel_);
   resetLabel(modeValueLabel_);
   resetLabel(timestampValueLabel_);
+}
+
+void TelemetryPanel::clearSelectedAsset() {
+  selectedAsset_.reset();
+  refreshCameraFeedCard();
+}
+
+void TelemetryPanel::setSelectedAsset(const models::AssetLink& asset) {
+  selectedAsset_ = asset;
+  refreshCameraFeedCard();
 }
 
 void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
@@ -496,6 +571,44 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
   if (timestampValueLabel_ != nullptr && telemetry.timestampMs.has_value()) {
     timestampValueLabel_->setText(formatTimestamp(*telemetry.timestampMs));
   }
+}
+
+void TelemetryPanel::refreshCameraFeedCard() {
+  auto* surface = qobject_cast<widgets::VideoFeedSurface*>(cameraFeedSurface_);
+  if (surface == nullptr || cameraTitleLabel_ == nullptr || cameraStatusLabel_ == nullptr ||
+      cameraSourceLabel_ == nullptr || configureVideoButton_ == nullptr) {
+    return;
+  }
+
+  if (!selectedAsset_.has_value()) {
+    cameraTitleLabel_->setText("CAMERA FEED");
+    cameraStatusLabel_->setText("OFFLINE");
+    cameraSourceLabel_->setText("Select an asset to preview its video feed.");
+    configureVideoButton_->setVisible(false);
+    surface->setStreamUrl(QString());
+    return;
+  }
+
+  const auto& asset = *selectedAsset_;
+  cameraTitleLabel_->setText(asset.callsign.trimmed().isEmpty()
+                                 ? QString("CAMERA FEED")
+                                 : QString("CAMERA FEED | %1").arg(asset.callsign));
+
+  const QString streamUrl = asset.videoStreamUrl.trimmed();
+  configureVideoButton_->setVisible(true);
+  configureVideoButton_->setText(streamUrl.isEmpty() ? "Add Video Feed" : "Update Video Feed");
+
+  if (streamUrl.isEmpty()) {
+    cameraStatusLabel_->setText("OFFLINE");
+    cameraSourceLabel_->setText(
+        QString("No video feed configured for %1. Add an SRT feed to preview it here.")
+            .arg(asset.callsign));
+    surface->setStreamUrl(QString());
+    return;
+  }
+
+  cameraSourceLabel_->setText(QString("Source: %1").arg(streamUrl));
+  surface->setStreamUrl(streamUrl);
 }
 
 } // namespace e2c::ui::panels

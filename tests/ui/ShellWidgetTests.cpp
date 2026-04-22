@@ -84,6 +84,7 @@ private slots:
   void missionSidebarKeepsSelectedWaypointWhileEditing();
   void videoWorkspaceShowsMultiStreamPlaceholders();
   void telemetryPanelShowsTelemetryPlaceholders();
+  void telemetryPanelShowsSelectedAssetVideoFeedControls();
   void telemetryPanelDisplaysLiveTelemetryValues();
   void rightSidebarShowsControlAndTelemetryTabs();
 };
@@ -365,6 +366,7 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
   auto* targetIpEdit = dialog.findChild<QLineEdit*>("targetIpEdit");
   auto* portSpinBox = dialog.findChild<QSpinBox*>("portSpinBox");
+  auto* videoStreamUrlEdit = dialog.findChild<QLineEdit*>("videoStreamUrlEdit");
 
   QVERIFY(callsignEdit != nullptr);
   QVERIFY(assetTypeCombo != nullptr);
@@ -372,6 +374,7 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   QVERIFY(linkTypeCombo != nullptr);
   QVERIFY(targetIpEdit != nullptr);
   QVERIFY(portSpinBox != nullptr);
+  QVERIFY(videoStreamUrlEdit != nullptr);
 
   QCOMPARE(callsignEdit->placeholderText(),
            QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
@@ -380,6 +383,7 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   QCOMPARE(linkTypeCombo->currentText(), QString("TCP"));
   QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
   QCOMPARE(portSpinBox->value(), 50051);
+  QVERIFY(videoStreamUrlEdit->text().isEmpty());
 }
 
 void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
@@ -389,12 +393,14 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
   auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
   auto* targetIpEdit = dialog.findChild<QLineEdit*>("targetIpEdit");
   auto* portSpinBox = dialog.findChild<QSpinBox*>("portSpinBox");
+  auto* videoStreamUrlEdit = dialog.findChild<QLineEdit*>("videoStreamUrlEdit");
   auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
 
   QVERIFY(callsignEdit != nullptr);
   QVERIFY(linkTypeCombo != nullptr);
   QVERIFY(targetIpEdit != nullptr);
   QVERIFY(portSpinBox != nullptr);
+  QVERIFY(videoStreamUrlEdit != nullptr);
   QVERIFY(buttonBox != nullptr);
 
   auto* connectButton = buttonBox->button(QDialogButtonBox::Ok);
@@ -419,6 +425,12 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
   QVERIFY(!connectButton->isEnabled());
 
   targetIpEdit->setText("10.0.0.8");
+  QVERIFY(connectButton->isEnabled());
+
+  videoStreamUrlEdit->setText("https://example.com/feed");
+  QVERIFY(!connectButton->isEnabled());
+
+  videoStreamUrlEdit->setText("srt://relay.example.com:9000?streamid=asset-01");
   QVERIFY(connectButton->isEnabled());
 }
 
@@ -678,7 +690,8 @@ void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {
   QVERIFY(texts.contains("Configured URL: srt://relay.example.com:9000?streamid=auv-bel-01"));
   QVERIFY(texts.contains("Playback URL: srt://relay.example.com:9000?streamid=uav-varuna"));
   QVERIFY(texts.contains("Playback URL: srt://relay.example.com:9000?streamid=auv-bel-01"));
-  QCOMPARE(widget.findChildren<QLabel*>(QRegularExpression("^videoFeedWidget_")).size(), 2);
+  QCOMPARE(widget.findChildren<QWidget*>(QRegularExpression("^videoFeedWidget_")).size(), 2);
+  QVERIFY(widget.findChild<QPushButton*>("addExternalCameraButton") != nullptr);
 }
 
 void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
@@ -697,6 +710,32 @@ void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
   QVERIFY(texts.contains("ATTITUDE / PFD"));
   QVERIFY(widget.findChild<QWidget*>("telemetryCameraPlaceholder") != nullptr);
   QVERIFY(widget.findChild<QWidget*>("telemetryPfdPlaceholder") != nullptr);
+}
+
+void ShellWidgetTests::telemetryPanelShowsSelectedAssetVideoFeedControls() {
+  e2c::ui::panels::TelemetryPanel widget;
+  auto asset = buildDefaultAssets().front();
+
+  auto* configureVideoButton = widget.findChild<QPushButton*>("telemetryConfigureVideoButton");
+  QVERIFY(configureVideoButton != nullptr);
+  QVERIFY(configureVideoButton->isHidden());
+
+  widget.setSelectedAsset(asset);
+
+  QVERIFY(!configureVideoButton->isHidden());
+  QCOMPARE(configureVideoButton->text(), QString("Add Video Feed"));
+
+  asset.videoStreamUrl = "srt://relay.example.com:9000?streamid=uav-varuna";
+  widget.setSelectedAsset(asset);
+
+  QStringList texts;
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    texts.append(label->text());
+  }
+
+  QCOMPARE(configureVideoButton->text(), QString("Update Video Feed"));
+  QVERIFY(texts.contains("CAMERA FEED | UAV-VARUNA"));
+  QVERIFY(texts.contains("Source: srt://relay.example.com:9000?streamid=uav-varuna"));
 }
 
 void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {

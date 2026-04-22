@@ -26,6 +26,7 @@ set(E2C_LIBRARY_SOURCES
     ui/shell/TopBarWidget.cpp
     ui/widgets/ActionButtonGroup.cpp
     ui/widgets/MapWidget.cpp
+    ui/widgets/VideoFeedSurface.cpp
 )
 
 set(E2C_LIBRARY_HEADERS
@@ -55,6 +56,7 @@ set(E2C_LIBRARY_HEADERS
     ui/theme/UiTokens.h
     ui/widgets/ActionButtonGroup.h
     ui/widgets/MapWidget.h
+    ui/widgets/VideoFeedSurface.h
 )
 
 set_source_files_properties(${E2C_BUNDLE_RESOURCES} PROPERTIES

@@ -24,6 +24,8 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
   connect(controlPanel_, &ControlPanel::modeChangeRequested, this,
           &RightSidebar::modeChangeRequested);
   telemetryPanel_ = new TelemetryPanel(tabs);
+  connect(telemetryPanel_, &TelemetryPanel::configureVideoStreamRequested, this,
+          &RightSidebar::configureVideoStreamRequested);
   tabs->addTab(controlPanel_, "Control");
   tabs->addTab(telemetryPanel_, "Telemetry");
 
@@ -35,15 +37,21 @@ void RightSidebar::clearSelectedAsset() {
     controlPanel_->clearSelectedAsset();
   }
 
+  if (telemetryPanel_ != nullptr) {
+    telemetryPanel_->clearSelectedAsset();
+  }
+
   clearTelemetry();
 }
 
 void RightSidebar::setSelectedAsset(const models::AssetLink& asset) {
-  if (controlPanel_ == nullptr) {
-    return;
+  if (controlPanel_ != nullptr) {
+    controlPanel_->setSelectedAsset(asset);
   }
 
-  controlPanel_->setSelectedAsset(asset);
+  if (telemetryPanel_ != nullptr) {
+    telemetryPanel_->setSelectedAsset(asset);
+  }
 }
 
 void RightSidebar::setMissionQueueEntries(const QStringList& entries,

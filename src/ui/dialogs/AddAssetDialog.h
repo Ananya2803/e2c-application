@@ -33,6 +33,7 @@ private:
   QLineEdit* callsignEdit_ = nullptr;
   QComboBox* assetTypeCombo_ = nullptr;
   QSpinBox* sysIdSpinBox_ = nullptr;
+  QLineEdit* videoStreamUrlEdit_ = nullptr;
   QComboBox* linkTypeCombo_ = nullptr;
   QLineEdit* targetIpEdit_ = nullptr;
   QSpinBox* portSpinBox_ = nullptr;

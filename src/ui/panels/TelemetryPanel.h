@@ -1,21 +1,33 @@
 #pragma once
 
 #include "application/vehicle/VehicleCommandApi.h"
+#include "ui/models/AssetLink.h"
 
+#include <optional>
 #include <QWidget>
 
 class QLabel;
+class QPushButton;
 
 namespace e2c::ui::panels {
 
 class TelemetryPanel : public QWidget {
+  Q_OBJECT
+
 public:
   explicit TelemetryPanel(QWidget* parent = nullptr);
 
   void clearTelemetry();
+  void clearSelectedAsset();
+  void setSelectedAsset(const models::AssetLink& asset);
   void setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry);
 
+signals:
+  void configureVideoStreamRequested(const models::AssetLink& asset);
+
 private:
+  void refreshCameraFeedCard();
+
   QLabel* speedValueLabel_ = nullptr;
   QLabel* altitudeValueLabel_ = nullptr;
   QLabel* pitchValueLabel_ = nullptr;
@@ -48,6 +60,12 @@ private:
   QLabel* armedValueLabel_ = nullptr;
   QLabel* modeValueLabel_ = nullptr;
   QLabel* timestampValueLabel_ = nullptr;
+  QLabel* cameraTitleLabel_ = nullptr;
+  QLabel* cameraStatusLabel_ = nullptr;
+  QLabel* cameraSourceLabel_ = nullptr;
+  QWidget* cameraFeedSurface_ = nullptr;
+  QPushButton* configureVideoButton_ = nullptr;
+  std::optional<models::AssetLink> selectedAsset_;
 };
 
 } // namespace e2c::ui::panels

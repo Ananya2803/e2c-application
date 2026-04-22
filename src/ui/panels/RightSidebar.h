@@ -28,6 +28,7 @@ public:
 
 signals:
   void controlActionRequested(const QString& actionId, const models::AssetLink& asset);
+  void configureVideoStreamRequested(const models::AssetLink& asset);
   void modeChangeRequested(const QString& mode, const models::AssetLink& asset);
 
 private:

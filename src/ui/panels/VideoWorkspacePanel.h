@@ -3,9 +3,13 @@
 #include "ui/models/AssetLink.h"
 
 #include <QWidget>
+#include <vector>
 
 class QGridLayout;
 class QLabel;
+class QPushButton;
+class QResizeEvent;
+class QScrollArea;
 
 namespace e2c::ui::panels {
 
@@ -15,15 +19,33 @@ class VideoWorkspacePanel : public QWidget {
 public:
   explicit VideoWorkspacePanel(QWidget* parent = nullptr);
 
+  void addExternalCameraFeed(const QString& displayName, const QString& streamUrl);
   void setAssets(const std::vector<models::AssetLink>& assets);
 
+signals:
+  void addExternalCameraRequested();
+
+protected:
+  void resizeEvent(QResizeEvent* event) override;
+
 private:
+  struct ExternalCameraFeed {
+    QString id;
+    QString displayName;
+    QString streamUrl;
+  };
+
+  int feedColumnCount() const;
   void rebuildFeedGrid();
 
   std::vector<models::AssetLink> assets_;
+  std::vector<ExternalCameraFeed> externalCameraFeeds_;
+  QPushButton* addExternalCameraButton_ = nullptr;
   QLabel* statusLabel_ = nullptr;
   QLabel* emptyStateLabel_ = nullptr;
+  QScrollArea* feedScrollArea_ = nullptr;
   QGridLayout* feedGrid_ = nullptr;
+  int lastFeedColumnCount_ = 0;
 };
 
 } // namespace e2c::ui::panels
