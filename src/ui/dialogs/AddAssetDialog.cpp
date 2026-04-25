@@ -13,6 +13,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QSizePolicy>
 #include <QSpinBox>
 #include <QVBoxLayout>
 
@@ -30,6 +31,15 @@ QFont makeScaledBoldFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta) {
   }
 
   return font;
+}
+
+QLabel* makeFieldLabel(const QString& text, QWidget* parent) {
+  auto* label = new QLabel(text, parent);
+  QSizePolicy sizePolicy = label->sizePolicy();
+  sizePolicy.setVerticalPolicy(QSizePolicy::Fixed);
+  label->setSizePolicy(sizePolicy);
+  label->setContentsMargins(0, 0, 0, 2);
+  return label;
 }
 
 bool requiresTargetEndpoint(const QString& linkType) {
@@ -66,12 +76,11 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   setWindowTitle("Add New Asset Link");
   setModal(true);
   setSizeGripEnabled(false);
-  setMinimumSize(600, 500);
-  resize(640, 520);
 
   auto* rootLayout = new QVBoxLayout(this);
   rootLayout->setContentsMargins(24, 20, 24, 20);
   rootLayout->setSpacing(22);
+  rootLayout->setSizeConstraint(QLayout::SetMinimumSize);
 
   auto* titleLabel = new QLabel("Add New Asset Link", this);
   titleLabel->setFont(makeScaledBoldFont(titleLabel->font(), 4.0, 4));
@@ -87,7 +96,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   assetSectionLabel->setFont(sectionFont);
   rootLayout->addWidget(assetSectionLabel);
 
-  auto* callsignLabel = new QLabel("Asset Callsign", this);
+  auto* callsignLabel = makeFieldLabel("Asset Callsign", this);
   callsignEdit_ = new QLineEdit(this);
   callsignEdit_->setObjectName("callsignEdit");
   callsignEdit_->setPlaceholderText(
@@ -95,7 +104,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   callsignEdit_->setMinimumHeight(32);
   callsignEdit_->setClearButtonEnabled(true);
 
-  auto* assetTypeLabel = new QLabel("Asset Type", this);
+  auto* assetTypeLabel = makeFieldLabel("Asset Type", this);
   assetTypeCombo_ = new QComboBox(this);
   assetTypeCombo_->setObjectName("assetTypeCombo");
   for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
@@ -104,7 +113,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   }
   assetTypeCombo_->setMinimumHeight(32);
 
-  auto* sysIdLabel = new QLabel("SysID", this);
+  auto* sysIdLabel = makeFieldLabel("SysID", this);
   sysIdSpinBox_ = new QSpinBox(this);
   sysIdSpinBox_->setObjectName("sysIdSpinBox");
   sysIdSpinBox_->setRange(1, 255);
@@ -113,14 +122,14 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
 
   auto* assetLayout = new QVBoxLayout;
   assetLayout->setContentsMargins(0, 0, 0, 0);
-  assetLayout->setSpacing(10);
+  assetLayout->setSpacing(12);
   assetLayout->addWidget(callsignLabel);
   assetLayout->addWidget(callsignEdit_);
 
   auto* assetTypeRow = new QGridLayout;
   assetTypeRow->setContentsMargins(0, 0, 0, 0);
   assetTypeRow->setHorizontalSpacing(18);
-  assetTypeRow->setVerticalSpacing(8);
+  assetTypeRow->setVerticalSpacing(12);
   assetTypeRow->setColumnStretch(0, 1);
   assetTypeRow->setColumnStretch(1, 1);
   assetTypeRow->addWidget(assetTypeLabel, 0, 0);
@@ -138,20 +147,20 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connectionLayout->setColumnStretch(0, 1);
   connectionLayout->setColumnStretch(1, 1);
 
-  auto* linkTypeLabel = new QLabel("Link Type", this);
+  auto* linkTypeLabel = makeFieldLabel("Link Type", this);
   linkTypeCombo_ = new QComboBox(this);
   linkTypeCombo_->setObjectName("linkTypeCombo");
   linkTypeCombo_->addItems({"UDP", "TCP", "Serial"});
   linkTypeCombo_->setCurrentText("TCP");
   linkTypeCombo_->setMinimumHeight(32);
 
-  auto* targetIpLabel = new QLabel("Target IP", this);
+  auto* targetIpLabel = makeFieldLabel("Target IP", this);
   targetIpEdit_ = new QLineEdit(this);
   targetIpEdit_->setObjectName("targetIpEdit");
   targetIpEdit_->setText("127.0.0.1");
   targetIpEdit_->setMinimumHeight(32);
 
-  auto* portLabel = new QLabel("Port", this);
+  auto* portLabel = makeFieldLabel("Port", this);
   portSpinBox_ = new QSpinBox(this);
   portSpinBox_->setObjectName("portSpinBox");
   portSpinBox_->setRange(1, 921600);
@@ -174,6 +183,11 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   videoHelpLabel->setWordWrap(true);
 
   auto* videoStreamUrlLabel = new QLabel("Video Stream URL (optional)", this);
+  {
+    QSizePolicy sizePolicy = videoStreamUrlLabel->sizePolicy();
+    sizePolicy.setVerticalPolicy(QSizePolicy::Fixed);
+    videoStreamUrlLabel->setSizePolicy(sizePolicy);
+  }
   videoStreamUrlEdit_ = new QLineEdit(this);
   videoStreamUrlEdit_->setObjectName("videoStreamUrlEdit");
   videoStreamUrlEdit_->setPlaceholderText("srt://relay.example.com:9000?streamid=read:asset-01");
@@ -216,6 +230,10 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   buttonRow->addStretch();
   buttonRow->addWidget(buttonBox);
   rootLayout->addLayout(buttonRow);
+
+  const QSize dialogSize = sizeHint().expandedTo(QSize(640, 0));
+  setMinimumSize(dialogSize);
+  resize(dialogSize);
 
   updateAcceptButtonState();
 }

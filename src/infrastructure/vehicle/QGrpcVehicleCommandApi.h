@@ -15,9 +15,9 @@ class QGrpcServerStream;
 class QObject;
 class QTimer;
 
-namespace e2c::gcs::asset::uav::common::DroneService {
+namespace e2c::gcs::asset::uav::common::UavService {
 class Client;
-} // namespace e2c::gcs::asset::uav::common::DroneService
+} // namespace e2c::gcs::asset::uav::common::UavService
 
 namespace drone = ::e2c::gcs::asset::uav::common;
 
@@ -99,7 +99,7 @@ private:
   application::vehicle::CommandResult disconnectNativeGrpc();
 
   std::shared_ptr<QAbstractGrpcChannel> channel_;
-  std::unique_ptr<drone::DroneService::Client> client_;
+  std::unique_ptr<drone::UavService::Client> client_;
   std::unique_ptr<QGrpcServerStream> telemetryStream_;
   std::unique_ptr<NativeGrpcState> nativeGrpc_;
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry_;

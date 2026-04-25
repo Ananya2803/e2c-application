@@ -67,21 +67,21 @@ constexpr std::uint32_t kMissionCommandNavWaypoint = 16U;
 constexpr std::uint32_t kMissionTypeStandard = 0U;
 constexpr std::size_t kMaxMissionItemCount =
     static_cast<std::size_t>(std::numeric_limits<std::uint16_t>::max());
-constexpr char kArmMethod[] = "/e2c.gcs.asset.uav.common.DroneService/Arm";
-constexpr char kDisarmMethod[] = "/e2c.gcs.asset.uav.common.DroneService/Disarm";
-constexpr char kTakeoffMethod[] = "/e2c.gcs.asset.uav.common.DroneService/Takeoff";
-constexpr char kLandMethod[] = "/e2c.gcs.asset.uav.common.DroneService/Land";
-constexpr char kReturnMethod[] = "/e2c.gcs.asset.uav.common.DroneService/Return";
-constexpr char kHoldMethod[] = "/e2c.gcs.asset.uav.common.DroneService/Hold";
-constexpr char kSetHomeMethod[] = "/e2c.gcs.asset.uav.common.DroneService/SetHome";
-constexpr char kGotoLocationMethod[] = "/e2c.gcs.asset.uav.common.DroneService/GotoLocation";
-constexpr char kUploadMissionMethod[] = "/e2c.gcs.asset.uav.common.DroneService/UploadMission";
-constexpr char kStartMissionMethod[] = "/e2c.gcs.asset.uav.common.DroneService/StartMission";
-constexpr char kDeleteMissionMethod[] = "/e2c.gcs.asset.uav.common.DroneService/DeleteMission";
-constexpr char kPauseMissionMethod[] = "/e2c.gcs.asset.uav.common.DroneService/PauseMission";
-constexpr char kResumeMissionMethod[] = "/e2c.gcs.asset.uav.common.DroneService/ResumeMission";
+constexpr char kArmMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Arm";
+constexpr char kDisarmMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Disarm";
+constexpr char kTakeoffMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Takeoff";
+constexpr char kLandMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Land";
+constexpr char kReturnMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Return";
+constexpr char kHoldMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Hold";
+constexpr char kSetHomeMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/SetHome";
+constexpr char kGotoLocationMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/GotoLocation";
+constexpr char kUploadMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/UploadMission";
+constexpr char kStartMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/StartMission";
+constexpr char kDeleteMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/DeleteMission";
+constexpr char kPauseMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/PauseMission";
+constexpr char kResumeMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/ResumeMission";
 constexpr char kFetchTelemetryStreamMethod[] =
-    "/e2c.gcs.asset.uav.common.DroneService/FetchTelemetryStream";
+    "/e2c.nativegrpc.asset.uav.common.UavService/FetchTelemetryStream";
 
 CommandResult makeRejectedResult(QString message) {
   return {false, message.toStdString()};
@@ -201,8 +201,8 @@ snapshotFromNativeTelemetry(const native_drone::Telemetry& telemetry) {
     }
   }
 
-  if (!telemetry.flight_mode().empty()) {
-    snapshot.flightMode = telemetry.flight_mode();
+  if (!telemetry.asset_mode().empty()) {
+    snapshot.flightMode = telemetry.asset_mode();
   }
   snapshot.armed = telemetry.armed() != 0;
   if (telemetry.timestamp_ms() != 0) {
@@ -320,8 +320,8 @@ application::vehicle::TelemetrySnapshot snapshotFromQtTelemetry(const drone::Tel
     snapshot.homeValid = homePosition.valid() != 0;
   }
 
-  if (!telemetry.flightMode().isEmpty()) {
-    snapshot.flightMode = telemetry.flightMode().toStdString();
+  if (!telemetry.assetMode().isEmpty()) {
+    snapshot.flightMode = telemetry.assetMode().toStdString();
   }
   snapshot.armed = telemetry.armed() != 0;
   if (telemetry.timestampMs() != 0) {
@@ -353,7 +353,7 @@ CommandResult makeCommandResult(const QString& actionName, const Response& respo
 }
 
 template <typename Request, typename Response, typename Invoker>
-CommandResult invokeUnaryCommand(drone::DroneService::Client* client, bool connected,
+CommandResult invokeUnaryCommand(drone::UavService::Client* client, bool connected,
                                  const QString& actionName, const Request& request,
                                  Invoker&& invoker) {
   if (!connected || client == nullptr) {
@@ -418,7 +418,7 @@ CommandResult invokeUnaryCommand(drone::DroneService::Client* client, bool conne
 }
 
 template <typename Request, typename Response, typename Invoker>
-void invokeUnaryCommandAsync(drone::DroneService::Client* client, bool connected,
+void invokeUnaryCommandAsync(drone::UavService::Client* client, bool connected,
                              const QString& actionName, const Request& request, QObject* context,
                              application::vehicle::CommandCallback callback, Invoker&& invoker) {
   if (!connected || client == nullptr) {
@@ -810,7 +810,7 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
   QGrpcChannelOptions channelOptions;
 
   auto channel = std::make_shared<QGrpcHttp2Channel>(endpoint, channelOptions);
-  auto client = std::make_unique<drone::DroneService::Client>();
+  auto client = std::make_unique<drone::UavService::Client>();
   if (!client->attachChannel(channel)) {
     return makeRejectedResult("Unable to attach the generated gRPC client to the channel.");
   }
@@ -997,7 +997,7 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
 
   QGrpcChannelOptions channelOptions;
   channel_ = std::make_shared<QGrpcHttp2Channel>(endpoint, channelOptions);
-  client_ = std::make_unique<drone::DroneService::Client>();
+  client_ = std::make_unique<drone::UavService::Client>();
   if (!client_->attachChannel(channel_)) {
     const auto result =
         makeRejectedResult("Unable to attach the generated gRPC client to the channel.");
@@ -1242,7 +1242,7 @@ CommandResult QGrpcVehicleCommandApi::arm(bool force) {
 
   return invokeUnaryCommand<drone::ArmRequest, drone::ArmResponse>(
       client_.get(), connected_, "Arm", request,
-      [](drone::DroneService::Client& client, const drone::ArmRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::ArmRequest& rpcRequest) {
         return client.Arm(rpcRequest);
       });
 }
@@ -1259,7 +1259,7 @@ void QGrpcVehicleCommandApi::armAsync(bool force, QObject* context, CommandCallb
 
   invokeUnaryCommandAsync<drone::ArmRequest, drone::ArmResponse>(
       client_.get(), connected_, "Arm", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::ArmRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::ArmRequest& rpcRequest) {
         return client.Arm(rpcRequest);
       });
 }
@@ -1277,7 +1277,7 @@ CommandResult QGrpcVehicleCommandApi::disarm(bool force) {
 
   return invokeUnaryCommand<drone::DisarmRequest, drone::DisarmResponse>(
       client_.get(), connected_, "Disarm", request,
-      [](drone::DroneService::Client& client, const drone::DisarmRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::DisarmRequest& rpcRequest) {
         return client.Disarm(rpcRequest);
       });
 }
@@ -1294,7 +1294,7 @@ void QGrpcVehicleCommandApi::disarmAsync(bool force, QObject* context, CommandCa
 
   invokeUnaryCommandAsync<drone::DisarmRequest, drone::DisarmResponse>(
       client_.get(), connected_, "Disarm", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::DisarmRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::DisarmRequest& rpcRequest) {
         return client.Disarm(rpcRequest);
       });
 }
@@ -1316,7 +1316,7 @@ CommandResult QGrpcVehicleCommandApi::takeoff(double altitudeMeters) {
 
   return invokeUnaryCommand<drone::TakeoffRequest, drone::TakeoffResponse>(
       client_.get(), connected_, "Takeoff", request,
-      [](drone::DroneService::Client& client, const drone::TakeoffRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::TakeoffRequest& rpcRequest) {
         return client.Takeoff(rpcRequest);
       });
 }
@@ -1341,7 +1341,7 @@ void QGrpcVehicleCommandApi::takeoffAsync(double altitudeMeters, QObject* contex
 
   invokeUnaryCommandAsync<drone::TakeoffRequest, drone::TakeoffResponse>(
       client_.get(), connected_, "Takeoff", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::TakeoffRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::TakeoffRequest& rpcRequest) {
         return client.Takeoff(rpcRequest);
       });
 }
@@ -1356,7 +1356,7 @@ CommandResult QGrpcVehicleCommandApi::setLandMode() {
   drone::LandRequest request;
   return invokeUnaryCommand<drone::LandRequest, drone::LandResponse>(
       client_.get(), connected_, "Land", request,
-      [](drone::DroneService::Client& client, const drone::LandRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::LandRequest& rpcRequest) {
         return client.Land(rpcRequest);
       });
 }
@@ -1371,7 +1371,7 @@ void QGrpcVehicleCommandApi::setLandModeAsync(QObject* context, CommandCallback 
   drone::LandRequest request;
   invokeUnaryCommandAsync<drone::LandRequest, drone::LandResponse>(
       client_.get(), connected_, "Land", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::LandRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::LandRequest& rpcRequest) {
         return client.Land(rpcRequest);
       });
 }
@@ -1386,7 +1386,7 @@ CommandResult QGrpcVehicleCommandApi::setReturnMode() {
   drone::ReturnRequest request;
   return invokeUnaryCommand<drone::ReturnRequest, drone::ReturnResponse>(
       client_.get(), connected_, "Return", request,
-      [](drone::DroneService::Client& client, const drone::ReturnRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::ReturnRequest& rpcRequest) {
         return client.Return(rpcRequest);
       });
 }
@@ -1401,7 +1401,7 @@ void QGrpcVehicleCommandApi::setReturnModeAsync(QObject* context, CommandCallbac
   drone::ReturnRequest request;
   invokeUnaryCommandAsync<drone::ReturnRequest, drone::ReturnResponse>(
       client_.get(), connected_, "Return", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::ReturnRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::ReturnRequest& rpcRequest) {
         return client.Return(rpcRequest);
       });
 }
@@ -1416,7 +1416,7 @@ CommandResult QGrpcVehicleCommandApi::setHoldMode() {
   drone::HoldRequest request;
   return invokeUnaryCommand<drone::HoldRequest, drone::HoldResponse>(
       client_.get(), connected_, "Hold", request,
-      [](drone::DroneService::Client& client, const drone::HoldRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::HoldRequest& rpcRequest) {
         return client.Hold(rpcRequest);
       });
 }
@@ -1431,7 +1431,7 @@ void QGrpcVehicleCommandApi::setHoldModeAsync(QObject* context, CommandCallback 
   drone::HoldRequest request;
   invokeUnaryCommandAsync<drone::HoldRequest, drone::HoldResponse>(
       client_.get(), connected_, "Hold", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::HoldRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::HoldRequest& rpcRequest) {
         return client.Hold(rpcRequest);
       });
 }
@@ -1478,7 +1478,7 @@ CommandResult QGrpcVehicleCommandApi::setHome(const domain::navigation::GeoPoint
 
   return invokeUnaryCommand<drone::SetHomeRequest, drone::SetHomeResponse>(
       client_.get(), connected_, "Set home", request,
-      [](drone::DroneService::Client& client, const drone::SetHomeRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::SetHomeRequest& rpcRequest) {
         return client.SetHome(rpcRequest);
       });
 }
@@ -1510,7 +1510,7 @@ void QGrpcVehicleCommandApi::setHomeAsync(const domain::navigation::GeoPoint& ho
 
   invokeUnaryCommandAsync<drone::SetHomeRequest, drone::SetHomeResponse>(
       client_.get(), connected_, "Set home", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::SetHomeRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::SetHomeRequest& rpcRequest) {
         return client.SetHome(rpcRequest);
       });
 }
@@ -1565,7 +1565,7 @@ QGrpcVehicleCommandApi::gotoLocation(const domain::navigation::GeoPoint& targetL
 
   return invokeUnaryCommand<drone::GotoLocationRequest, drone::GotoLocationResponse>(
       client_.get(), connected_, "Goto location", request,
-      [](drone::DroneService::Client& client, const drone::GotoLocationRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::GotoLocationRequest& rpcRequest) {
         return client.GotoLocation(rpcRequest);
       });
 }
@@ -1606,7 +1606,7 @@ void QGrpcVehicleCommandApi::gotoLocationAsync(const domain::navigation::GeoPoin
 
   invokeUnaryCommandAsync<drone::GotoLocationRequest, drone::GotoLocationResponse>(
       client_.get(), connected_, "Goto location", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::GotoLocationRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::GotoLocationRequest& rpcRequest) {
         return client.GotoLocation(rpcRequest);
       });
 }
@@ -1658,7 +1658,7 @@ CommandResult QGrpcVehicleCommandApi::uploadMission(
 
   return invokeUnaryCommand<drone::UploadMissionRequest, drone::UploadMissionResponse>(
       client_.get(), connected_, "Upload mission", request,
-      [](drone::DroneService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
         return client.UploadMission(rpcRequest);
       });
 }
@@ -1708,7 +1708,7 @@ void QGrpcVehicleCommandApi::uploadMissionAsync(
 
   invokeUnaryCommandAsync<drone::UploadMissionRequest, drone::UploadMissionResponse>(
       client_.get(), connected_, "Upload mission", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
         return client.UploadMission(rpcRequest);
       });
 }
@@ -1724,7 +1724,7 @@ CommandResult QGrpcVehicleCommandApi::startMission() {
   drone::StartMissionRequest request;
   return invokeUnaryCommand<drone::StartMissionRequest, drone::StartMissionResponse>(
       client_.get(), connected_, "Start mission", request,
-      [](drone::DroneService::Client& client, const drone::StartMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::StartMissionRequest& rpcRequest) {
         return client.StartMission(rpcRequest);
       });
 }
@@ -1739,7 +1739,7 @@ void QGrpcVehicleCommandApi::startMissionAsync(QObject* context, CommandCallback
   drone::StartMissionRequest request;
   invokeUnaryCommandAsync<drone::StartMissionRequest, drone::StartMissionResponse>(
       client_.get(), connected_, "Start mission", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::StartMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::StartMissionRequest& rpcRequest) {
         return client.StartMission(rpcRequest);
       });
 }
@@ -1755,7 +1755,7 @@ CommandResult QGrpcVehicleCommandApi::pauseMission() {
   drone::PauseMissionRequest request;
   return invokeUnaryCommand<drone::PauseMissionRequest, drone::PauseMissionResponse>(
       client_.get(), connected_, "Pause mission", request,
-      [](drone::DroneService::Client& client, const drone::PauseMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::PauseMissionRequest& rpcRequest) {
         return client.PauseMission(rpcRequest);
       });
 }
@@ -1770,7 +1770,7 @@ void QGrpcVehicleCommandApi::pauseMissionAsync(QObject* context, CommandCallback
   drone::PauseMissionRequest request;
   invokeUnaryCommandAsync<drone::PauseMissionRequest, drone::PauseMissionResponse>(
       client_.get(), connected_, "Pause mission", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::PauseMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::PauseMissionRequest& rpcRequest) {
         return client.PauseMission(rpcRequest);
       });
 }
@@ -1786,7 +1786,7 @@ CommandResult QGrpcVehicleCommandApi::resumeMission() {
   drone::ResumeMissionRequest request;
   return invokeUnaryCommand<drone::ResumeMissionRequest, drone::ResumeMissionResponse>(
       client_.get(), connected_, "Resume mission", request,
-      [](drone::DroneService::Client& client, const drone::ResumeMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::ResumeMissionRequest& rpcRequest) {
         return client.ResumeMission(rpcRequest);
       });
 }
@@ -1801,7 +1801,7 @@ void QGrpcVehicleCommandApi::resumeMissionAsync(QObject* context, CommandCallbac
   drone::ResumeMissionRequest request;
   invokeUnaryCommandAsync<drone::ResumeMissionRequest, drone::ResumeMissionResponse>(
       client_.get(), connected_, "Resume mission", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::ResumeMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::ResumeMissionRequest& rpcRequest) {
         return client.ResumeMission(rpcRequest);
       });
 }
@@ -1817,7 +1817,7 @@ CommandResult QGrpcVehicleCommandApi::deleteMission() {
   drone::DeleteMissionRequest request;
   return invokeUnaryCommand<drone::DeleteMissionRequest, drone::DeleteMissionResponse>(
       client_.get(), connected_, "Delete mission", request,
-      [](drone::DroneService::Client& client, const drone::DeleteMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::DeleteMissionRequest& rpcRequest) {
         return client.DeleteMission(rpcRequest);
       });
 }
@@ -1832,7 +1832,7 @@ void QGrpcVehicleCommandApi::deleteMissionAsync(QObject* context, CommandCallbac
   drone::DeleteMissionRequest request;
   invokeUnaryCommandAsync<drone::DeleteMissionRequest, drone::DeleteMissionResponse>(
       client_.get(), connected_, "Delete mission", request, context, std::move(callback),
-      [](drone::DroneService::Client& client, const drone::DeleteMissionRequest& rpcRequest) {
+      [](drone::UavService::Client& client, const drone::DeleteMissionRequest& rpcRequest) {
         return client.DeleteMission(rpcRequest);
       });
 }
