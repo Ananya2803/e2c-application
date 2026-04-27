@@ -3,6 +3,7 @@
 #include "application/vehicle/VehicleCommandApi.h"
 #include "e2c/gcs/asset/uav/common/command.qpb.h"
 
+#include <QtCore/QString>
 #include <QtCore/QPointer>
 
 #include <cstdint>
@@ -34,7 +35,7 @@ public:
   using ConnectCallback = application::vehicle::CommandCallback;
   using CommandCallback = application::vehicle::CommandCallback;
 
-  QGrpcVehicleCommandApi();
+  explicit QGrpcVehicleCommandApi(QString assetTypeId = QStringLiteral("uav"));
   ~QGrpcVehicleCommandApi() override;
 
   application::vehicle::CommandResult connect(const std::string& connectionString) override;
@@ -97,6 +98,8 @@ private:
   void connectWithNativeGrpcAsync(const std::string& connectionString, QObject* context,
                                   ConnectCallback callback);
   application::vehicle::CommandResult disconnectNativeGrpc();
+  bool usesUsvProto() const;
+  bool usesSupportedProto() const;
 
   std::shared_ptr<QAbstractGrpcChannel> channel_;
   std::unique_ptr<drone::UavService::Client> client_;
@@ -110,6 +113,7 @@ private:
   QPointer<QObject> pendingHandshakeContext_;
   QPointer<QTimer> pendingHandshakeTimer_;
   std::shared_ptr<int> lifetimeGuard_ = std::make_shared<int>(0);
+  QString assetTypeId_;
 };
 
 } // namespace e2c::infrastructure::vehicle

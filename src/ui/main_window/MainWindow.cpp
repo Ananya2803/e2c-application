@@ -590,7 +590,8 @@ void MainWindow::showAddAssetDialog() {
     progressDialog->setAutoReset(false);
     progressDialog->show();
 
-    auto* grpcVehicleCommandApi = new infrastructure::vehicle::QGrpcVehicleCommandApi();
+    auto* grpcVehicleCommandApi =
+        new infrastructure::vehicle::QGrpcVehicleCommandApi(asset.assetTypeId);
     pendingConnectionApi_.reset(grpcVehicleCommandApi);
 
     QPointer<QProgressDialog> progressDialogGuard(progressDialog);

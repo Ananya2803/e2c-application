@@ -67,10 +67,13 @@ set(E2C_PROTO_SUBMODULE_DIR "${PROJECT_SOURCE_DIR}/proto")
 set(E2C_PROTO_BASE_DIR "${E2C_PROTO_SUBMODULE_DIR}/proto")
 set(E2C_UAV_TYPES_PROTO_FILE "${E2C_PROTO_BASE_DIR}/platforms/uav/common/types.proto")
 set(E2C_UAV_PROTO_FILE "${E2C_PROTO_BASE_DIR}/platforms/uav/common/command.proto")
+set(E2C_USV_TYPES_PROTO_FILE "${E2C_PROTO_BASE_DIR}/platforms/usv/common/types.proto")
+set(E2C_USV_PROTO_FILE "${E2C_PROTO_BASE_DIR}/platforms/usv/common/command.proto")
 
-if(NOT EXISTS "${E2C_UAV_PROTO_FILE}" OR NOT EXISTS "${E2C_UAV_TYPES_PROTO_FILE}")
+if(NOT EXISTS "${E2C_UAV_PROTO_FILE}" OR NOT EXISTS "${E2C_UAV_TYPES_PROTO_FILE}" OR
+   NOT EXISTS "${E2C_USV_PROTO_FILE}" OR NOT EXISTS "${E2C_USV_TYPES_PROTO_FILE}")
     message(FATAL_ERROR
-        "Expected UAV proto files under ${E2C_PROTO_BASE_DIR}. "
+        "Expected UAV and USV proto files under ${E2C_PROTO_BASE_DIR}. "
         "Run `git submodule update --init --recursive` to fetch the proto submodule.")
 endif()
 
@@ -80,6 +83,10 @@ set(E2C_QT_COMMAND_PROTO_FILE "${E2C_QT_PROTO_STAGING_DIR}/command.proto")
 set(E2C_NATIVE_PROTO_STAGING_DIR "${CMAKE_CURRENT_BINARY_DIR}/native_proto/uav")
 set(E2C_NATIVE_TYPES_PROTO_FILE "${E2C_NATIVE_PROTO_STAGING_DIR}/types.proto")
 set(E2C_NATIVE_COMMAND_PROTO_FILE "${E2C_NATIVE_PROTO_STAGING_DIR}/command.proto")
+set(E2C_NATIVE_PROTO_ROOT_DIR "${CMAKE_CURRENT_BINARY_DIR}/native_proto")
+set(E2C_NATIVE_USV_PROTO_STAGING_DIR "${E2C_NATIVE_PROTO_ROOT_DIR}/usv")
+set(E2C_NATIVE_USV_TYPES_PROTO_FILE "${E2C_NATIVE_USV_PROTO_STAGING_DIR}/types.proto")
+set(E2C_NATIVE_USV_COMMAND_PROTO_FILE "${E2C_NATIVE_USV_PROTO_STAGING_DIR}/command.proto")
 
 file(MAKE_DIRECTORY "${E2C_QT_PROTO_STAGING_DIR}")
 configure_file("${E2C_UAV_TYPES_PROTO_FILE}" "${E2C_QT_TYPES_PROTO_FILE}" COPYONLY)
@@ -119,6 +126,33 @@ if(E2C_NATIVE_COMMAND_PROTO_CONTENT STREQUAL E2C_UAV_COMMAND_PROTO_CONTENT)
         "Failed to rewrite the UAV command.proto package/imports for native gRPC code generation.")
 endif()
 file(WRITE "${E2C_NATIVE_COMMAND_PROTO_FILE}" "${E2C_NATIVE_COMMAND_PROTO_CONTENT}")
+
+file(MAKE_DIRECTORY "${E2C_NATIVE_USV_PROTO_STAGING_DIR}")
+file(READ "${E2C_USV_TYPES_PROTO_FILE}" E2C_USV_TYPES_PROTO_CONTENT)
+string(REPLACE "package e2c.gcs.asset.usv.common;"
+               "package e2c.nativegrpc.asset.usv.common;"
+               E2C_NATIVE_USV_TYPES_PROTO_CONTENT
+               "${E2C_USV_TYPES_PROTO_CONTENT}")
+if(E2C_NATIVE_USV_TYPES_PROTO_CONTENT STREQUAL E2C_USV_TYPES_PROTO_CONTENT)
+    message(FATAL_ERROR
+        "Failed to rewrite the USV types.proto package for native gRPC code generation.")
+endif()
+file(WRITE "${E2C_NATIVE_USV_TYPES_PROTO_FILE}" "${E2C_NATIVE_USV_TYPES_PROTO_CONTENT}")
+
+file(READ "${E2C_USV_PROTO_FILE}" E2C_USV_COMMAND_PROTO_CONTENT)
+string(REPLACE "package e2c.gcs.asset.usv.common;"
+               "package e2c.nativegrpc.asset.usv.common;"
+               E2C_NATIVE_USV_COMMAND_PROTO_CONTENT
+               "${E2C_USV_COMMAND_PROTO_CONTENT}")
+string(REPLACE "import \"platforms/usv/common/types.proto\";"
+               "import \"usv/types.proto\";"
+               E2C_NATIVE_USV_COMMAND_PROTO_CONTENT
+               "${E2C_NATIVE_USV_COMMAND_PROTO_CONTENT}")
+if(E2C_NATIVE_USV_COMMAND_PROTO_CONTENT STREQUAL E2C_USV_COMMAND_PROTO_CONTENT)
+    message(FATAL_ERROR
+        "Failed to rewrite the USV command.proto package/imports for native gRPC code generation.")
+endif()
+file(WRITE "${E2C_NATIVE_USV_COMMAND_PROTO_FILE}" "${E2C_NATIVE_USV_COMMAND_PROTO_CONTENT}")
 
 set(E2C_NATIVE_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/e2c_native_drone_proto")
 set(E2C_NATIVE_TYPES_PB_SRC "${E2C_NATIVE_GENERATED_DIR}/types.pb.cc")
@@ -172,6 +206,63 @@ target_include_directories(e2c_native_drone_proto
 )
 
 target_link_libraries(e2c_native_drone_proto
+    PUBLIC
+        gRPC::grpc++
+        protobuf::libprotobuf
+)
+
+set(E2C_NATIVE_USV_GENERATED_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated/e2c_native_asset_proto")
+set(E2C_NATIVE_USV_TYPES_PB_SRC "${E2C_NATIVE_USV_GENERATED_DIR}/usv/types.pb.cc")
+set(E2C_NATIVE_USV_TYPES_PB_HDR "${E2C_NATIVE_USV_GENERATED_DIR}/usv/types.pb.h")
+set(E2C_NATIVE_USV_COMMAND_PB_SRC "${E2C_NATIVE_USV_GENERATED_DIR}/usv/command.pb.cc")
+set(E2C_NATIVE_USV_COMMAND_PB_HDR "${E2C_NATIVE_USV_GENERATED_DIR}/usv/command.pb.h")
+set(E2C_NATIVE_USV_COMMAND_GRPC_SRC "${E2C_NATIVE_USV_GENERATED_DIR}/usv/command.grpc.pb.cc")
+set(E2C_NATIVE_USV_COMMAND_GRPC_HDR "${E2C_NATIVE_USV_GENERATED_DIR}/usv/command.grpc.pb.h")
+
+add_custom_command(
+    OUTPUT
+        "${E2C_NATIVE_USV_TYPES_PB_SRC}"
+        "${E2C_NATIVE_USV_TYPES_PB_HDR}"
+        "${E2C_NATIVE_USV_COMMAND_PB_SRC}"
+        "${E2C_NATIVE_USV_COMMAND_PB_HDR}"
+        "${E2C_NATIVE_USV_COMMAND_GRPC_SRC}"
+        "${E2C_NATIVE_USV_COMMAND_GRPC_HDR}"
+    COMMAND "${CMAKE_COMMAND}" -E make_directory "${E2C_NATIVE_USV_GENERATED_DIR}/usv"
+    COMMAND $<TARGET_FILE:protobuf::protoc>
+    ARGS
+        "--proto_path=${E2C_NATIVE_PROTO_ROOT_DIR}"
+        "--cpp_out=${E2C_NATIVE_USV_GENERATED_DIR}"
+        "--grpc_out=${E2C_NATIVE_USV_GENERATED_DIR}"
+        "--plugin=protoc-gen-grpc=$<TARGET_FILE:gRPC::grpc_cpp_plugin>"
+        "${E2C_NATIVE_USV_TYPES_PROTO_FILE}"
+        "${E2C_NATIVE_USV_COMMAND_PROTO_FILE}"
+    DEPENDS
+        "${E2C_NATIVE_USV_TYPES_PROTO_FILE}"
+        "${E2C_NATIVE_USV_COMMAND_PROTO_FILE}"
+        protobuf::protoc
+        gRPC::grpc_cpp_plugin
+    VERBATIM
+)
+
+add_library(e2c_native_usv_proto STATIC
+    "${E2C_NATIVE_USV_TYPES_PB_SRC}"
+    "${E2C_NATIVE_USV_COMMAND_PB_SRC}"
+    "${E2C_NATIVE_USV_COMMAND_GRPC_SRC}"
+)
+
+target_sources(e2c_native_usv_proto
+    PRIVATE
+        "${E2C_NATIVE_USV_TYPES_PB_HDR}"
+        "${E2C_NATIVE_USV_COMMAND_PB_HDR}"
+        "${E2C_NATIVE_USV_COMMAND_GRPC_HDR}"
+)
+
+target_include_directories(e2c_native_usv_proto
+    PUBLIC
+        "${E2C_NATIVE_USV_GENERATED_DIR}"
+)
+
+target_link_libraries(e2c_native_usv_proto
     PUBLIC
         gRPC::grpc++
         protobuf::libprotobuf
@@ -240,6 +331,7 @@ target_link_libraries(e2c_ui
     PUBLIC
         e2c_drone_proto
         e2c_native_drone_proto
+        e2c_native_usv_proto
         Qt6::Multimedia
         Qt6::MultimediaWidgets
         Qt6::Widgets

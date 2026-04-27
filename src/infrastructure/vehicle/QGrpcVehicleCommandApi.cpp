@@ -3,6 +3,7 @@
 #include "command.grpc.pb.h"
 #include "e2c/gcs/asset/uav/common/command_client.grpc.qpb.h"
 #include "infrastructure/vehicle/RawTelemetryDecoder.h"
+#include "usv/command.grpc.pb.h"
 
 #include <QtCore/QMetaObject>
 #include <QtGrpc/qabstractgrpcchannel.h>
@@ -28,6 +29,7 @@
 
 #include <atomic>
 #include <chrono>
+#include <condition_variable>
 #include <cmath>
 #include <cstdint>
 #include <limits>
@@ -41,10 +43,13 @@ namespace e2c::infrastructure::vehicle {
 struct NativeGrpcState {
   std::shared_ptr<grpc::Channel> channel;
   std::unique_ptr<grpc::ClientContext> telemetryContext;
-  std::unique_ptr<
-      grpc::ClientReader<::e2c::nativegrpc::asset::uav::common::FetchTelemetryStreamResponse>>
-      telemetryReader;
   std::thread telemetryThread;
+  std::mutex telemetryContextMutex;
+  std::mutex telemetryStartupMutex;
+  std::condition_variable telemetryStartupCv;
+  bool telemetryStartupResolved = false;
+  bool telemetryStartupReady = false;
+  QString telemetryStartupError;
   std::mutex telemetryMutex;
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry;
   std::atomic<bool> connected = false;
@@ -54,7 +59,8 @@ struct NativeGrpcState {
 namespace {
 
 using application::vehicle::CommandResult;
-namespace native_drone = ::e2c::nativegrpc::asset::uav::common;
+namespace native_uav = ::e2c::nativegrpc::asset::uav::common;
+namespace native_usv = ::e2c::nativegrpc::asset::usv::common;
 
 constexpr auto kConnectTimeout = std::chrono::seconds(6);
 constexpr auto kUnaryCommandTimeout = std::chrono::seconds(5);
@@ -67,21 +73,50 @@ constexpr std::uint32_t kMissionCommandNavWaypoint = 16U;
 constexpr std::uint32_t kMissionTypeStandard = 0U;
 constexpr std::size_t kMaxMissionItemCount =
     static_cast<std::size_t>(std::numeric_limits<std::uint16_t>::max());
-constexpr char kArmMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Arm";
-constexpr char kDisarmMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Disarm";
-constexpr char kTakeoffMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Takeoff";
-constexpr char kLandMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Land";
-constexpr char kReturnMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Return";
-constexpr char kHoldMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/Hold";
-constexpr char kSetHomeMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/SetHome";
-constexpr char kGotoLocationMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/GotoLocation";
-constexpr char kUploadMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/UploadMission";
-constexpr char kStartMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/StartMission";
-constexpr char kDeleteMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/DeleteMission";
-constexpr char kPauseMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/PauseMission";
-constexpr char kResumeMissionMethod[] = "/e2c.nativegrpc.asset.uav.common.UavService/ResumeMission";
-constexpr char kFetchTelemetryStreamMethod[] =
+constexpr char kUavArmMethod[] = "/e2c.gcs.asset.uav.common.UavService/Arm";
+constexpr char kUavDisarmMethod[] = "/e2c.gcs.asset.uav.common.UavService/Disarm";
+constexpr char kUavTakeoffMethod[] = "/e2c.gcs.asset.uav.common.UavService/Takeoff";
+constexpr char kUavLandMethod[] = "/e2c.gcs.asset.uav.common.UavService/Land";
+constexpr char kUavReturnMethod[] = "/e2c.gcs.asset.uav.common.UavService/Return";
+constexpr char kUavHoldMethod[] = "/e2c.gcs.asset.uav.common.UavService/Hold";
+constexpr char kUavSetHomeMethod[] = "/e2c.gcs.asset.uav.common.UavService/SetHome";
+constexpr char kUavGotoLocationMethod[] =
+    "/e2c.gcs.asset.uav.common.UavService/GotoLocation";
+constexpr char kUavUploadMissionMethod[] =
+    "/e2c.gcs.asset.uav.common.UavService/UploadMission";
+constexpr char kUavStartMissionMethod[] =
+    "/e2c.gcs.asset.uav.common.UavService/StartMission";
+constexpr char kUavDeleteMissionMethod[] =
+    "/e2c.gcs.asset.uav.common.UavService/DeleteMission";
+constexpr char kUavPauseMissionMethod[] =
+    "/e2c.gcs.asset.uav.common.UavService/PauseMission";
+constexpr char kUavResumeMissionMethod[] =
+    "/e2c.gcs.asset.uav.common.UavService/ResumeMission";
+constexpr char kUavFetchTelemetryStreamMethod[] =
+    "/e2c.gcs.asset.uav.common.UavService/FetchTelemetryStream";
+constexpr char kNativeUavFetchTelemetryStreamMethod[] =
     "/e2c.nativegrpc.asset.uav.common.UavService/FetchTelemetryStream";
+constexpr char kUsvArmMethod[] = "/e2c.gcs.asset.usv.common.UsvService/Arm";
+constexpr char kUsvDisarmMethod[] = "/e2c.gcs.asset.usv.common.UsvService/Disarm";
+constexpr char kUsvReturnMethod[] = "/e2c.gcs.asset.usv.common.UsvService/Return";
+constexpr char kUsvHoldMethod[] = "/e2c.gcs.asset.usv.common.UsvService/Hold";
+constexpr char kUsvSetHomeMethod[] = "/e2c.gcs.asset.usv.common.UsvService/SetHome";
+constexpr char kUsvGotoLocationMethod[] =
+    "/e2c.gcs.asset.usv.common.UsvService/GotoLocation";
+constexpr char kUsvUploadMissionMethod[] =
+    "/e2c.gcs.asset.usv.common.UsvService/UploadMission";
+constexpr char kUsvStartMissionMethod[] =
+    "/e2c.gcs.asset.usv.common.UsvService/StartMission";
+constexpr char kUsvDeleteMissionMethod[] =
+    "/e2c.gcs.asset.usv.common.UsvService/DeleteMission";
+constexpr char kUsvPauseMissionMethod[] =
+    "/e2c.gcs.asset.usv.common.UsvService/PauseMission";
+constexpr char kUsvResumeMissionMethod[] =
+    "/e2c.gcs.asset.usv.common.UsvService/ResumeMission";
+constexpr char kUsvFetchTelemetryStreamMethod[] =
+    "/e2c.gcs.asset.usv.common.UsvService/FetchTelemetryStream";
+constexpr char kNativeUsvFetchTelemetryStreamMethod[] =
+    "/e2c.nativegrpc.asset.usv.common.UsvService/FetchTelemetryStream";
 
 CommandResult makeRejectedResult(QString message) {
   return {false, message.toStdString()};
@@ -121,12 +156,32 @@ bool shouldUseNativeGrpcBackend(const QUrl& endpoint) {
   return !(host == "localhost" || host == "127.0.0.1" || host == "::1");
 }
 
+bool isUsvAssetType(const QString& assetTypeId) {
+  return assetTypeId.trimmed().compare(QStringLiteral("usv"), Qt::CaseInsensitive) == 0;
+}
+
+bool isUavAssetType(const QString& assetTypeId) {
+  return assetTypeId.trimmed().isEmpty() ||
+         assetTypeId.trimmed().compare(QStringLiteral("uav"), Qt::CaseInsensitive) == 0;
+}
+
 QString nativeGrpcTarget(const QUrl& endpoint) {
   return QString("%1:%2").arg(endpoint.host()).arg(endpoint.port());
 }
 
+std::string nativeGrpcFallbackMethodName(const char* methodName) {
+  std::string fallback(methodName);
+  const std::string declaredPackage = "/e2c.gcs.";
+  const std::string generatedPackage = "/e2c.nativegrpc.";
+  const auto packagePosition = fallback.find(declaredPackage);
+  if (packagePosition != std::string::npos) {
+    fallback.replace(packagePosition, declaredPackage.size(), generatedPackage);
+  }
+  return fallback;
+}
+
 application::vehicle::TelemetrySnapshot
-snapshotFromNativeTelemetry(const native_drone::Telemetry& telemetry) {
+snapshotFromNativeTelemetry(const native_uav::Telemetry& telemetry) {
   application::vehicle::TelemetrySnapshot snapshot;
 
   if (telemetry.has_position()) {
@@ -212,22 +267,110 @@ snapshotFromNativeTelemetry(const native_drone::Telemetry& telemetry) {
   return snapshot;
 }
 
+application::vehicle::TelemetrySnapshot
+snapshotFromNativeTelemetry(const native_usv::Telemetry& telemetry) {
+  application::vehicle::TelemetrySnapshot snapshot;
+
+  if (telemetry.has_position()) {
+    const auto& position = telemetry.position();
+    snapshot.latitudeDeg = position.lat_deg();
+    snapshot.longitudeDeg = position.lon_deg();
+    snapshot.absoluteAltitudeMeters = position.abs_alt_m();
+    snapshot.relativeAltitudeMeters = position.depth_m();
+    snapshot.headingDeg = position.heading_deg();
+  }
+
+  if (telemetry.has_speed()) {
+    const auto& speed = telemetry.speed();
+    snapshot.groundSpeedMetersPerSecond = speed.ground_speed_ms();
+    snapshot.airspeedMetersPerSecond = speed.water_speed_ms();
+    snapshot.xVelocityMetersPerSecond = speed.vx_ms();
+    snapshot.yVelocityMetersPerSecond = speed.vy_ms();
+    snapshot.zVelocityMetersPerSecond = speed.vz_ms();
+  }
+
+  if (telemetry.has_battery()) {
+    const auto& battery = telemetry.battery();
+    snapshot.voltageVolts = battery.voltage_v();
+    snapshot.remainingPercent = battery.remaining_percent();
+  }
+
+  if (telemetry.has_gps_info()) {
+    const auto& gpsInfo = telemetry.gps_info();
+    if (gpsInfo.fix_type() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+      snapshot.gpsFixType = static_cast<int>(gpsInfo.fix_type());
+    }
+    if (gpsInfo.num_satellites() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+      snapshot.satellites = static_cast<int>(gpsInfo.num_satellites());
+    }
+    snapshot.hdop = gpsInfo.hdop();
+    snapshot.vdop = gpsInfo.vdop();
+  }
+
+  if (telemetry.has_attitude()) {
+    const auto& attitude = telemetry.attitude();
+    snapshot.rollDeg = attitude.roll_deg();
+    snapshot.pitchDeg = attitude.pitch_deg();
+    snapshot.yawDeg = attitude.yaw_deg();
+  }
+
+  if (telemetry.has_home_position()) {
+    const auto& homePosition = telemetry.home_position();
+    snapshot.homeLatitudeDeg = homePosition.lat_deg();
+    snapshot.homeLongitudeDeg = homePosition.lon_deg();
+    snapshot.homeAltitudeMeters = homePosition.alt_m();
+    snapshot.homeValid = homePosition.valid() != 0;
+  }
+
+  if (telemetry.has_status_message()) {
+    const auto& statusMessage = telemetry.status_message();
+    if (statusMessage.severity() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+      snapshot.statusSeverity = static_cast<int>(statusMessage.severity());
+    }
+    if (!statusMessage.message().empty()) {
+      snapshot.statusMessage = statusMessage.message();
+    }
+  }
+
+  if (telemetry.has_link_status()) {
+    const auto& linkStatus = telemetry.link_status();
+    snapshot.linkConnected = linkStatus.is_connected() != 0;
+    if (linkStatus.rssi_value() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+      snapshot.linkRssi = static_cast<int>(linkStatus.rssi_value());
+    }
+    if (linkStatus.latency_ms() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
+      snapshot.linkLatencyMs = static_cast<int>(linkStatus.latency_ms());
+    }
+  }
+
+  if (!telemetry.asset_mode().empty()) {
+    snapshot.flightMode = telemetry.asset_mode();
+  }
+  snapshot.armed = telemetry.armed() != 0;
+  if (telemetry.timestamp_ms() != 0) {
+    snapshot.timestampMs = telemetry.timestamp_ms();
+  }
+
+  return snapshot;
+}
+
 template <typename Response>
 CommandResult makeNativeCommandResult(const QString& actionName, const Response& response) {
   QString message = QString::fromStdString(response.message());
   const int resultCode = response.result_code();
+  const bool accepted = response.success() || resultCode == 0;
   if (message.isEmpty()) {
-    message = response.success()
+    message = accepted
                   ? QString("%1 command accepted.").arg(actionName)
                   : QString("%1 command was rejected (result code %2).")
                         .arg(actionName)
                         .arg(resultCode);
-  } else if (!response.success() && resultCode != 0 &&
+  } else if (!accepted && resultCode != 0 &&
              !message.contains(QStringLiteral("result code"), Qt::CaseInsensitive)) {
     message = QString("%1 (result code %2)").arg(message).arg(resultCode);
   }
 
-  return {response.success(), message.toStdString()};
+  return {accepted, message.toStdString()};
 }
 
 CommandResult makeGrpcStatusRejectedResult(const grpc::Status& status, const QString& fallback) {
@@ -240,6 +383,41 @@ CommandResult makeGrpcStatusRejectedResult(const grpc::Status& status, const QSt
           ? fallback
           : QString::fromStdString(status.error_message());
   return makeRejectedResult(message);
+}
+
+void resolveNativeTelemetryStartup(NativeGrpcState& state, bool ready, QString error = {}) {
+  {
+    std::lock_guard<std::mutex> lock(state.telemetryStartupMutex);
+    if (state.telemetryStartupResolved) {
+      return;
+    }
+
+    state.telemetryStartupResolved = true;
+    state.telemetryStartupReady = ready;
+    state.telemetryStartupError = std::move(error);
+  }
+  state.telemetryStartupCv.notify_all();
+}
+
+CommandResult waitForNativeTelemetryStartup(NativeGrpcState& state, const QUrl& endpoint) {
+  std::unique_lock<std::mutex> lock(state.telemetryStartupMutex);
+  const bool resolved = state.telemetryStartupCv.wait_for(lock, kConnectTimeout, [&state]() {
+    return state.telemetryStartupResolved;
+  });
+
+  if (!resolved) {
+    return makePendingTelemetryResult(endpoint);
+  }
+
+  if (state.telemetryStartupReady) {
+    return makeAcceptedResult(
+        QString("Telemetry stream connected at %1.").arg(endpoint.authority()));
+  }
+
+  return makeRejectedResult(
+      state.telemetryStartupError.isEmpty()
+          ? QString("Telemetry stream handshake failed for %1.").arg(endpoint.authority())
+          : state.telemetryStartupError);
 }
 
 template <typename Callback>
@@ -338,18 +516,19 @@ CommandResult makeTimeoutResult(const QString& actionName) {
 template <typename Response>
 CommandResult makeCommandResult(const QString& actionName, const Response& response) {
   const int resultCode = static_cast<int>(response.resultCode());
+  const bool accepted = response.success() || resultCode == 0;
   QString message = response.message();
   if (message.isEmpty()) {
     message =
-        response.success()
+        accepted
             ? QString("%1 command accepted.").arg(actionName)
             : QString("%1 command was rejected (result code %2).").arg(actionName).arg(resultCode);
-  } else if (!response.success() && resultCode != 0 &&
+  } else if (!accepted && resultCode != 0 &&
              !message.contains(QStringLiteral("result code"), Qt::CaseInsensitive)) {
     message = QString("%1 (result code %2)").arg(message).arg(resultCode);
   }
 
-  return {response.success(), message.toStdString()};
+  return {accepted, message.toStdString()};
 }
 
 template <typename Request, typename Response, typename Invoker>
@@ -558,9 +737,9 @@ MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem&
   return rpcMissionItem;
 }
 
-using NativeMissionItemConversionResult = std::variant<native_drone::MissionItem, QString>;
+using NativeUavMissionItemConversionResult = std::variant<native_uav::MissionItem, QString>;
 
-NativeMissionItemConversionResult toNativeRpcMissionItem(
+NativeUavMissionItemConversionResult toNativeUavRpcMissionItem(
     const domain::mission::MissionItem& missionItem, std::uint16_t expectedSequence) {
   if (missionItem.sequence != expectedSequence) {
     return QString("sequence mismatch; expected %1 but received %2")
@@ -582,7 +761,48 @@ NativeMissionItemConversionResult toNativeRpcMissionItem(
     return QString("mission item contains a non-finite value");
   }
 
-  native_drone::MissionItem rpcMissionItem;
+  native_uav::MissionItem rpcMissionItem;
+  rpcMissionItem.set_seq(static_cast<std::uint32_t>(missionItem.sequence));
+  rpcMissionItem.set_frame(missionItem.frame);
+  rpcMissionItem.set_command(missionItem.command);
+  rpcMissionItem.set_current(expectedSequence == 0 ? 1U : 0U);
+  rpcMissionItem.set_autocontinue(missionItem.autoContinue ? 1U : 0U);
+  rpcMissionItem.set_param1(missionItem.param1);
+  rpcMissionItem.set_param2(missionItem.param2);
+  rpcMissionItem.set_param3(missionItem.param3);
+  rpcMissionItem.set_param4(missionItem.param4);
+  rpcMissionItem.set_x(missionItem.latitudeDegE7);
+  rpcMissionItem.set_y(missionItem.longitudeDegE7);
+  rpcMissionItem.set_z(missionItem.altitudeMeters);
+  rpcMissionItem.set_mission_type(missionItem.missionType);
+  return rpcMissionItem;
+}
+
+using NativeUsvMissionItemConversionResult = std::variant<native_usv::MissionItem, QString>;
+
+NativeUsvMissionItemConversionResult toNativeUsvRpcMissionItem(
+    const domain::mission::MissionItem& missionItem, std::uint16_t expectedSequence) {
+  if (missionItem.sequence != expectedSequence) {
+    return QString("sequence mismatch; expected %1 but received %2")
+        .arg(static_cast<qulonglong>(expectedSequence))
+        .arg(static_cast<qulonglong>(missionItem.sequence));
+  }
+
+  if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000) {
+    return QString("invalid latitude %1 degE7").arg(missionItem.latitudeDegE7);
+  }
+
+  if (missionItem.longitudeDegE7 < -1800000000 || missionItem.longitudeDegE7 > 1800000000) {
+    return QString("invalid longitude %1 degE7").arg(missionItem.longitudeDegE7);
+  }
+
+  if (!std::isfinite(missionItem.param1) || !std::isfinite(missionItem.param2) ||
+      !std::isfinite(missionItem.param3) || !std::isfinite(missionItem.param4) ||
+      !std::isfinite(missionItem.altitudeMeters)) {
+    return QString("mission item contains a non-finite value");
+  }
+
+  native_usv::MissionItem rpcMissionItem;
   rpcMissionItem.set_seq(static_cast<std::uint32_t>(missionItem.sequence));
   rpcMissionItem.set_frame(missionItem.frame);
   rpcMissionItem.set_command(missionItem.command);
@@ -602,52 +822,108 @@ NativeMissionItemConversionResult toNativeRpcMissionItem(
 void stopNativeTelemetryStream(NativeGrpcState& state) {
   state.stopRequested = true;
   state.connected = false;
-  if (state.telemetryContext != nullptr) {
-    state.telemetryContext->TryCancel();
+  {
+    std::lock_guard<std::mutex> lock(state.telemetryContextMutex);
+    if (state.telemetryContext != nullptr) {
+      state.telemetryContext->TryCancel();
+    }
   }
   if (state.telemetryThread.joinable()) {
     state.telemetryThread.join();
   }
-  state.telemetryReader.reset();
-  state.telemetryContext.reset();
+  {
+    std::lock_guard<std::mutex> lock(state.telemetryContextMutex);
+    state.telemetryContext.reset();
+  }
 }
 
-void startNativeTelemetryStream(NativeGrpcState& state) {
+template <typename Request, typename Response, typename SnapshotBuilder>
+void startNativeTelemetryStream(NativeGrpcState& state, const char* primaryMethodName,
+                                const char* fallbackMethodName,
+                                SnapshotBuilder&& snapshotBuilder) {
   stopNativeTelemetryStream(state);
+  {
+    std::lock_guard<std::mutex> lock(state.telemetryStartupMutex);
+    state.telemetryStartupResolved = false;
+    state.telemetryStartupReady = false;
+    state.telemetryStartupError.clear();
+  }
   state.stopRequested = false;
   state.connected = true;
-  state.telemetryContext = std::make_unique<grpc::ClientContext>();
-  native_drone::FetchTelemetryStreamRequest request;
-  request.set_rate_hz(kTelemetryHandshakeRateHz);
-  const grpc::internal::RpcMethod method(kFetchTelemetryStreamMethod,
-                                         grpc::internal::RpcMethod::SERVER_STREAMING);
-  state.telemetryReader.reset(grpc::internal::ClientReaderFactory<
-                              native_drone::FetchTelemetryStreamResponse>::Create(
-      state.channel.get(), method, state.telemetryContext.get(), request));
-  state.telemetryThread = std::thread([&state]() {
-    native_drone::FetchTelemetryStreamResponse response;
-    while (!state.stopRequested && state.telemetryReader != nullptr &&
-           state.telemetryReader->Read(&response)) {
-      // Some servers omit the proto3 `success` field on normal telemetry frames.
-      // Treat packets with telemetry data as valid even when `success()` reads
-      // back as the default false value.
-      if (!response.has_data()) {
-        continue;
-      }
+  state.telemetryThread = std::thread(
+      [&state, primaryMethodName, fallbackMethodName,
+       snapshotBuilder = std::forward<SnapshotBuilder>(snapshotBuilder)]() mutable {
+        const char* methodName = primaryMethodName;
+        bool triedFallback = false;
+        while (!state.stopRequested && methodName != nullptr) {
+          auto context = std::make_unique<grpc::ClientContext>();
+          grpc::ClientContext* contextPtr = context.get();
+          {
+            std::lock_guard<std::mutex> lock(state.telemetryContextMutex);
+            state.telemetryContext = std::move(context);
+          }
 
-      const auto snapshot = snapshotFromNativeTelemetry(response.data());
-      std::lock_guard<std::mutex> lock(state.telemetryMutex);
-      state.latestTelemetry = snapshot;
-    }
+          Request request;
+          request.set_rate_hz(kTelemetryHandshakeRateHz);
+          const grpc::internal::RpcMethod method(methodName,
+                                                 grpc::internal::RpcMethod::SERVER_STREAMING);
+          auto reader = grpc::internal::ClientReaderFactory<Response>::Create(
+              state.channel.get(), method, contextPtr, request);
+          Response response;
+          while (!state.stopRequested && reader != nullptr && reader->Read(&response)) {
+            // Some servers omit the proto3 `success` field on normal telemetry frames.
+            // Treat packets with telemetry data as valid even when `success()` reads
+            // back as the default false value.
+            if (!response.has_data()) {
+              continue;
+            }
 
-    grpc::Status status;
-    if (state.telemetryReader != nullptr) {
-      status = state.telemetryReader->Finish();
-    }
-    if (!state.stopRequested && !status.ok()) {
-      state.connected = false;
-    }
-  });
+            const auto snapshot = snapshotBuilder(response.data());
+            std::lock_guard<std::mutex> lock(state.telemetryMutex);
+            state.latestTelemetry = snapshot;
+            resolveNativeTelemetryStartup(state, true);
+          }
+
+          grpc::Status status;
+          if (reader != nullptr) {
+            status = reader->Finish();
+          }
+
+          {
+            std::lock_guard<std::mutex> lock(state.telemetryContextMutex);
+            if (state.telemetryContext.get() == contextPtr) {
+              state.telemetryContext.reset();
+            }
+          }
+
+          if (state.stopRequested) {
+            break;
+          }
+
+          if (!triedFallback && fallbackMethodName != nullptr &&
+              status.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
+            methodName = fallbackMethodName;
+            triedFallback = true;
+            continue;
+          }
+
+          if (!status.ok()) {
+            const QString message =
+                QString::fromStdString(status.error_message()).trimmed().isEmpty()
+                    ? QString("Telemetry stream handshake failed.")
+                    : QString::fromStdString(status.error_message());
+            resolveNativeTelemetryStartup(state, false, message);
+          } else {
+            resolveNativeTelemetryStartup(
+                state, false,
+                QString("The telemetry stream closed before the first telemetry packet arrived."));
+          }
+
+          // Keep the command channel usable if telemetry stops; unary commands
+          // report their own gRPC status and do not depend on stream lifetime.
+          break;
+        }
+      });
 }
 
 template <typename Request, typename Response>
@@ -664,11 +940,28 @@ CommandResult invokeNativeUnaryCommand(NativeGrpcState* nativeGrpc, const QStrin
   const grpc::Status status =
       grpc::internal::BlockingUnaryCall(nativeGrpc->channel.get(), method, &context, request,
                                         &response);
-  if (!status.ok()) {
-    return makeGrpcStatusRejectedResult(status, QString("%1 request failed.").arg(actionName));
+  if (status.ok()) {
+    return makeNativeCommandResult(actionName, response);
   }
 
-  return makeNativeCommandResult(actionName, response);
+  if (status.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
+    grpc::ClientContext fallbackContext;
+    fallbackContext.set_deadline(std::chrono::system_clock::now() + kUnaryCommandTimeout);
+    Response fallbackResponse;
+    const std::string fallbackMethodName = nativeGrpcFallbackMethodName(methodName);
+    const grpc::internal::RpcMethod fallbackMethod(fallbackMethodName.c_str(),
+                                                   grpc::internal::RpcMethod::NORMAL_RPC);
+    const grpc::Status fallbackStatus = grpc::internal::BlockingUnaryCall(
+        nativeGrpc->channel.get(), fallbackMethod, &fallbackContext, request, &fallbackResponse);
+    if (fallbackStatus.ok()) {
+      return makeNativeCommandResult(actionName, fallbackResponse);
+    }
+
+    return makeGrpcStatusRejectedResult(fallbackStatus,
+                                        QString("%1 request failed.").arg(actionName));
+  }
+
+  return makeGrpcStatusRejectedResult(status, QString("%1 request failed.").arg(actionName));
 }
 
 template <typename Work>
@@ -684,11 +977,20 @@ void invokeNativeAsync(QObject* context, std::weak_ptr<int> lifetimeGuard,
 
 } // namespace
 
-QGrpcVehicleCommandApi::QGrpcVehicleCommandApi() = default;
+QGrpcVehicleCommandApi::QGrpcVehicleCommandApi(QString assetTypeId)
+    : assetTypeId_(std::move(assetTypeId)) {}
 
 QGrpcVehicleCommandApi::~QGrpcVehicleCommandApi() {
   disconnect();
   lifetimeGuard_.reset();
+}
+
+bool QGrpcVehicleCommandApi::usesUsvProto() const {
+  return isUsvAssetType(assetTypeId_);
+}
+
+bool QGrpcVehicleCommandApi::usesSupportedProto() const {
+  return usesUsvProto() || isUavAssetType(assetTypeId_);
 }
 
 void QGrpcVehicleCommandApi::clearPendingHandshake() {
@@ -722,7 +1024,35 @@ CommandResult QGrpcVehicleCommandApi::connectWithNativeGrpc(const std::string& c
         QString("Telemetry stream handshake timed out for %1.").arg(endpoint.authority()));
   }
 
-  startNativeTelemetryStream(*nativeGrpc);
+  {
+    std::lock_guard<std::mutex> lock(nativeGrpc->telemetryMutex);
+    nativeGrpc->latestTelemetry.reset();
+  }
+
+  if (usesUsvProto()) {
+    const auto snapshotBuilder = [](const native_usv::Telemetry& telemetry) {
+      return snapshotFromNativeTelemetry(telemetry);
+    };
+    startNativeTelemetryStream<native_usv::FetchTelemetryStreamRequest,
+                               native_usv::FetchTelemetryStreamResponse>(
+        *nativeGrpc, kUsvFetchTelemetryStreamMethod, kNativeUsvFetchTelemetryStreamMethod,
+        snapshotBuilder);
+  } else {
+    const auto snapshotBuilder = [](const native_uav::Telemetry& telemetry) {
+      return snapshotFromNativeTelemetry(telemetry);
+    };
+    startNativeTelemetryStream<native_uav::FetchTelemetryStreamRequest,
+                               native_uav::FetchTelemetryStreamResponse>(
+        *nativeGrpc, kUavFetchTelemetryStreamMethod, kNativeUavFetchTelemetryStreamMethod,
+        snapshotBuilder);
+  }
+
+  const auto startupResult = waitForNativeTelemetryStartup(*nativeGrpc, endpoint);
+  if (!startupResult.accepted) {
+    stopNativeTelemetryStream(*nativeGrpc);
+    return startupResult;
+  }
+
   {
     std::lock_guard<std::mutex> lock(nativeGrpc->telemetryMutex);
     latestTelemetry_ = nativeGrpc->latestTelemetry;
@@ -731,7 +1061,7 @@ CommandResult QGrpcVehicleCommandApi::connectWithNativeGrpc(const std::string& c
   backend_ = Backend::Native;
   connected_ = true;
   connectedEndpoint_ = endpoint.toString().toStdString();
-  return makePendingTelemetryResult(endpoint);
+  return startupResult;
 }
 
 void QGrpcVehicleCommandApi::connectWithNativeGrpcAsync(const std::string& connectionString,
@@ -796,6 +1126,11 @@ void QGrpcVehicleCommandApi::attachTelemetryStreamHandlers() {
 }
 
 CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionString) {
+  if (!usesSupportedProto()) {
+    return makeRejectedResult(
+        QString("No gRPC proto is configured for asset type '%1'.").arg(assetTypeId_));
+  }
+
   const QUrl endpoint = QUrl(QString::fromStdString(connectionString));
   if (!endpoint.isValid() || endpoint.host().isEmpty() || endpoint.port() <= 0) {
     return makeRejectedResult("Enter a valid gRPC endpoint with host and port.");
@@ -803,7 +1138,7 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
 
   disconnect();
 
-  if (shouldUseNativeGrpcBackend(endpoint)) {
+  if (usesUsvProto() || shouldUseNativeGrpcBackend(endpoint)) {
     return connectWithNativeGrpc(connectionString);
   }
 
@@ -975,6 +1310,14 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
 
 void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, QObject* context,
                                           ConnectCallback callback) {
+  if (!usesSupportedProto()) {
+    if (callback) {
+      callback(makeRejectedResult(
+          QString("No gRPC proto is configured for asset type '%1'.").arg(assetTypeId_)));
+    }
+    return;
+  }
+
   const QUrl endpoint = QUrl(QString::fromStdString(connectionString));
   if (!endpoint.isValid() || endpoint.host().isEmpty() || endpoint.port() <= 0) {
     if (callback) {
@@ -983,7 +1326,7 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
     return;
   }
 
-  if (shouldUseNativeGrpcBackend(endpoint)) {
+  if (usesUsvProto() || shouldUseNativeGrpcBackend(endpoint)) {
     ++connectAttemptId_;
     disconnect();
     connectWithNativeGrpcAsync(connectionString, context, std::move(callback));
@@ -1231,10 +1574,17 @@ CommandResult QGrpcVehicleCommandApi::disconnect() {
 
 CommandResult QGrpcVehicleCommandApi::arm(bool force) {
   if (backend_ == Backend::Native) {
-    native_drone::ArmRequest request;
+    if (usesUsvProto()) {
+      native_usv::ArmRequest request;
+      request.set_force(force ? 1U : 0U);
+      return invokeNativeUnaryCommand<native_usv::ArmRequest, native_usv::ArmResponse>(
+          nativeGrpc_.get(), "Arm", kUsvArmMethod, request);
+    }
+
+    native_uav::ArmRequest request;
     request.set_force(force ? 1U : 0U);
-    return invokeNativeUnaryCommand<native_drone::ArmRequest, native_drone::ArmResponse>(
-        nativeGrpc_.get(), "Arm", kArmMethod, request);
+    return invokeNativeUnaryCommand<native_uav::ArmRequest, native_uav::ArmResponse>(
+        nativeGrpc_.get(), "Arm", kUavArmMethod, request);
   }
 
   drone::ArmRequest request;
@@ -1266,10 +1616,17 @@ void QGrpcVehicleCommandApi::armAsync(bool force, QObject* context, CommandCallb
 
 CommandResult QGrpcVehicleCommandApi::disarm(bool force) {
   if (backend_ == Backend::Native) {
-    native_drone::DisarmRequest request;
+    if (usesUsvProto()) {
+      native_usv::DisarmRequest request;
+      request.set_force(force ? 1U : 0U);
+      return invokeNativeUnaryCommand<native_usv::DisarmRequest, native_usv::DisarmResponse>(
+          nativeGrpc_.get(), "Disarm", kUsvDisarmMethod, request);
+    }
+
+    native_uav::DisarmRequest request;
     request.set_force(force ? 1U : 0U);
-    return invokeNativeUnaryCommand<native_drone::DisarmRequest, native_drone::DisarmResponse>(
-        nativeGrpc_.get(), "Disarm", kDisarmMethod, request);
+    return invokeNativeUnaryCommand<native_uav::DisarmRequest, native_uav::DisarmResponse>(
+        nativeGrpc_.get(), "Disarm", kUavDisarmMethod, request);
   }
 
   drone::DisarmRequest request;
@@ -1305,10 +1662,14 @@ CommandResult QGrpcVehicleCommandApi::takeoff(double altitudeMeters) {
   }
 
   if (backend_ == Backend::Native) {
-    native_drone::TakeoffRequest request;
+    if (usesUsvProto()) {
+      return notImplemented("Takeoff");
+    }
+
+    native_uav::TakeoffRequest request;
     request.set_altitude(static_cast<float>(altitudeMeters));
-    return invokeNativeUnaryCommand<native_drone::TakeoffRequest, native_drone::TakeoffResponse>(
-        nativeGrpc_.get(), "Takeoff", kTakeoffMethod, request);
+    return invokeNativeUnaryCommand<native_uav::TakeoffRequest, native_uav::TakeoffResponse>(
+        nativeGrpc_.get(), "Takeoff", kUavTakeoffMethod, request);
   }
 
   drone::TakeoffRequest request;
@@ -1348,9 +1709,13 @@ void QGrpcVehicleCommandApi::takeoffAsync(double altitudeMeters, QObject* contex
 
 CommandResult QGrpcVehicleCommandApi::setLandMode() {
   if (backend_ == Backend::Native) {
-    native_drone::LandRequest request;
-    return invokeNativeUnaryCommand<native_drone::LandRequest, native_drone::LandResponse>(
-        nativeGrpc_.get(), "Land", kLandMethod, request);
+    if (usesUsvProto()) {
+      return notImplemented("Land");
+    }
+
+    native_uav::LandRequest request;
+    return invokeNativeUnaryCommand<native_uav::LandRequest, native_uav::LandResponse>(
+        nativeGrpc_.get(), "Land", kUavLandMethod, request);
   }
 
   drone::LandRequest request;
@@ -1378,9 +1743,15 @@ void QGrpcVehicleCommandApi::setLandModeAsync(QObject* context, CommandCallback 
 
 CommandResult QGrpcVehicleCommandApi::setReturnMode() {
   if (backend_ == Backend::Native) {
-    native_drone::ReturnRequest request;
-    return invokeNativeUnaryCommand<native_drone::ReturnRequest, native_drone::ReturnResponse>(
-        nativeGrpc_.get(), "Return", kReturnMethod, request);
+    if (usesUsvProto()) {
+      native_usv::ReturnRequest request;
+      return invokeNativeUnaryCommand<native_usv::ReturnRequest, native_usv::ReturnResponse>(
+          nativeGrpc_.get(), "Return", kUsvReturnMethod, request);
+    }
+
+    native_uav::ReturnRequest request;
+    return invokeNativeUnaryCommand<native_uav::ReturnRequest, native_uav::ReturnResponse>(
+        nativeGrpc_.get(), "Return", kUavReturnMethod, request);
   }
 
   drone::ReturnRequest request;
@@ -1408,9 +1779,15 @@ void QGrpcVehicleCommandApi::setReturnModeAsync(QObject* context, CommandCallbac
 
 CommandResult QGrpcVehicleCommandApi::setHoldMode() {
   if (backend_ == Backend::Native) {
-    native_drone::HoldRequest request;
-    return invokeNativeUnaryCommand<native_drone::HoldRequest, native_drone::HoldResponse>(
-        nativeGrpc_.get(), "Hold", kHoldMethod, request);
+    if (usesUsvProto()) {
+      native_usv::HoldRequest request;
+      return invokeNativeUnaryCommand<native_usv::HoldRequest, native_usv::HoldResponse>(
+          nativeGrpc_.get(), "Hold", kUsvHoldMethod, request);
+    }
+
+    native_uav::HoldRequest request;
+    return invokeNativeUnaryCommand<native_uav::HoldRequest, native_uav::HoldResponse>(
+        nativeGrpc_.get(), "Hold", kUavHoldMethod, request);
   }
 
   drone::HoldRequest request;
@@ -1455,16 +1832,29 @@ CommandResult QGrpcVehicleCommandApi::setHome(const domain::navigation::GeoPoint
   }
 
   if (backend_ == Backend::Native) {
-    native_drone::HomePosition mslPosition;
+    if (usesUsvProto()) {
+      native_usv::HomePosition mslPosition;
+      mslPosition.set_lat_deg(homePosition.latitude);
+      mslPosition.set_lon_deg(homePosition.longitude);
+      mslPosition.set_alt_m(static_cast<float>(homePosition.altitudeMeters));
+      mslPosition.set_valid(kHomePositionValid);
+
+      native_usv::SetHomeRequest request;
+      *request.mutable_msl_position() = std::move(mslPosition);
+      return invokeNativeUnaryCommand<native_usv::SetHomeRequest, native_usv::SetHomeResponse>(
+          nativeGrpc_.get(), "Set home", kUsvSetHomeMethod, request);
+    }
+
+    native_uav::HomePosition mslPosition;
     mslPosition.set_lat_deg(homePosition.latitude);
     mslPosition.set_lon_deg(homePosition.longitude);
     mslPosition.set_alt_m(static_cast<float>(homePosition.altitudeMeters));
     mslPosition.set_valid(kHomePositionValid);
 
-    native_drone::SetHomeRequest request;
+    native_uav::SetHomeRequest request;
     *request.mutable_msl_position() = std::move(mslPosition);
-    return invokeNativeUnaryCommand<native_drone::SetHomeRequest, native_drone::SetHomeResponse>(
-        nativeGrpc_.get(), "Set home", kSetHomeMethod, request);
+    return invokeNativeUnaryCommand<native_uav::SetHomeRequest, native_uav::SetHomeResponse>(
+        nativeGrpc_.get(), "Set home", kUavSetHomeMethod, request);
   }
 
   drone::HomePosition mslPosition;
@@ -1523,7 +1913,30 @@ QGrpcVehicleCommandApi::gotoLocation(const domain::navigation::GeoPoint& targetL
   }
 
   if (backend_ == Backend::Native) {
-    native_drone::MissionItem item;
+    if (usesUsvProto()) {
+      native_usv::MissionItem item;
+      item.set_seq(0U);
+      item.set_frame(kMissionFrameGlobalRelativeAlt);
+      item.set_command(kMissionCommandNavWaypoint);
+      item.set_current(kMissionCurrentTrue);
+      item.set_autocontinue(kMissionAutoContinueTrue);
+      item.set_param1(0.0F);
+      item.set_param2(0.0F);
+      item.set_param3(0.0F);
+      item.set_param4(0.0F);
+      item.set_x(static_cast<std::int32_t>(std::llround(targetLocation.latitude * 1e7)));
+      item.set_y(static_cast<std::int32_t>(std::llround(targetLocation.longitude * 1e7)));
+      item.set_z(static_cast<float>(targetLocation.altitudeMeters));
+      item.set_mission_type(kMissionTypeStandard);
+
+      native_usv::GotoLocationRequest request;
+      *request.mutable_item() = std::move(item);
+      return invokeNativeUnaryCommand<native_usv::GotoLocationRequest,
+                                      native_usv::GotoLocationResponse>(
+          nativeGrpc_.get(), "Goto location", kUsvGotoLocationMethod, request);
+    }
+
+    native_uav::MissionItem item;
     item.set_seq(0U);
     item.set_frame(kMissionFrameGlobalRelativeAlt);
     item.set_command(kMissionCommandNavWaypoint);
@@ -1538,11 +1951,11 @@ QGrpcVehicleCommandApi::gotoLocation(const domain::navigation::GeoPoint& targetL
     item.set_z(static_cast<float>(targetLocation.altitudeMeters));
     item.set_mission_type(kMissionTypeStandard);
 
-    native_drone::GotoLocationRequest request;
+    native_uav::GotoLocationRequest request;
     *request.mutable_item() = std::move(item);
-    return invokeNativeUnaryCommand<native_drone::GotoLocationRequest,
-                                    native_drone::GotoLocationResponse>(
-        nativeGrpc_.get(), "Goto location", kGotoLocationMethod, request);
+    return invokeNativeUnaryCommand<native_uav::GotoLocationRequest,
+                                    native_uav::GotoLocationResponse>(
+        nativeGrpc_.get(), "Goto location", kUavGotoLocationMethod, request);
   }
 
   drone::MissionItem item;
@@ -1621,21 +2034,39 @@ CommandResult QGrpcVehicleCommandApi::uploadMission(
   }
 
   if (backend_ == Backend::Native) {
-    native_drone::UploadMissionRequest request;
+    if (usesUsvProto()) {
+      native_usv::UploadMissionRequest request;
+      for (std::size_t index = 0; index < missionItems.size(); ++index) {
+        const auto rpcMissionItem =
+            toNativeUsvRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
+        if (std::holds_alternative<QString>(rpcMissionItem)) {
+          return makeRejectedResult(QString("Mission item %1 is invalid: %2")
+                                        .arg(static_cast<qulonglong>(index))
+                                        .arg(std::get<QString>(rpcMissionItem)));
+        }
+        *request.add_mission_items() = std::get<native_usv::MissionItem>(rpcMissionItem);
+      }
+
+      return invokeNativeUnaryCommand<native_usv::UploadMissionRequest,
+                                      native_usv::UploadMissionResponse>(
+          nativeGrpc_.get(), "Upload mission", kUsvUploadMissionMethod, request);
+    }
+
+    native_uav::UploadMissionRequest request;
     for (std::size_t index = 0; index < missionItems.size(); ++index) {
       const auto rpcMissionItem =
-          toNativeRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
+          toNativeUavRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
       if (std::holds_alternative<QString>(rpcMissionItem)) {
         return makeRejectedResult(QString("Mission item %1 is invalid: %2")
                                       .arg(static_cast<qulonglong>(index))
                                       .arg(std::get<QString>(rpcMissionItem)));
       }
-      *request.add_mission_items() = std::get<native_drone::MissionItem>(rpcMissionItem);
+      *request.add_mission_items() = std::get<native_uav::MissionItem>(rpcMissionItem);
     }
 
-    return invokeNativeUnaryCommand<native_drone::UploadMissionRequest,
-                                    native_drone::UploadMissionResponse>(
-        nativeGrpc_.get(), "Upload mission", kUploadMissionMethod, request);
+    return invokeNativeUnaryCommand<native_uav::UploadMissionRequest,
+                                    native_uav::UploadMissionResponse>(
+        nativeGrpc_.get(), "Upload mission", kUavUploadMissionMethod, request);
   }
 
   QList<drone::MissionItem> rpcMissionItems;
@@ -1715,10 +2146,17 @@ void QGrpcVehicleCommandApi::uploadMissionAsync(
 
 CommandResult QGrpcVehicleCommandApi::startMission() {
   if (backend_ == Backend::Native) {
-    native_drone::StartMissionRequest request;
-    return invokeNativeUnaryCommand<native_drone::StartMissionRequest,
-                                    native_drone::StartMissionResponse>(
-        nativeGrpc_.get(), "Start mission", kStartMissionMethod, request);
+    if (usesUsvProto()) {
+      native_usv::StartMissionRequest request;
+      return invokeNativeUnaryCommand<native_usv::StartMissionRequest,
+                                      native_usv::StartMissionResponse>(
+          nativeGrpc_.get(), "Start mission", kUsvStartMissionMethod, request);
+    }
+
+    native_uav::StartMissionRequest request;
+    return invokeNativeUnaryCommand<native_uav::StartMissionRequest,
+                                    native_uav::StartMissionResponse>(
+        nativeGrpc_.get(), "Start mission", kUavStartMissionMethod, request);
   }
 
   drone::StartMissionRequest request;
@@ -1746,10 +2184,17 @@ void QGrpcVehicleCommandApi::startMissionAsync(QObject* context, CommandCallback
 
 CommandResult QGrpcVehicleCommandApi::pauseMission() {
   if (backend_ == Backend::Native) {
-    native_drone::PauseMissionRequest request;
-    return invokeNativeUnaryCommand<native_drone::PauseMissionRequest,
-                                    native_drone::PauseMissionResponse>(
-        nativeGrpc_.get(), "Pause mission", kPauseMissionMethod, request);
+    if (usesUsvProto()) {
+      native_usv::PauseMissionRequest request;
+      return invokeNativeUnaryCommand<native_usv::PauseMissionRequest,
+                                      native_usv::PauseMissionResponse>(
+          nativeGrpc_.get(), "Pause mission", kUsvPauseMissionMethod, request);
+    }
+
+    native_uav::PauseMissionRequest request;
+    return invokeNativeUnaryCommand<native_uav::PauseMissionRequest,
+                                    native_uav::PauseMissionResponse>(
+        nativeGrpc_.get(), "Pause mission", kUavPauseMissionMethod, request);
   }
 
   drone::PauseMissionRequest request;
@@ -1777,10 +2222,17 @@ void QGrpcVehicleCommandApi::pauseMissionAsync(QObject* context, CommandCallback
 
 CommandResult QGrpcVehicleCommandApi::resumeMission() {
   if (backend_ == Backend::Native) {
-    native_drone::ResumeMissionRequest request;
-    return invokeNativeUnaryCommand<native_drone::ResumeMissionRequest,
-                                    native_drone::ResumeMissionResponse>(
-        nativeGrpc_.get(), "Resume mission", kResumeMissionMethod, request);
+    if (usesUsvProto()) {
+      native_usv::ResumeMissionRequest request;
+      return invokeNativeUnaryCommand<native_usv::ResumeMissionRequest,
+                                      native_usv::ResumeMissionResponse>(
+          nativeGrpc_.get(), "Resume mission", kUsvResumeMissionMethod, request);
+    }
+
+    native_uav::ResumeMissionRequest request;
+    return invokeNativeUnaryCommand<native_uav::ResumeMissionRequest,
+                                    native_uav::ResumeMissionResponse>(
+        nativeGrpc_.get(), "Resume mission", kUavResumeMissionMethod, request);
   }
 
   drone::ResumeMissionRequest request;
@@ -1808,10 +2260,17 @@ void QGrpcVehicleCommandApi::resumeMissionAsync(QObject* context, CommandCallbac
 
 CommandResult QGrpcVehicleCommandApi::deleteMission() {
   if (backend_ == Backend::Native) {
-    native_drone::DeleteMissionRequest request;
-    return invokeNativeUnaryCommand<native_drone::DeleteMissionRequest,
-                                    native_drone::DeleteMissionResponse>(
-        nativeGrpc_.get(), "Delete mission", kDeleteMissionMethod, request);
+    if (usesUsvProto()) {
+      native_usv::DeleteMissionRequest request;
+      return invokeNativeUnaryCommand<native_usv::DeleteMissionRequest,
+                                      native_usv::DeleteMissionResponse>(
+          nativeGrpc_.get(), "Delete mission", kUsvDeleteMissionMethod, request);
+    }
+
+    native_uav::DeleteMissionRequest request;
+    return invokeNativeUnaryCommand<native_uav::DeleteMissionRequest,
+                                    native_uav::DeleteMissionResponse>(
+        nativeGrpc_.get(), "Delete mission", kUavDeleteMissionMethod, request);
   }
 
   drone::DeleteMissionRequest request;
