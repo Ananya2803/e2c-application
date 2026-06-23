@@ -237,13 +237,24 @@ QString buildMapHtml(double latitude, double longitude) {
       const initialLongitude = %2;
       const map = L.map('map', {
         zoomControl: false,
-        attributionControl: true
+        attributionControl: false
       }).setView([initialLatitude, initialLongitude], %3);
 
-      L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-        subdomains: 'abcd',
-        maxZoom: 19,
-        attribution: '&copy; OpenStreetMap contributors &copy; CARTO'
+      // Esri World Imagery satellite basemap. ArcGIS tiles use {z}/{y}/{x}
+      // ordering; Leaflet substitutes each placeholder wherever it appears.
+      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19
+      }).addTo(map);
+
+      // Transparent reference overlays add labels (place names, boundaries,
+      // roads) on top of the imagery for the "imagery hybrid" look. These stay
+      // in Leaflet's tile pane, so they render above the imagery but below the
+      // asset, route, and mission markers.
+      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19
+      }).addTo(map);
+      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+        maxZoom: 19
       }).addTo(map);
 
       const assetMarkerIcon = L.divIcon({

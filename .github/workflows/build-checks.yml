@@ -16,6 +16,12 @@ jobs:
     steps:
       - name: Check out repository
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # pinned to actions/checkout v4.3.1 (v4 major) for immutable CI
+        with:
+          submodules: recursive
+          # PAT with read access to the private proto submodule
+          # (ProjectRohini/e2c-proto). Used for the main checkout and the
+          # submodule fetch, so it must also read this repo.
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       - name: Install build dependencies
         run: |
@@ -26,16 +32,19 @@ jobs:
             clang-format \
             cmake \
             git \
+            libgrpc++-dev \
+            libprotobuf-dev \
             libtool \
             ninja-build \
             pkg-config \
-            protobuf-compiler
+            protobuf-compiler \
+            protobuf-compiler-grpc
 
       - name: Install Qt SDK
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # pinned to install-qt-action v4 major for immutable CI
         with:
-          version: '6.8.3'
-          modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc'
+          version: '6.11.1'
+          modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc qtmultimedia'
           install-deps: 'true'
           cache: 'true'
 
