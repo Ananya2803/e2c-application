@@ -37,8 +37,12 @@ std::optional<int> parseCounterBytes(QByteArrayView bytes) {
   return static_cast<int>(rawValue);
 }
 
-TelemetryStreamStartupState telemetryStreamStartupState(bool hasTelemetryData, int resultCode) {
-  if (resultCode != 0) {
+TelemetryStreamStartupState telemetryStreamStartupState(bool success, bool hasTelemetryData,
+                                                        int resultCode) {
+  // A frame is only valid when the server explicitly reports success. result_code
+  // defaults to 0, so checking it alone lets a {success=false, result_code=0}
+  // rejection masquerade as a healthy (pending/ready) stream.
+  if (!success || resultCode != 0) {
     return TelemetryStreamStartupState::Rejected;
   }
 

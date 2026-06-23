@@ -13,6 +13,7 @@ enum class TelemetryStreamStartupState {
 };
 
 std::optional<int> parseCounterBytes(QByteArrayView bytes);
-TelemetryStreamStartupState telemetryStreamStartupState(bool hasTelemetryData, int resultCode);
+TelemetryStreamStartupState telemetryStreamStartupState(bool success, bool hasTelemetryData,
+                                                        int resultCode);
 
 } // namespace e2c::infrastructure::vehicle
