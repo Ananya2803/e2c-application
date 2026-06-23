@@ -6,8 +6,10 @@
 #include <QtCore/QString>
 #include <QtCore/QPointer>
 
+#include <condition_variable>
 #include <cstdint>
 #include <memory>
+#include <mutex>
 #include <optional>
 #include <string>
 
@@ -97,14 +99,29 @@ private:
   application::vehicle::CommandResult connectWithNativeGrpc(const std::string& connectionString);
   void connectWithNativeGrpcAsync(const std::string& connectionString, QObject* context,
                                   ConnectCallback callback);
-  application::vehicle::CommandResult disconnectNativeGrpc();
+  // Returns the active native gRPC state under stateMutex_, or nullptr when the
+  // native backend is not in use. Holding the returned shared_ptr keeps the
+  // state alive for the duration of a call even if disconnect() swaps it out.
+  std::shared_ptr<NativeGrpcState> activeNativeState() const;
+  // Runs `work` on a tracked worker thread and posts its result back through the
+  // caller's context. Workers are counted so the destructor can wait for any
+  // in-flight call to finish before tearing the object down (prevents the
+  // detached-thread use-after-free).
+  template <typename Work>
+  void invokeNativeAsync(QObject* context, std::weak_ptr<int> lifetimeGuard,
+                         application::vehicle::CommandCallback callback, Work&& work);
   bool usesUsvProto() const;
   bool usesSupportedProto() const;
 
   std::shared_ptr<QAbstractGrpcChannel> channel_;
   std::unique_ptr<drone::UavService::Client> client_;
   std::unique_ptr<QGrpcServerStream> telemetryStream_;
-  std::unique_ptr<NativeGrpcState> nativeGrpc_;
+  // Guards the cross-thread connection state below (backend_, nativeGrpc_,
+  // connected_, connectedEndpoint_, latestTelemetry_). nativeGrpc_ is a
+  // shared_ptr so a worker can hold a strong reference for the length of an RPC
+  // while disconnect() concurrently swaps the member out.
+  mutable std::mutex stateMutex_;
+  std::shared_ptr<NativeGrpcState> nativeGrpc_;
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry_;
   std::string connectedEndpoint_;
   Backend backend_ = Backend::None;
@@ -113,6 +130,11 @@ private:
   QPointer<QObject> pendingHandshakeContext_;
   QPointer<QTimer> pendingHandshakeTimer_;
   std::shared_ptr<int> lifetimeGuard_ = std::make_shared<int>(0);
+  // Tracks in-flight invokeNativeAsync workers so the destructor can wait them
+  // out before destroying the object the workers dereference.
+  std::mutex asyncWorkersMutex_;
+  std::condition_variable asyncWorkersCv_;
+  int activeAsyncWorkers_ = 0;
   QString assetTypeId_;
 };
 
