@@ -177,9 +177,10 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   auto* videoSectionLabel = new QLabel("Video Feed", this);
   videoSectionLabel->setFont(sectionFont);
 
-  auto* videoHelpLabel = new QLabel("Optional SRT feed for this asset. You can add or update it later "
-                                    "from the telemetry panel.",
-                                    this);
+  auto* videoHelpLabel =
+      new QLabel("Optional SRT feed for this asset. You can add or update it later "
+                 "from the telemetry panel.",
+                 this);
   videoHelpLabel->setWordWrap(true);
 
   auto* videoStreamUrlLabel = new QLabel("Video Stream URL (optional)", this);
@@ -319,7 +320,8 @@ void AddAssetDialog::updateAcceptButtonState() {
   const bool hasCallsign = !asset.callsign.isEmpty();
   const bool hasRequiredTarget =
       !requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
-  const bool hasValidOptionalStream = asset.videoStreamUrl.isEmpty() || isSrtUrl(asset.videoStreamUrl);
+  const bool hasValidOptionalStream =
+      asset.videoStreamUrl.isEmpty() || isSrtUrl(asset.videoStreamUrl);
 
   connectButton_->setEnabled(hasCallsign && hasRequiredTarget && hasValidOptionalStream);
 }

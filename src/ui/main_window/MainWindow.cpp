@@ -648,9 +648,8 @@ void MainWindow::showConfigureVideoStreamDialog(const models::AssetLink& asset) 
   bool accepted = false;
   const QString initialValue = asset.videoStreamUrl.trimmed();
   const QString videoStreamUrl = QInputDialog::getText(
-      this, "Configure Stream Feed",
-      QString("Enter the SRT relay URL for %1.").arg(asset.callsign), QLineEdit::Normal,
-      initialValue, &accepted);
+      this, "Configure Stream Feed", QString("Enter the SRT relay URL for %1.").arg(asset.callsign),
+      QLineEdit::Normal, initialValue, &accepted);
   if (!accepted) {
     return;
   }
@@ -694,9 +693,8 @@ void MainWindow::showAddExternalCameraDialog() {
 
   bool accepted = false;
   const QString videoStreamUrl = QInputDialog::getText(
-      this, "Add External Camera",
-      "Enter the SRT relay URL for the external camera.", QLineEdit::Normal, QString(),
-      &accepted);
+      this, "Add External Camera", "Enter the SRT relay URL for the external camera.",
+      QLineEdit::Normal, QString(), &accepted);
   if (!accepted) {
     return;
   }

@@ -139,9 +139,9 @@ VideoWorkspacePanel::VideoWorkspacePanel(QWidget* parent) : QWidget(parent) {
   headerRow->addWidget(addExternalCameraButton_);
   headerRow->addWidget(statusLabel_);
 
-  emptyStateLabel_ = new QLabel(
-      "No video feeds configured yet. Add one in the asset modal, update one from the telemetry panel, or add an external camera here.",
-      this);
+  emptyStateLabel_ = new QLabel("No video feeds configured yet. Add one in the asset modal, update "
+                                "one from the telemetry panel, or add an external camera here.",
+                                this);
   emptyStateLabel_->setObjectName("videoWorkspaceEmptyStateLabel");
   emptyStateLabel_->setWordWrap(true);
 
@@ -168,7 +168,8 @@ VideoWorkspacePanel::VideoWorkspacePanel(QWidget* parent) : QWidget(parent) {
   layout->addWidget(feedScrollArea_, 1);
 }
 
-void VideoWorkspacePanel::addExternalCameraFeed(const QString& displayName, const QString& streamUrl) {
+void VideoWorkspacePanel::addExternalCameraFeed(const QString& displayName,
+                                                const QString& streamUrl) {
   const QString trimmedStreamUrl = streamUrl.trimmed();
   if (trimmedStreamUrl.isEmpty()) {
     return;

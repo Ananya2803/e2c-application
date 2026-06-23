@@ -204,7 +204,8 @@ bool AssetRosterPanel::removeAsset(const models::AssetLink& asset) {
   return true;
 }
 
-bool AssetRosterPanel::updateAssetVideoStream(const QString& assetId, const QString& videoStreamUrl) {
+bool AssetRosterPanel::updateAssetVideoStream(const QString& assetId,
+                                              const QString& videoStreamUrl) {
   const auto assetIt =
       std::find_if(assets_.begin(), assets_.end(),
                    [&assetId](const models::AssetLink& asset) { return asset.id == assetId; });
@@ -322,13 +323,13 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
 
     auto* item = new QListWidgetItem(asset.callsign, assetList_);
     item->setData(Qt::UserRole, index);
-    item->setToolTip(QString("%1 | %2 | SysID %3 | %4:%5 | Stream %6")
-                         .arg(helpers::assetTypeDisplayName(asset.assetTypeId), asset.linkType)
-                         .arg(asset.sysId)
-                         .arg(asset.targetIp)
-                         .arg(asset.port)
-                         .arg(asset.videoStreamUrl.isEmpty() ? "not configured"
-                                                             : asset.videoStreamUrl));
+    item->setToolTip(
+        QString("%1 | %2 | SysID %3 | %4:%5 | Stream %6")
+            .arg(helpers::assetTypeDisplayName(asset.assetTypeId), asset.linkType)
+            .arg(asset.sysId)
+            .arg(asset.targetIp)
+            .arg(asset.port)
+            .arg(asset.videoStreamUrl.isEmpty() ? "not configured" : asset.videoStreamUrl));
 
     if (index == selectedAssetIndex_) {
       selectedItem = item;

@@ -54,8 +54,8 @@ QStringList candidatePlaybackUrls(const QString& configuredUrl) {
 
   candidates.append(trimmedUrl);
 
-  const QRegularExpression publishRegex(
-      R"(([?&]streamid=)publish:)", QRegularExpression::CaseInsensitiveOption);
+  const QRegularExpression publishRegex(R"(([?&]streamid=)publish:)",
+                                        QRegularExpression::CaseInsensitiveOption);
   if (!trimmedUrl.contains(publishRegex)) {
     return candidates;
   }
@@ -138,8 +138,7 @@ VideoFeedSurface::VideoFeedSurface(QWidget* parent) : QWidget(parent) {
 
   connect(ffmpegProcess_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
     const QString errorLine = firstMeaningfulErrorLine(stderrBuffer_);
-    currentOverlay_ =
-        errorLine.isEmpty() ? "ffmpeg could not start stream playback." : errorLine;
+    currentOverlay_ = errorLine.isEmpty() ? "ffmpeg could not start stream playback." : errorLine;
     currentStatus_ = "ERROR";
     if (tryNextPlaybackCandidate()) {
       return;
@@ -158,8 +157,7 @@ VideoFeedSurface::VideoFeedSurface(QWidget* parent) : QWidget(parent) {
             }
 
             const QString errorLine = firstMeaningfulErrorLine(stderrBuffer_);
-            currentOverlay_ =
-                errorLine.isEmpty() ? "No frames received from stream." : errorLine;
+            currentOverlay_ = errorLine.isEmpty() ? "No frames received from stream." : errorLine;
             currentStatus_ = "ERROR";
             if (tryNextPlaybackCandidate()) {
               return;
@@ -219,8 +217,8 @@ void VideoFeedSurface::restartPlayback() {
 
   if (playbackCandidates_.isEmpty()) {
     currentStatus_ = "OFFLINE";
-    currentOverlay_ = streamUrl_.isEmpty() ? "No video feed configured."
-                                           : "No playback URL configured.";
+    currentOverlay_ =
+        streamUrl_.isEmpty() ? "No video feed configured." : "No playback URL configured.";
     updatePlaybackUi();
     return;
   }
@@ -245,14 +243,27 @@ void VideoFeedSurface::restartPlayback() {
   currentOverlay_ = QString("Connecting to stream...\n%1").arg(currentPlaybackUrl());
   updatePlaybackUi();
 
-  const QStringList arguments = {"-hide_banner",   "-loglevel",  "error",
-                                 "-fflags",       "nobuffer",    "-flags",
-                                 "low_delay",     "-analyzeduration",
-                                 "0",             "-probesize",  "32",
-                                 "-i",            currentPlaybackUrl(),
-                                 "-an",           "-vf",         framePipelineFilter(),
-                                 "-f",            "rawvideo",    "-pix_fmt",
-                                 "rgb24",         "pipe:1"};
+  const QStringList arguments = {"-hide_banner",
+                                 "-loglevel",
+                                 "error",
+                                 "-fflags",
+                                 "nobuffer",
+                                 "-flags",
+                                 "low_delay",
+                                 "-analyzeduration",
+                                 "0",
+                                 "-probesize",
+                                 "32",
+                                 "-i",
+                                 currentPlaybackUrl(),
+                                 "-an",
+                                 "-vf",
+                                 framePipelineFilter(),
+                                 "-f",
+                                 "rawvideo",
+                                 "-pix_fmt",
+                                 "rgb24",
+                                 "pipe:1"};
   ffmpegProcess_->start(ffmpegPath, arguments);
 }
 
@@ -271,8 +282,9 @@ void VideoFeedSurface::renderFrame() {
     return;
   }
 
-  const QSize targetSize = videoLabel_->size().isEmpty() ? QSize(kFeedFrameWidth / 2, kFeedFrameHeight / 2)
-                                                          : videoLabel_->size();
+  const QSize targetSize = videoLabel_->size().isEmpty()
+                               ? QSize(kFeedFrameWidth / 2, kFeedFrameHeight / 2)
+                               : videoLabel_->size();
   QPixmap pixmap(targetSize);
   pixmap.fill(Qt::black);
 
