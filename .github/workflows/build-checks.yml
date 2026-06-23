@@ -18,6 +18,10 @@ jobs:
         uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # pinned to actions/checkout v4.3.1 (v4 major) for immutable CI
         with:
           submodules: recursive
+          # PAT with read access to the private proto submodule
+          # (ProjectRohini/e2c-proto). Used for the main checkout and the
+          # submodule fetch, so it must also read this repo.
+          token: ${{ secrets.SUBMODULE_TOKEN }}
 
       - name: Install build dependencies
         run: |
