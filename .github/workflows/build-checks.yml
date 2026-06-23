@@ -43,7 +43,7 @@ jobs:
       - name: Install Qt SDK
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # pinned to install-qt-action v4 major for immutable CI
         with:
-          version: '6.8.3'
+          version: '6.11.1'
           modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc qtmultimedia'
           install-deps: 'true'
           cache: 'true'
