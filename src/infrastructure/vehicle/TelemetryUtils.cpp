@@ -37,4 +37,13 @@ std::optional<int> parseCounterBytes(QByteArrayView bytes) {
   return static_cast<int>(rawValue);
 }
 
+TelemetryStreamStartupState telemetryStreamStartupState(bool hasTelemetryData, int resultCode) {
+  if (resultCode != 0) {
+    return TelemetryStreamStartupState::Rejected;
+  }
+
+  return hasTelemetryData ? TelemetryStreamStartupState::Ready
+                          : TelemetryStreamStartupState::PendingFirstTelemetry;
+}
+
 } // namespace e2c::infrastructure::vehicle

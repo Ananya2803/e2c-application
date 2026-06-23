@@ -3,6 +3,7 @@
 #include "command.grpc.pb.h"
 #include "e2c/gcs/asset/uav/common/command_client.grpc.qpb.h"
 #include "infrastructure/vehicle/RawTelemetryDecoder.h"
+#include "infrastructure/vehicle/TelemetryUtils.h"
 #include "usv/command.grpc.pb.h"
 
 #include <QtCore/QMetaObject>
@@ -27,6 +28,7 @@
 #include <grpcpp/security/credentials.h>
 #include <grpcpp/support/sync_stream.h>
 
+#include <algorithm>
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
@@ -34,9 +36,11 @@
 #include <cstdint>
 #include <limits>
 #include <mutex>
+#include <string>
 #include <thread>
 #include <utility>
 #include <variant>
+#include <vector>
 
 namespace e2c::infrastructure::vehicle {
 
@@ -48,7 +52,8 @@ struct NativeGrpcState {
   std::mutex telemetryStartupMutex;
   std::condition_variable telemetryStartupCv;
   bool telemetryStartupResolved = false;
-  bool telemetryStartupReady = false;
+  bool telemetryStartupAccepted = false;
+  bool telemetryStartupHasTelemetry = false;
   QString telemetryStartupError;
   std::mutex telemetryMutex;
   std::optional<application::vehicle::TelemetrySnapshot> latestTelemetry;
@@ -80,18 +85,12 @@ constexpr char kUavLandMethod[] = "/e2c.gcs.asset.uav.common.UavService/Land";
 constexpr char kUavReturnMethod[] = "/e2c.gcs.asset.uav.common.UavService/Return";
 constexpr char kUavHoldMethod[] = "/e2c.gcs.asset.uav.common.UavService/Hold";
 constexpr char kUavSetHomeMethod[] = "/e2c.gcs.asset.uav.common.UavService/SetHome";
-constexpr char kUavGotoLocationMethod[] =
-    "/e2c.gcs.asset.uav.common.UavService/GotoLocation";
-constexpr char kUavUploadMissionMethod[] =
-    "/e2c.gcs.asset.uav.common.UavService/UploadMission";
-constexpr char kUavStartMissionMethod[] =
-    "/e2c.gcs.asset.uav.common.UavService/StartMission";
-constexpr char kUavDeleteMissionMethod[] =
-    "/e2c.gcs.asset.uav.common.UavService/DeleteMission";
-constexpr char kUavPauseMissionMethod[] =
-    "/e2c.gcs.asset.uav.common.UavService/PauseMission";
-constexpr char kUavResumeMissionMethod[] =
-    "/e2c.gcs.asset.uav.common.UavService/ResumeMission";
+constexpr char kUavGotoLocationMethod[] = "/e2c.gcs.asset.uav.common.UavService/GotoLocation";
+constexpr char kUavUploadMissionMethod[] = "/e2c.gcs.asset.uav.common.UavService/UploadMission";
+constexpr char kUavStartMissionMethod[] = "/e2c.gcs.asset.uav.common.UavService/StartMission";
+constexpr char kUavDeleteMissionMethod[] = "/e2c.gcs.asset.uav.common.UavService/DeleteMission";
+constexpr char kUavPauseMissionMethod[] = "/e2c.gcs.asset.uav.common.UavService/PauseMission";
+constexpr char kUavResumeMissionMethod[] = "/e2c.gcs.asset.uav.common.UavService/ResumeMission";
 constexpr char kUavFetchTelemetryStreamMethod[] =
     "/e2c.gcs.asset.uav.common.UavService/FetchTelemetryStream";
 constexpr char kNativeUavFetchTelemetryStreamMethod[] =
@@ -101,18 +100,12 @@ constexpr char kUsvDisarmMethod[] = "/e2c.gcs.asset.usv.common.UsvService/Disarm
 constexpr char kUsvReturnMethod[] = "/e2c.gcs.asset.usv.common.UsvService/Return";
 constexpr char kUsvHoldMethod[] = "/e2c.gcs.asset.usv.common.UsvService/Hold";
 constexpr char kUsvSetHomeMethod[] = "/e2c.gcs.asset.usv.common.UsvService/SetHome";
-constexpr char kUsvGotoLocationMethod[] =
-    "/e2c.gcs.asset.usv.common.UsvService/GotoLocation";
-constexpr char kUsvUploadMissionMethod[] =
-    "/e2c.gcs.asset.usv.common.UsvService/UploadMission";
-constexpr char kUsvStartMissionMethod[] =
-    "/e2c.gcs.asset.usv.common.UsvService/StartMission";
-constexpr char kUsvDeleteMissionMethod[] =
-    "/e2c.gcs.asset.usv.common.UsvService/DeleteMission";
-constexpr char kUsvPauseMissionMethod[] =
-    "/e2c.gcs.asset.usv.common.UsvService/PauseMission";
-constexpr char kUsvResumeMissionMethod[] =
-    "/e2c.gcs.asset.usv.common.UsvService/ResumeMission";
+constexpr char kUsvGotoLocationMethod[] = "/e2c.gcs.asset.usv.common.UsvService/GotoLocation";
+constexpr char kUsvUploadMissionMethod[] = "/e2c.gcs.asset.usv.common.UsvService/UploadMission";
+constexpr char kUsvStartMissionMethod[] = "/e2c.gcs.asset.usv.common.UsvService/StartMission";
+constexpr char kUsvDeleteMissionMethod[] = "/e2c.gcs.asset.usv.common.UsvService/DeleteMission";
+constexpr char kUsvPauseMissionMethod[] = "/e2c.gcs.asset.usv.common.UsvService/PauseMission";
+constexpr char kUsvResumeMissionMethod[] = "/e2c.gcs.asset.usv.common.UsvService/ResumeMission";
 constexpr char kUsvFetchTelemetryStreamMethod[] =
     "/e2c.gcs.asset.usv.common.UsvService/FetchTelemetryStream";
 constexpr char kNativeUsvFetchTelemetryStreamMethod[] =
@@ -153,7 +146,12 @@ QGrpcOperationContext* operationContextForStream(QGrpcServerStream* stream) {
 
 bool shouldUseNativeGrpcBackend(const QUrl& endpoint) {
   const QString host = endpoint.host().trimmed().toLower();
-  return !(host == "localhost" || host == "127.0.0.1" || host == "::1");
+  // Prefer the native client for all supported endpoints for now. In
+  // particular, loopback asset services can reject the generated Qt telemetry
+  // handshake even when the command channel is otherwise healthy, which keeps
+  // the asset from being added to the roster.
+  Q_UNUSED(host);
+  return true;
 }
 
 bool isUsvAssetType(const QString& assetTypeId) {
@@ -178,6 +176,37 @@ std::string nativeGrpcFallbackMethodName(const char* methodName) {
     fallback.replace(packagePosition, declaredPackage.size(), generatedPackage);
   }
   return fallback;
+}
+
+std::string legacyUavServiceFallbackMethodName(const std::string& methodName) {
+  std::string fallback(methodName);
+  const std::string modernService = ".UavService/";
+  const std::string legacyService = ".DroneService/";
+  const auto servicePosition = fallback.find(modernService);
+  if (servicePosition != std::string::npos) {
+    fallback.replace(servicePosition, modernService.size(), legacyService);
+  }
+  return fallback;
+}
+
+std::vector<std::string> grpcMethodNameCandidates(const char* methodName) {
+  std::vector<std::string> candidates;
+  auto addUniqueCandidate = [&candidates](std::string candidate) {
+    if (std::find(candidates.cbegin(), candidates.cend(), candidate) == candidates.cend()) {
+      candidates.push_back(std::move(candidate));
+    }
+  };
+
+  addUniqueCandidate(methodName);
+
+  const std::string legacyServiceFallback = legacyUavServiceFallbackMethodName(methodName);
+  addUniqueCandidate(legacyServiceFallback);
+
+  const std::string nativePackageFallback = nativeGrpcFallbackMethodName(methodName);
+  addUniqueCandidate(nativePackageFallback);
+  addUniqueCandidate(legacyUavServiceFallbackMethodName(nativePackageFallback));
+
+  return candidates;
 }
 
 application::vehicle::TelemetrySnapshot
@@ -360,11 +389,10 @@ CommandResult makeNativeCommandResult(const QString& actionName, const Response&
   const int resultCode = response.result_code();
   const bool accepted = response.success() || resultCode == 0;
   if (message.isEmpty()) {
-    message = accepted
-                  ? QString("%1 command accepted.").arg(actionName)
-                  : QString("%1 command was rejected (result code %2).")
-                        .arg(actionName)
-                        .arg(resultCode);
+    message =
+        accepted
+            ? QString("%1 command accepted.").arg(actionName)
+            : QString("%1 command was rejected (result code %2).").arg(actionName).arg(resultCode);
   } else if (!accepted && resultCode != 0 &&
              !message.contains(QStringLiteral("result code"), Qt::CaseInsensitive)) {
     message = QString("%1 (result code %2)").arg(message).arg(resultCode);
@@ -378,14 +406,14 @@ CommandResult makeGrpcStatusRejectedResult(const grpc::Status& status, const QSt
     return makeAcceptedResult(fallback);
   }
 
-  const QString message =
-      QString::fromStdString(status.error_message()).trimmed().isEmpty()
-          ? fallback
-          : QString::fromStdString(status.error_message());
+  const QString message = QString::fromStdString(status.error_message()).trimmed().isEmpty()
+                              ? fallback
+                              : QString::fromStdString(status.error_message());
   return makeRejectedResult(message);
 }
 
-void resolveNativeTelemetryStartup(NativeGrpcState& state, bool ready, QString error = {}) {
+void resolveNativeTelemetryStartup(NativeGrpcState& state, bool accepted, bool hasTelemetry,
+                                   QString error = {}) {
   {
     std::lock_guard<std::mutex> lock(state.telemetryStartupMutex);
     if (state.telemetryStartupResolved) {
@@ -393,7 +421,8 @@ void resolveNativeTelemetryStartup(NativeGrpcState& state, bool ready, QString e
     }
 
     state.telemetryStartupResolved = true;
-    state.telemetryStartupReady = ready;
+    state.telemetryStartupAccepted = accepted;
+    state.telemetryStartupHasTelemetry = hasTelemetry;
     state.telemetryStartupError = std::move(error);
   }
   state.telemetryStartupCv.notify_all();
@@ -401,17 +430,19 @@ void resolveNativeTelemetryStartup(NativeGrpcState& state, bool ready, QString e
 
 CommandResult waitForNativeTelemetryStartup(NativeGrpcState& state, const QUrl& endpoint) {
   std::unique_lock<std::mutex> lock(state.telemetryStartupMutex);
-  const bool resolved = state.telemetryStartupCv.wait_for(lock, kConnectTimeout, [&state]() {
-    return state.telemetryStartupResolved;
-  });
+  const bool resolved = state.telemetryStartupCv.wait_for(
+      lock, kConnectTimeout, [&state]() { return state.telemetryStartupResolved; });
 
   if (!resolved) {
     return makePendingTelemetryResult(endpoint);
   }
 
-  if (state.telemetryStartupReady) {
-    return makeAcceptedResult(
-        QString("Telemetry stream connected at %1.").arg(endpoint.authority()));
+  if (state.telemetryStartupAccepted) {
+    if (state.telemetryStartupHasTelemetry) {
+      return makeAcceptedResult(
+          QString("Telemetry stream connected at %1.").arg(endpoint.authority()));
+    }
+    return makePendingTelemetryResult(endpoint);
   }
 
   return makeRejectedResult(
@@ -739,8 +770,9 @@ MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem&
 
 using NativeUavMissionItemConversionResult = std::variant<native_uav::MissionItem, QString>;
 
-NativeUavMissionItemConversionResult toNativeUavRpcMissionItem(
-    const domain::mission::MissionItem& missionItem, std::uint16_t expectedSequence) {
+NativeUavMissionItemConversionResult
+toNativeUavRpcMissionItem(const domain::mission::MissionItem& missionItem,
+                          std::uint16_t expectedSequence) {
   if (missionItem.sequence != expectedSequence) {
     return QString("sequence mismatch; expected %1 but received %2")
         .arg(static_cast<qulonglong>(expectedSequence))
@@ -780,8 +812,9 @@ NativeUavMissionItemConversionResult toNativeUavRpcMissionItem(
 
 using NativeUsvMissionItemConversionResult = std::variant<native_usv::MissionItem, QString>;
 
-NativeUsvMissionItemConversionResult toNativeUsvRpcMissionItem(
-    const domain::mission::MissionItem& missionItem, std::uint16_t expectedSequence) {
+NativeUsvMissionItemConversionResult
+toNativeUsvRpcMissionItem(const domain::mission::MissionItem& missionItem,
+                          std::uint16_t expectedSequence) {
   if (missionItem.sequence != expectedSequence) {
     return QString("sequence mismatch; expected %1 but received %2")
         .arg(static_cast<qulonglong>(expectedSequence))
@@ -838,24 +871,25 @@ void stopNativeTelemetryStream(NativeGrpcState& state) {
 }
 
 template <typename Request, typename Response, typename SnapshotBuilder>
-void startNativeTelemetryStream(NativeGrpcState& state, const char* primaryMethodName,
-                                const char* fallbackMethodName,
+void startNativeTelemetryStream(NativeGrpcState& state,
+                                std::vector<std::string> methodNameCandidates,
                                 SnapshotBuilder&& snapshotBuilder) {
   stopNativeTelemetryStream(state);
   {
     std::lock_guard<std::mutex> lock(state.telemetryStartupMutex);
     state.telemetryStartupResolved = false;
-    state.telemetryStartupReady = false;
+    state.telemetryStartupAccepted = false;
+    state.telemetryStartupHasTelemetry = false;
     state.telemetryStartupError.clear();
   }
   state.stopRequested = false;
   state.connected = true;
-  state.telemetryThread = std::thread(
-      [&state, primaryMethodName, fallbackMethodName,
-       snapshotBuilder = std::forward<SnapshotBuilder>(snapshotBuilder)]() mutable {
-        const char* methodName = primaryMethodName;
-        bool triedFallback = false;
-        while (!state.stopRequested && methodName != nullptr) {
+  state.telemetryThread =
+      std::thread([&state, methodNameCandidates = std::move(methodNameCandidates),
+                   snapshotBuilder = std::forward<SnapshotBuilder>(snapshotBuilder)]() mutable {
+        std::size_t methodNameIndex = 0;
+        while (!state.stopRequested && methodNameIndex < methodNameCandidates.size()) {
+          const std::string& methodName = methodNameCandidates[methodNameIndex];
           auto context = std::make_unique<grpc::ClientContext>();
           grpc::ClientContext* contextPtr = context.get();
           {
@@ -865,23 +899,31 @@ void startNativeTelemetryStream(NativeGrpcState& state, const char* primaryMetho
 
           Request request;
           request.set_rate_hz(kTelemetryHandshakeRateHz);
-          const grpc::internal::RpcMethod method(methodName,
+          const grpc::internal::RpcMethod method(methodName.c_str(),
                                                  grpc::internal::RpcMethod::SERVER_STREAMING);
           auto reader = grpc::internal::ClientReaderFactory<Response>::Create(
               state.channel.get(), method, contextPtr, request);
           Response response;
           while (!state.stopRequested && reader != nullptr && reader->Read(&response)) {
-            // Some servers omit the proto3 `success` field on normal telemetry frames.
-            // Treat packets with telemetry data as valid even when `success()` reads
-            // back as the default false value.
-            if (!response.has_data()) {
+            const auto startupState =
+                telemetryStreamStartupState(response.has_data(), response.result_code());
+            if (startupState == TelemetryStreamStartupState::Rejected) {
+              resolveNativeTelemetryStartup(
+                  state, false, false,
+                  QString("Telemetry stream rejected the request (result code %1).")
+                      .arg(response.result_code()));
+              break;
+            }
+
+            if (startupState == TelemetryStreamStartupState::PendingFirstTelemetry) {
+              resolveNativeTelemetryStartup(state, true, false);
               continue;
             }
 
             const auto snapshot = snapshotBuilder(response.data());
             std::lock_guard<std::mutex> lock(state.telemetryMutex);
             state.latestTelemetry = snapshot;
-            resolveNativeTelemetryStartup(state, true);
+            resolveNativeTelemetryStartup(state, true, true);
           }
 
           grpc::Status status;
@@ -900,10 +942,9 @@ void startNativeTelemetryStream(NativeGrpcState& state, const char* primaryMetho
             break;
           }
 
-          if (!triedFallback && fallbackMethodName != nullptr &&
-              status.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
-            methodName = fallbackMethodName;
-            triedFallback = true;
+          if (status.error_code() == grpc::StatusCode::UNIMPLEMENTED &&
+              methodNameIndex + 1 < methodNameCandidates.size()) {
+            ++methodNameIndex;
             continue;
           }
 
@@ -912,10 +953,10 @@ void startNativeTelemetryStream(NativeGrpcState& state, const char* primaryMetho
                 QString::fromStdString(status.error_message()).trimmed().isEmpty()
                     ? QString("Telemetry stream handshake failed.")
                     : QString::fromStdString(status.error_message());
-            resolveNativeTelemetryStartup(state, false, message);
+            resolveNativeTelemetryStartup(state, false, false, message);
           } else {
             resolveNativeTelemetryStartup(
-                state, false,
+                state, false, false,
                 QString("The telemetry stream closed before the first telemetry packet arrived."));
           }
 
@@ -933,32 +974,22 @@ CommandResult invokeNativeUnaryCommand(NativeGrpcState* nativeGrpc, const QStrin
     return makeRejectedResult("Connect to a vehicle before sending commands.");
   }
 
-  grpc::ClientContext context;
-  context.set_deadline(std::chrono::system_clock::now() + kUnaryCommandTimeout);
-  Response response;
-  const grpc::internal::RpcMethod method(methodName, grpc::internal::RpcMethod::NORMAL_RPC);
-  const grpc::Status status =
-      grpc::internal::BlockingUnaryCall(nativeGrpc->channel.get(), method, &context, request,
-                                        &response);
-  if (status.ok()) {
-    return makeNativeCommandResult(actionName, response);
-  }
-
-  if (status.error_code() == grpc::StatusCode::UNIMPLEMENTED) {
-    grpc::ClientContext fallbackContext;
-    fallbackContext.set_deadline(std::chrono::system_clock::now() + kUnaryCommandTimeout);
-    Response fallbackResponse;
-    const std::string fallbackMethodName = nativeGrpcFallbackMethodName(methodName);
-    const grpc::internal::RpcMethod fallbackMethod(fallbackMethodName.c_str(),
-                                                   grpc::internal::RpcMethod::NORMAL_RPC);
-    const grpc::Status fallbackStatus = grpc::internal::BlockingUnaryCall(
-        nativeGrpc->channel.get(), fallbackMethod, &fallbackContext, request, &fallbackResponse);
-    if (fallbackStatus.ok()) {
-      return makeNativeCommandResult(actionName, fallbackResponse);
+  grpc::Status status;
+  for (const auto& methodCandidate : grpcMethodNameCandidates(methodName)) {
+    grpc::ClientContext context;
+    context.set_deadline(std::chrono::system_clock::now() + kUnaryCommandTimeout);
+    Response response;
+    const grpc::internal::RpcMethod method(methodCandidate.c_str(),
+                                           grpc::internal::RpcMethod::NORMAL_RPC);
+    status = grpc::internal::BlockingUnaryCall(nativeGrpc->channel.get(), method, &context, request,
+                                               &response);
+    if (status.ok()) {
+      return makeNativeCommandResult(actionName, response);
     }
 
-    return makeGrpcStatusRejectedResult(fallbackStatus,
-                                        QString("%1 request failed.").arg(actionName));
+    if (status.error_code() != grpc::StatusCode::UNIMPLEMENTED) {
+      return makeGrpcStatusRejectedResult(status, QString("%1 request failed.").arg(actionName));
+    }
   }
 
   return makeGrpcStatusRejectedResult(status, QString("%1 request failed.").arg(actionName));
@@ -1035,16 +1066,14 @@ CommandResult QGrpcVehicleCommandApi::connectWithNativeGrpc(const std::string& c
     };
     startNativeTelemetryStream<native_usv::FetchTelemetryStreamRequest,
                                native_usv::FetchTelemetryStreamResponse>(
-        *nativeGrpc, kUsvFetchTelemetryStreamMethod, kNativeUsvFetchTelemetryStreamMethod,
-        snapshotBuilder);
+        *nativeGrpc, grpcMethodNameCandidates(kUsvFetchTelemetryStreamMethod), snapshotBuilder);
   } else {
     const auto snapshotBuilder = [](const native_uav::Telemetry& telemetry) {
       return snapshotFromNativeTelemetry(telemetry);
     };
     startNativeTelemetryStream<native_uav::FetchTelemetryStreamRequest,
                                native_uav::FetchTelemetryStreamResponse>(
-        *nativeGrpc, kUavFetchTelemetryStreamMethod, kNativeUavFetchTelemetryStreamMethod,
-        snapshotBuilder);
+        *nativeGrpc, grpcMethodNameCandidates(kUavFetchTelemetryStreamMethod), snapshotBuilder);
   }
 
   const auto startupResult = waitForNativeTelemetryStartup(*nativeGrpc, endpoint);
@@ -1174,17 +1203,16 @@ CommandResult QGrpcVehicleCommandApi::connect(const std::string& connectionStrin
     }
 
     handshakeComplete = true;
-    result = telemetryStream->isFinished()
-                 ? makeRejectedResult(
-                       QString("Telemetry stream handshake timed out for %1.")
-                           .arg(endpoint.authority()))
-                 : makePendingTelemetryResult(endpoint);
+    result =
+        telemetryStream->isFinished()
+            ? makeRejectedResult(
+                  QString("Telemetry stream handshake timed out for %1.").arg(endpoint.authority()))
+            : makePendingTelemetryResult(endpoint);
     eventLoop.quit();
   });
 
   QObject::connect(telemetryStream.get(), &QGrpcOperation::serverInitialMetadataReceived,
-                   &handshakeContext,
-                   [&](const QMultiHash<QByteArray, QByteArray>&) {
+                   &handshakeContext, [&](const QMultiHash<QByteArray, QByteArray>&) {
                      if (handshakeComplete) {
                        return;
                      }
@@ -1440,11 +1468,11 @@ void QGrpcVehicleCommandApi::connectAsync(const std::string& connectionString, Q
             telemetryStream_.get() != nullptr && !telemetryStream_->isFinished());
       });
 
-  QObject::connect(
-      telemetryStream_.get(), &QGrpcOperation::serverInitialMetadataReceived, handshakeContext,
-      [finishHandshake, endpoint](const QMultiHash<QByteArray, QByteArray>&) mutable {
-        finishHandshake(makePendingTelemetryResult(endpoint), true);
-      });
+  QObject::connect(telemetryStream_.get(), &QGrpcOperation::serverInitialMetadataReceived,
+                   handshakeContext,
+                   [finishHandshake, endpoint](const QMultiHash<QByteArray, QByteArray>&) mutable {
+                     finishHandshake(makePendingTelemetryResult(endpoint), true);
+                   });
 
   if (auto* operationContext = operationContextForStream(telemetryStream_.get());
       operationContext != nullptr) {
