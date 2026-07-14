@@ -18,6 +18,32 @@ QLabel* makeSegmentLabel(const QString& text, QWidget* parent) {
   return label;
 }
 
+QString healthIndicatorColor(StatusStripWidget::HealthState healthState) {
+  switch (healthState) {
+  case StatusStripWidget::HealthState::Nominal:
+    return "#2f9e44";
+  case StatusStripWidget::HealthState::Degraded:
+    return "#f08c00";
+  case StatusStripWidget::HealthState::Offline:
+    return "#868e96";
+  }
+
+  return "#868e96";
+}
+
+QString systemStatusText(StatusStripWidget::HealthState healthState) {
+  switch (healthState) {
+  case StatusStripWidget::HealthState::Nominal:
+    return "System nominal";
+  case StatusStripWidget::HealthState::Degraded:
+    return "System degraded";
+  case StatusStripWidget::HealthState::Offline:
+    return "System offline";
+  }
+
+  return "System offline";
+}
+
 QFrame* makeSeparator(QWidget* parent) {
   auto* separator = new QFrame(parent);
   separator->setFrameShape(QFrame::VLine);
@@ -37,18 +63,19 @@ StatusStripWidget::StatusStripWidget(QWidget* parent) : QWidget(parent) {
       theme::kStatusStripHorizontalPadding, theme::kStatusStripVerticalPadding);
   layout->setSpacing(theme::kStatusStripSpacing);
 
-  auto* healthIndicator = makeSegmentLabel("•", this);
-  auto* systemLabel = makeSegmentLabel("System nominal", this);
+  healthIndicator_ = makeSegmentLabel("•", this);
+  systemLabel_ = makeSegmentLabel("System nominal", this);
   assetsLabel_ = makeSegmentLabel("Assets: 0", this);
-  auto* statusLabel = makeSegmentLabel("System initialization complete", this);
+  statusLabel_ = makeSegmentLabel("System initialization complete", this);
   auto* buildLabel = makeSegmentLabel("E2C shell", this);
+  setHealthState(HealthState::Offline);
 
-  layout->addWidget(healthIndicator);
-  layout->addWidget(systemLabel);
+  layout->addWidget(healthIndicator_);
+  layout->addWidget(systemLabel_);
   layout->addWidget(makeSeparator(this));
   layout->addWidget(assetsLabel_);
   layout->addWidget(makeSeparator(this));
-  layout->addWidget(statusLabel, 1);
+  layout->addWidget(statusLabel_, 1);
   layout->addStretch();
   layout->addWidget(buildLabel);
 }
@@ -59,6 +86,26 @@ void StatusStripWidget::setAssetCount(int assetCount) {
   }
 
   assetsLabel_->setText(QString("Assets: %1").arg(std::max(assetCount, 0)));
+}
+
+void StatusStripWidget::setHealthState(HealthState healthState) {
+  if (healthIndicator_ != nullptr) {
+    healthIndicator_->setStyleSheet(QString("color: %1;").arg(healthIndicatorColor(healthState)));
+  }
+
+  if (systemLabel_ != nullptr) {
+    systemLabel_->setText(systemStatusText(healthState));
+  }
+}
+
+void StatusStripWidget::setStatusMessage(const QString& message) {
+  if (statusLabel_ == nullptr) {
+    return;
+  }
+
+  const QString trimmedMessage = message.trimmed();
+  statusLabel_->setText(trimmedMessage.isEmpty() ? QString("No live command links")
+                                                 : trimmedMessage);
 }
 
 } // namespace e2c::ui::shell

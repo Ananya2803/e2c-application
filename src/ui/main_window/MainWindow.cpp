@@ -335,6 +335,7 @@ QWidget* MainWindow::buildCentralShell() {
     statusStrip_->setAssetCount(static_cast<int>(assetPanel_->assets().size()));
   }
   layout->addWidget(statusStrip_);
+  updateLinkStatus();
 
   telemetryRefreshTimer_ = new QTimer(root);
   telemetryRefreshTimer_->setInterval(500);
@@ -607,6 +608,7 @@ void MainWindow::showAddAssetDialog() {
           if (!connectionResult.accepted) {
             QMessageBox::warning(this, "Connection Failed",
                                  QString::fromStdString(connectionResult.message));
+            updateLinkStatus();
             return;
           }
 
@@ -1749,10 +1751,6 @@ MainWindow::findConnection(const models::AssetLink& asset) const {
 }
 
 void MainWindow::updateLinkStatus() {
-  if (topBar_ == nullptr) {
-    return;
-  }
-
   int connectedCount = 0;
   for (const auto& assetConnection : assetConnections_) {
     if (assetConnection.api != nullptr && assetConnection.api->isConnected()) {
@@ -1771,7 +1769,35 @@ void MainWindow::updateLinkStatus() {
     }
   }
 
-  topBar_->setLinkStatus(linkStatusText(connectedCount, selectedAsset, connectedSelectedAsset));
+  if (topBar_ != nullptr) {
+    topBar_->setLinkStatus(linkStatusText(connectedCount, selectedAsset, connectedSelectedAsset));
+  }
+
+  if (statusStrip_ == nullptr) {
+    return;
+  }
+
+  const int trackedAssetCount = assetPanel_ != nullptr
+                                    ? static_cast<int>(assetPanel_->assets().size())
+                                    : static_cast<int>(assetConnections_.size());
+  if (connectedCount <= 0) {
+    statusStrip_->setHealthState(shell::StatusStripWidget::HealthState::Offline);
+    statusStrip_->setStatusMessage(trackedAssetCount <= 0 ? "No assets connected"
+                                                          : "No live command links");
+    return;
+  }
+
+  if (connectedCount < trackedAssetCount) {
+    statusStrip_->setHealthState(shell::StatusStripWidget::HealthState::Degraded);
+    statusStrip_->setStatusMessage(
+        QString("%1 of %2 command links connected").arg(connectedCount).arg(trackedAssetCount));
+    return;
+  }
+
+  statusStrip_->setHealthState(shell::StatusStripWidget::HealthState::Nominal);
+  statusStrip_->setStatusMessage(connectedCount == 1
+                                     ? "1 command link connected"
+                                     : QString("%1 command links connected").arg(connectedCount));
 }
 
 void MainWindow::showCommandResult(const QString& commandLabel, const models::AssetLink& asset,
