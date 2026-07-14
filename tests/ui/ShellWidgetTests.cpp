@@ -65,6 +65,7 @@ class ShellWidgetTests : public QObject {
 private slots:
   void topBarShowsViewsAndClock();
   void statusStripShowsShellStatus();
+  void mainWindowInitializesStatusStripFromLinkState();
   void assetRosterListsSeedAssets();
   void assetRosterShowsActiveFilter();
   void assetRosterFiltersByType();
@@ -119,17 +120,46 @@ void ShellWidgetTests::statusStripShowsShellStatus() {
     texts.append(label->text());
   }
 
-  QVERIFY(texts.contains("System nominal"));
+  QVERIFY(texts.contains("System offline"));
   QVERIFY(texts.contains("Assets: 0"));
   QVERIFY(texts.contains("System initialization complete"));
   QVERIFY(texts.contains("E2C shell"));
 
   widget.setAssetCount(2);
+  widget.setHealthState(e2c::ui::shell::StatusStripWidget::HealthState::Degraded);
+  widget.setStatusMessage("1 of 2 command links connected");
   texts.clear();
   for (auto* label : widget.findChildren<QLabel*>()) {
     texts.append(label->text());
   }
   QVERIFY(texts.contains("Assets: 2"));
+  QVERIFY(texts.contains("System degraded"));
+  QVERIFY(texts.contains("1 of 2 command links connected"));
+
+  widget.setHealthState(e2c::ui::shell::StatusStripWidget::HealthState::Nominal);
+  widget.setStatusMessage("2 command links connected");
+  texts.clear();
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    texts.append(label->text());
+  }
+  QVERIFY(texts.contains("System nominal"));
+  QVERIFY(texts.contains("2 command links connected"));
+}
+
+void ShellWidgetTests::mainWindowInitializesStatusStripFromLinkState() {
+  qputenv("E2C_DISABLE_WEBENGINE_IN_TESTS", "1");
+  auto restoreEnv = qScopeGuard([] { qunsetenv("E2C_DISABLE_WEBENGINE_IN_TESTS"); });
+
+  e2c::ui::main_window::MainWindow window;
+
+  QStringList texts;
+  for (auto* label : window.findChildren<QLabel*>()) {
+    texts.append(label->text());
+  }
+
+  QVERIFY(texts.contains("System offline"));
+  QVERIFY(texts.contains("No assets connected"));
+  QVERIFY(!texts.contains("System nominal"));
 }
 
 void ShellWidgetTests::assetRosterListsSeedAssets() {

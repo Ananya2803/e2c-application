@@ -1,6 +1,11 @@
 include_guard(GLOBAL)
 
 macro(e2c_configure_grpc)
+  if(NOT DEFINED E2C_GRPC_ROOT OR E2C_GRPC_ROOT STREQUAL "")
+    set(E2C_GRPC_ROOT ".deps/grpc" CACHE PATH
+        "Repo-local gRPC installation prefix used by the build scripts." FORCE)
+  endif()
+
   get_filename_component(E2C_GRPC_ROOT_ABS "${E2C_GRPC_ROOT}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
 
   if(EXISTS "${E2C_GRPC_ROOT_ABS}")
@@ -19,6 +24,15 @@ macro(e2c_configure_grpc)
     find_package(Protobuf REQUIRED MODULE)
   endif()
 
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND AND NOT OPENSSL_ROOT_DIR)
+    pkg_get_variable(E2C_OPENSSL_ROOT openssl prefix)
+    if(E2C_OPENSSL_ROOT)
+      set(OPENSSL_ROOT_DIR "${E2C_OPENSSL_ROOT}")
+    endif()
+  endif()
+
+  find_package(OpenSSL REQUIRED COMPONENTS SSL Crypto)
   find_package(gRPC QUIET CONFIG)
   if(NOT gRPC_FOUND)
     find_package(gRPC REQUIRED MODULE)
