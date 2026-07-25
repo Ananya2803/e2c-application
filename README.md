@@ -138,6 +138,39 @@ when you intentionally want to skip test execution. Both the build and release
 scripts bootstrap the repo-local gRPC toolchain automatically unless you pass
 `--skip-grpc-setup`.
 
+## Voice Commands
+
+The GCS includes a push-to-talk voice command module: hold **F9** (or the top-bar
+mic button), speak a command ("arm falcon one and take off to twenty meters"),
+and release. Speech is transcribed locally by [whisper.cpp](https://github.com/ggml-org/whisper.cpp);
+the transcript is turned into vehicle commands by a local LLM served by
+[Ollama](https://ollama.com) using native tool calling. Safety-critical commands
+(arm, disarm, takeoff, land, goto, return-home, mission start) always show an
+on-screen confirmation card before anything is sent to the vehicle; unattended
+confirmations auto-reject after 30 seconds. The Voice Assistant dock also accepts
+typed commands, so the pipeline works without a microphone.
+
+Setup:
+
+```bash
+./scripts/setup-whisper.sh --model large-v3-turbo-q5_0   # build whisper.cpp + download the default model
+ollama pull qwen2.5:7b-instruct              # on the machine that will serve the LLM
+ollama serve
+```
+
+whisper.cpp builds with Metal acceleration on macOS; on Linux it uses CUDA when
+the toolkit is detected, otherwise CPU/OpenMP. The default `large-v3-turbo-q5_0`
+model gives the best accuracy; on CPU-only machines a smaller model such as
+`base.en` is much faster (`./scripts/setup-whisper.sh --model base.en`, then pick
+it in the voice settings dialog — the dropdown lists every downloaded model). If
+whisper.cpp has not been built, the app still compiles and runs — speech-to-text
+is disabled and typed commands keep working.
+
+The gear icon in the Voice Assistant panel configures the Ollama URL/model (use a
+remote URL to host the LLM on a beefier box), the push-to-talk key, the
+microphone, and the whisper model. Settings persist via QSettings under
+`voice/*` keys.
+
 ## Linting
 
 Format all tracked C/C++ files with:

@@ -48,6 +48,15 @@ jobs:
           install-deps: 'true'
           cache: 'true'
 
+      - name: Cache whisper.cpp
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # pinned to actions/cache v4.2.4 (v4 major) for immutable CI
+        with:
+          path: .deps/whisper
+          key: whisper-${{ runner.os }}-v1.8.2
+
+      - name: Build whisper.cpp (voice module speech-to-text)
+        run: ./scripts/setup-whisper.sh
+
       - name: Verify formatting
         run: |
           bash ./scripts/lint.sh --all

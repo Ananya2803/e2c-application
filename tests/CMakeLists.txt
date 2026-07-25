@@ -1,8 +1,15 @@
 set(E2C_TEST_SOURCES
     unit/DomainModelTests.cpp
     unit/RawTelemetryDecoderTests.cpp
+    unit/MicrophoneCaptureTests.cpp
+    unit/OllamaMessageCodecTests.cpp
     unit/TelemetryUtilsTests.cpp
+    unit/VoiceCommandDispatcherTests.cpp
+    unit/VoiceControllerTests.cpp
+    unit/VoiceToolRegistryTests.cpp
+    unit/WhisperTranscriberSmokeTests.cpp
     ui/ShellWidgetTests.cpp
+    ui/VoiceAssistantPanelTests.cpp
 )
 
 foreach(test_source IN LISTS E2C_TEST_SOURCES)

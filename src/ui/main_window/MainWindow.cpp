@@ -1,8 +1,24 @@
 #include "ui/main_window/MainWindow.h"
 
+#include "application/voice/SpeechTranscriber.h"
+#include "application/voice/VoiceCommandController.h"
+#include "application/voice/VoiceCommandDispatcher.h"
+#include "application/voice/VoiceSettings.h"
+#include "application/voice/VoiceToolCatalog.h"
+#include "application/voice/VoiceToolRegistry.h"
 #include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
+#include "infrastructure/voice/MicrophoneCapture.h"
+#include "infrastructure/voice/OllamaChatClient.h"
+#ifdef E2C_HAS_WHISPER
+#include "infrastructure/voice/WhisperTranscriber.h"
+#endif
 #include "ui/dialogs/AddAssetDialog.h"
+#include "ui/dialogs/VoiceSettingsDialog.h"
+#include "ui/models/VehicleControlProfile.h"
 #include "ui/panels/AssetRosterPanel.h"
+#include "ui/panels/VoiceAssistantPanel.h"
+#include "ui/voice/MainWindowAssetDirectory.h"
+#include "ui/voice/VoicePttFilter.h"
 #include "ui/panels/MapWorkspacePanel.h"
 #include "ui/panels/MissionSidebar.h"
 #include "ui/panels/RightSidebar.h"
@@ -11,10 +27,16 @@
 #include "ui/shell/TopBarWidget.h"
 #include "ui/theme/UiTokens.h"
 
+#include <QApplication>
+#include <QDir>
+#include <QDockWidget>
 #include <QFont>
+#include <QSoundEffect>
+#include <QStandardPaths>
 #include <QInputDialog>
 #include <QLabel>
 #include <QMessageBox>
+#include <QSet>
 #include <QProgressDialog>
 #include <QUuid>
 #include <QPointer>
@@ -48,6 +70,33 @@ struct MissionStartOperationState {
 QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
+
+QSet<QString> voiceActionIdsForAssetType(const QString& assetTypeId) {
+  QSet<QString> actionIds;
+  const auto& profile = models::vehicleControlProfileForAssetType(assetTypeId);
+  for (const auto* group :
+       {&profile.masterArm, &profile.missionQueue, &profile.tactical, &profile.homePoint}) {
+    for (const auto& action : group->actions) {
+      actionIds.insert(action.id);
+    }
+  }
+  return actionIds;
+}
+
+// Used when the build has no whisper.cpp (see E2C_HAS_WHISPER); keeps the typed-command path
+// fully functional without speech-to-text.
+class UnavailableSpeechTranscriber : public application::voice::SpeechTranscriber {
+public:
+  void
+  transcribeAsync(std::vector<float>, QObject*,
+                  std::function<void(application::voice::TranscriptionResult)> callback) override {
+    callback({false, {}, "Speech recognition is not available in this build."});
+  }
+  void cancel() override {}
+  bool isReady() const override {
+    return false;
+  }
+};
 
 bool isSrtUrl(const QString& value) {
   return value.trimmed().startsWith("srt://", Qt::CaseInsensitive);
@@ -314,6 +363,188 @@ MainWindow::MainWindow(QWidget* parent)
   setWindowTitle("e2c");
   resize(1600, 920);
   setCentralWidget(buildCentralShell());
+  setupVoiceAssistant();
+}
+
+MainWindow::~MainWindow() = default;
+
+void MainWindow::setupVoiceAssistant() {
+  using application::voice::VoiceCommandController;
+
+  voiceSettings_ = std::make_unique<application::voice::VoiceSettings>();
+  voiceToolRegistry_ = std::make_unique<application::voice::VoiceToolRegistry>();
+  application::voice::registerVehicleTools(*voiceToolRegistry_);
+
+  voiceAssetDirectory_ = std::make_unique<voice::MainWindowAssetDirectory>(
+      [this]() {
+        std::vector<application::voice::VoiceAssetInfo> infos;
+        const auto selected = assetPanel_ != nullptr ? assetPanel_->selectedAsset() : std::nullopt;
+        for (const auto& connection : assetConnections_) {
+          application::voice::VoiceAssetInfo info;
+          info.assetId = connection.asset.id;
+          info.callsign = connection.asset.callsign;
+          info.assetTypeId = connection.asset.assetTypeId;
+          info.isSelected = selected.has_value() && selected->id == connection.asset.id;
+          info.isConnected = connection.api != nullptr && connection.api->isConnected();
+          info.supportedActionIds = voiceActionIdsForAssetType(connection.asset.assetTypeId);
+          if (connection.api != nullptr) {
+            info.telemetry = connection.api->latestTelemetry();
+          }
+          infos.push_back(std::move(info));
+        }
+        return infos;
+      },
+      [this](const QString& callsign) -> application::vehicle::VehicleCommandApi* {
+        for (auto& connection : assetConnections_) {
+          if (connection.asset.callsign == callsign) {
+            return connection.api.get();
+          }
+        }
+        return nullptr;
+      });
+
+  voiceDispatcher_ = std::make_unique<application::voice::VoiceCommandDispatcher>(
+      *voiceToolRegistry_, *voiceAssetDirectory_);
+#ifdef E2C_HAS_WHISPER
+  speechTranscriber_ = std::make_unique<infrastructure::voice::WhisperTranscriber>(
+      voiceSettings_->resolvedWhisperModelPath());
+#else
+  speechTranscriber_ = std::make_unique<UnavailableSpeechTranscriber>();
+#endif
+  ollamaClient_ = std::make_unique<infrastructure::voice::OllamaChatClient>(*voiceSettings_);
+  voiceController_ = std::make_unique<VoiceCommandController>(
+      *speechTranscriber_, *ollamaClient_, *voiceDispatcher_, *voiceAssetDirectory_,
+      *voiceToolRegistry_);
+  voiceController_->setConfirmationTimeoutSeconds(voiceSettings_->confirmTimeoutSeconds());
+
+  voicePanel_ = new panels::VoiceAssistantPanel();
+  voiceDock_ = new QDockWidget("Voice Assistant", this);
+  voiceDock_->setObjectName("voiceAssistantDock");
+  voiceDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
+  voiceDock_->setWidget(voicePanel_);
+  addDockWidget(Qt::RightDockWidgetArea, voiceDock_);
+
+  connect(voicePanel_, &panels::VoiceAssistantPanel::textCommandSubmitted, voiceController_.get(),
+          &VoiceCommandController::submitTextCommand);
+  connect(voicePanel_, &panels::VoiceAssistantPanel::confirmRequested, voiceController_.get(),
+          &VoiceCommandController::confirmToolCall);
+  connect(voicePanel_, &panels::VoiceAssistantPanel::rejectRequested, voiceController_.get(),
+          &VoiceCommandController::rejectToolCall);
+
+  connect(voiceController_.get(), &VoiceCommandController::transcriptReady, voicePanel_,
+          &panels::VoiceAssistantPanel::appendOperatorUtterance);
+  connect(voiceController_.get(), &VoiceCommandController::assistantMessage, voicePanel_,
+          &panels::VoiceAssistantPanel::appendAssistantMessage);
+  connect(voiceController_.get(), &VoiceCommandController::toolExecuted, voicePanel_,
+          &panels::VoiceAssistantPanel::appendToolStatus);
+  connect(voiceController_.get(), &VoiceCommandController::confirmationRequired, voicePanel_,
+          &panels::VoiceAssistantPanel::showConfirmation);
+  connect(voiceController_.get(), &VoiceCommandController::confirmationClosed, voicePanel_,
+          &panels::VoiceAssistantPanel::resolveConfirmation);
+  connect(voiceController_.get(), &VoiceCommandController::sessionFailed, voicePanel_,
+          &panels::VoiceAssistantPanel::appendError);
+  connect(voiceController_.get(), &VoiceCommandController::stateChanged, voicePanel_,
+          &panels::VoiceAssistantPanel::setSessionState);
+  connect(voiceController_.get(), &VoiceCommandController::commandAccepted, this, [this]() {
+    refreshTelemetryPanel();
+    refreshMissionQueuePanel();
+  });
+
+  // Push-to-talk: global hotkey and the top-bar mic button share start/finish handlers.
+  microphoneCapture_ = std::make_unique<infrastructure::voice::MicrophoneCapture>();
+  lastVoiceCaptureWavPath_ = QDir(QStandardPaths::writableLocation(QStandardPaths::TempLocation))
+                                 .filePath("e2c-last-voice-capture.wav");
+  voiceCapturePlayer_ = new QSoundEffect(this);
+  connect(voicePanel_, &panels::VoiceAssistantPanel::playbackRequested, this, [this]() {
+    voiceCapturePlayer_->stop();
+    // Re-setting the source forces QSoundEffect to reload the overwritten file.
+    voiceCapturePlayer_->setSource(QUrl());
+    voiceCapturePlayer_->setSource(QUrl::fromLocalFile(lastVoiceCaptureWavPath_));
+    voiceCapturePlayer_->play();
+  });
+  voicePttFilter_ = new voice::VoicePttFilter(this);
+  voicePttFilter_->setHotkey(voiceSettings_->hotkey());
+  qApp->installEventFilter(voicePttFilter_);
+  if (topBar_ != nullptr) {
+    topBar_->setVoiceHotkeyName(voiceSettings_->hotkey());
+    connect(voiceController_.get(), &VoiceCommandController::stateChanged, topBar_,
+            &shell::TopBarWidget::setVoiceState);
+  }
+
+  const auto startPushToTalk = [this]() {
+    if (voiceController_->isBusy()) {
+      return;
+    }
+    // Bias whisper towards the command vocabulary and the connected callsigns; this is the
+    // main lever for recognizing accented speech over a fixed command set.
+    QStringList callsigns;
+    for (const auto& connection : assetConnections_) {
+      callsigns << connection.asset.callsign;
+    }
+    speechTranscriber_->setInitialPrompt(
+        QString("Ground control station voice commands. Vehicles: %1. Commands: arm, disarm, "
+                "take off to twenty meters, land, return home, hold position, go to location, "
+                "start mission, pause mission, resume mission, vehicle status.")
+            .arg(callsigns.isEmpty() ? QString("none") : callsigns.join(", ")));
+    voiceDock_->show();
+    voiceController_->beginPttSession();
+    microphoneCapture_->start(voiceSettings_->inputDeviceId());
+  };
+  const auto finishPushToTalk = [this]() {
+    if (voiceController_->state() != application::voice::VoiceSessionState::Recording) {
+      return;
+    }
+    // Keep capturing briefly after release so the tail of the last word isn't clipped.
+    QTimer::singleShot(300, this, [this]() {
+      if (voiceController_->state() != application::voice::VoiceSessionState::Recording) {
+        return;
+      }
+      std::vector<float> pcm = microphoneCapture_->stop();
+      // Persist the raw capture (even a silence-gated one) so the panel's playback button
+      // lets the operator hear exactly what the microphone picked up.
+      if (!microphoneCapture_->lastCapture().empty() &&
+          infrastructure::voice::MicrophoneCapture::writeWavFile(
+              lastVoiceCaptureWavPath_, microphoneCapture_->lastCapture())) {
+        voicePanel_->setPlaybackAvailable(true);
+      }
+      if (pcm.empty()) {
+        voicePanel_->appendError(
+            "No speech detected — check the microphone selection and input level.");
+        voiceController_->cancelSession();
+        return;
+      }
+      voiceController_->finishPttSession(std::move(pcm));
+    });
+  };
+
+  connect(voicePttFilter_, &voice::VoicePttFilter::pttPressed, this, startPushToTalk);
+  connect(voicePttFilter_, &voice::VoicePttFilter::pttReleased, this, finishPushToTalk);
+  if (topBar_ != nullptr) {
+    connect(topBar_, &shell::TopBarWidget::micPressed, this, startPushToTalk);
+    connect(topBar_, &shell::TopBarWidget::micReleased, this, finishPushToTalk);
+  }
+  connect(microphoneCapture_.get(), &infrastructure::voice::MicrophoneCapture::captureFailed, this,
+          [this](const QString& reason) {
+            voicePanel_->appendError(reason);
+            voiceController_->cancelSession();
+          });
+
+  connect(voicePanel_, &panels::VoiceAssistantPanel::settingsRequested, this, [this]() {
+    const auto fetchModels = [this](const QString& baseUrl, QObject* context, auto callback) {
+      ollamaClient_->listModels(baseUrl, context, std::move(callback));
+    };
+    dialogs::VoiceSettingsDialog dialog(*voiceSettings_, fetchModels, this);
+    if (dialog.exec() != QDialog::Accepted) {
+      return;
+    }
+    voicePttFilter_->setHotkey(voiceSettings_->hotkey());
+    voiceController_->setConfirmationTimeoutSeconds(voiceSettings_->confirmTimeoutSeconds());
+    if (topBar_ != nullptr) {
+      topBar_->setVoiceHotkeyName(voiceSettings_->hotkey());
+    }
+    // Ollama URL/model and mic device are read per request; whisper model changes need an
+    // app restart because the loaded model stays resident.
+  });
 }
 
 QWidget* MainWindow::buildCentralShell() {

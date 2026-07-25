@@ -13,7 +13,7 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
 find_package(Qt6 REQUIRED COMPONENTS Widgets WebChannel WebEngineWidgets Test Protobuf Grpc
-                                   Multimedia MultimediaWidgets)
+                                   Multimedia MultimediaWidgets Network)
 
 qt_standard_project_setup()
 
