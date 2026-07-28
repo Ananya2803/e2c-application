@@ -43,6 +43,7 @@ signals:
   void startRequested(const QString& groupId, double separationMeters,
                       double maximumSpeedMetersPerSecond,
                       std::optional<double> commonAltitudeMslMeters);
+  void returnToLaunchRequested(const QString& groupId);
   void stopRequested(const QString& groupId);
   void retryHoldRequested(const QString& groupId);
 
@@ -63,6 +64,7 @@ private:
   QPushButton* deleteButton_ = nullptr;
   QPushButton* destinationButton_ = nullptr;
   QPushButton* startButton_ = nullptr;
+  QPushButton* returnToLaunchButton_ = nullptr;
   QPushButton* stopButton_ = nullptr;
   QPushButton* retryHoldButton_ = nullptr;
   QString loadedGroupId_;

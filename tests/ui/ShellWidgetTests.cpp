@@ -895,11 +895,22 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   auto* separation = panel.findChild<QDoubleSpinBox*>("swarmSeparationSpin");
   auto* altitude = panel.findChild<QDoubleSpinBox*>("swarmAltitudeMslSpin");
   auto* start = panel.findChild<QPushButton*>("startSwarmButton");
+  auto* returnToLaunch = panel.findChild<QPushButton*>("returnSwarmButton");
+  auto* stop = panel.findChild<QPushButton*>("stopSwarmButton");
   QVERIFY(memberList != nullptr);
+  QVERIFY(returnToLaunch != nullptr);
+  QVERIFY(stop != nullptr);
   QCOMPARE(memberList->count(), 3);
   QCOMPARE(separation->value(), 15.0);
   QCOMPARE(altitude->value(), 125.0);
   QVERIFY(start->isEnabled());
+  QVERIFY(!returnToLaunch->isEnabled());
+
+  view.state = e2c::domain::swarm::SwarmRunState::Running;
+  panel.setGroups({view});
+  QVERIFY(!start->isEnabled());
+  QVERIFY(returnToLaunch->isEnabled());
+  QVERIFY(stop->isEnabled());
 }
 
 void ShellWidgetTests::swarmPanelPreservesFocusedConfigurationEdits() {

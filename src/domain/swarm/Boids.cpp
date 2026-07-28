@@ -86,7 +86,7 @@ bool validConfig(const BoidsConfig& config, double deltaSeconds) {
 
 bool isActiveSwarmState(SwarmRunState state) {
   return state == SwarmRunState::Preparing || state == SwarmRunState::Running ||
-         state == SwarmRunState::Holding;
+         state == SwarmRunState::Returning || state == SwarmRunState::Holding;
 }
 
 std::string_view swarmRunStateName(SwarmRunState state) {
@@ -97,6 +97,8 @@ std::string_view swarmRunStateName(SwarmRunState state) {
     return "Preparing";
   case SwarmRunState::Running:
     return "Running";
+  case SwarmRunState::Returning:
+    return "Returning";
   case SwarmRunState::Holding:
     return "Holding";
   case SwarmRunState::Completed:

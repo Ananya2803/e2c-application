@@ -98,15 +98,20 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   auto* runActions = new QHBoxLayout;
   startButton_ = new QPushButton("Start", this);
   startButton_->setObjectName("startSwarmButton");
+  returnToLaunchButton_ = new QPushButton("Swarm RTL", this);
+  returnToLaunchButton_->setObjectName("returnSwarmButton");
   stopButton_ = new QPushButton("Stop / Hold", this);
   stopButton_->setObjectName("stopSwarmButton");
   connect(startButton_, &QPushButton::clicked, this, [this]() {
     emit startRequested(selectedGroupId(), separationSpin_->value(), maximumSpeedSpin_->value(),
                         commonAltitudeMslMeters());
   });
+  connect(returnToLaunchButton_, &QPushButton::clicked, this,
+          [this]() { emit returnToLaunchRequested(selectedGroupId()); });
   connect(stopButton_, &QPushButton::clicked, this,
           [this]() { emit stopRequested(selectedGroupId()); });
   runActions->addWidget(startButton_);
+  runActions->addWidget(returnToLaunchButton_);
   runActions->addWidget(stopButton_);
   layout->addLayout(runActions);
 
@@ -238,6 +243,7 @@ void SwarmPanel::updateButtons() {
   altitudeMslSpin_->setEnabled(hasGroup && !active);
   startButton_->setEnabled(hasGroup && !active &&
                            groups_[index].definition.destination.has_value());
+  returnToLaunchButton_->setEnabled(hasGroup && state == domain::swarm::SwarmRunState::Running);
   stopButton_->setEnabled(active);
   retryHoldButton_->setVisible(hasGroup && !groups_[index].error.isEmpty());
 }

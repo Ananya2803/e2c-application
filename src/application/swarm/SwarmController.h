@@ -52,6 +52,7 @@ public:
   bool isAssetControlled(const QString& assetId) const;
 
   bool start(const QString& groupId, QString* error = nullptr);
+  bool returnToLaunch(const QString& groupId, QString* error = nullptr);
   void stop(const QString& groupId, const QString& reason = QString());
   void retryHold(const QString& groupId);
   void removeAsset(const QString& assetId);
@@ -76,6 +77,7 @@ private:
   void checkPreparation(const std::shared_ptr<Runtime>& runtime);
   void beginRunning(const std::shared_ptr<Runtime>& runtime);
   void tickRunning(const std::shared_ptr<Runtime>& runtime);
+  void tickReturning(const std::shared_ptr<Runtime>& runtime);
   void fail(const std::shared_ptr<Runtime>& runtime, const QString& reason);
   void hold(const std::shared_ptr<Runtime>& runtime, domain::swarm::SwarmRunState finalState,
             const QString& reason);

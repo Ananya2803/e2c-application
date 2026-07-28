@@ -36,6 +36,7 @@ enum class SwarmRunState {
   Ready,
   Preparing,
   Running,
+  Returning,
   Holding,
   Completed,
   Faulted,

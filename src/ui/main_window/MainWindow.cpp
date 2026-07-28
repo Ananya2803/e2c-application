@@ -657,6 +657,38 @@ void MainWindow::setupSwarmControls() {
           QMessageBox::warning(this, "Start Swarm", error);
         }
       });
+  connect(
+      panel, &panels::SwarmPanel::returnToLaunchRequested, this, [this](const QString& groupId) {
+        const auto group = swarmController_->group(groupId);
+        if (!group.has_value()) {
+          return;
+        }
+        QStringList memberNames;
+        for (const auto& assetId : group->memberAssetIds) {
+          const QString assetIdString = QString::fromStdString(assetId);
+          const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
+                                               [&assetIdString](const AssetConnection& value) {
+                                                 return value.asset.id == assetIdString;
+                                               });
+          memberNames.append(connection != assetConnections_.cend() ? connection->asset.callsign
+                                                                    : assetIdString);
+        }
+        const QString actionName = group->assetTypeId == "usv" ? "Return to Base" : "RTL";
+        const QString summary =
+            QString("Command %1 to %2?\n\nMembers: %3\n\n"
+                    "Boids target generation will stop immediately. The group remains "
+                    "controlled while every member returns home; Stop / Hold remains available.")
+                .arg(QString::fromStdString(group->name), actionName, memberNames.join(", "));
+        if (QMessageBox::question(this, "Confirm Swarm RTL", summary,
+                                  QMessageBox::Yes | QMessageBox::Cancel,
+                                  QMessageBox::Cancel) != QMessageBox::Yes) {
+          return;
+        }
+        QString error;
+        if (!swarmController_->returnToLaunch(groupId, &error)) {
+          QMessageBox::warning(this, "Swarm RTL", error);
+        }
+      });
   connect(panel, &panels::SwarmPanel::stopRequested, this, [this](const QString& groupId) {
     swarmController_->stop(groupId, "Stopped by operator.");
   });
