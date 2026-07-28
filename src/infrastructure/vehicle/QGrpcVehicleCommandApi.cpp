@@ -212,6 +212,7 @@ std::vector<std::string> grpcMethodNameCandidates(const char* methodName) {
 application::vehicle::TelemetrySnapshot
 snapshotFromNativeTelemetry(const native_uav::Telemetry& telemetry) {
   application::vehicle::TelemetrySnapshot snapshot;
+  snapshot.receivedAt = std::chrono::steady_clock::now();
 
   if (telemetry.has_position()) {
     const auto& position = telemetry.position();
@@ -299,6 +300,7 @@ snapshotFromNativeTelemetry(const native_uav::Telemetry& telemetry) {
 application::vehicle::TelemetrySnapshot
 snapshotFromNativeTelemetry(const native_usv::Telemetry& telemetry) {
   application::vehicle::TelemetrySnapshot snapshot;
+  snapshot.receivedAt = std::chrono::steady_clock::now();
 
   if (telemetry.has_position()) {
     const auto& position = telemetry.position();
@@ -479,6 +481,7 @@ void postCommandResult(QObject* context, bool hadContext, std::weak_ptr<int> lif
 
 application::vehicle::TelemetrySnapshot snapshotFromQtTelemetry(const drone::Telemetry& telemetry) {
   application::vehicle::TelemetrySnapshot snapshot;
+  snapshot.receivedAt = std::chrono::steady_clock::now();
 
   if (telemetry.hasPosition()) {
     const auto& position = telemetry.position();

@@ -1,11 +1,13 @@
 #include "domain/assets/AssetTypes.h"
 #include "ui/dialogs/AddAssetDialog.h"
+#include "ui/dialogs/CreateSwarmDialog.h"
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/main_window/MainWindow.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/MissionSidebar.h"
 #include "ui/panels/RightSidebar.h"
+#include "ui/panels/SwarmPanel.h"
 #include "ui/panels/TelemetryPanel.h"
 #include "ui/panels/VideoWorkspacePanel.h"
 #include "ui/shell/StatusStripWidget.h"
@@ -76,6 +78,7 @@ private slots:
   void assetRosterClickingSelectedAssetTogglesSelectionOff();
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
+  void createSwarmDialogEnforcesHomogeneousSelection();
   void controlPanelUpdatesCommandsByVehicleType();
   void topBarEmitsVideoViewSelection();
   void mainWindowSwitchesToVideoWorkspace();
@@ -88,6 +91,7 @@ private slots:
   void telemetryPanelShowsSelectedAssetVideoFeedControls();
   void telemetryPanelDisplaysLiveTelemetryValues();
   void rightSidebarShowsControlAndTelemetryTabs();
+  void swarmPanelDisplaysGroupAndSafeControls();
 };
 
 void ShellWidgetTests::topBarShowsViewsAndClock() {
@@ -458,6 +462,21 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
 
   videoStreamUrlEdit->setText("srt://relay.example.com:9000?streamid=asset-01");
   QVERIFY(connectButton->isEnabled());
+}
+
+void ShellWidgetTests::createSwarmDialogEnforcesHomogeneousSelection() {
+  auto assets = buildDefaultAssets();
+  assets.push_back({"UAV-KAVERI", "uav", 7, "TCP", "127.0.0.1", 50051, "uav-kaveri"});
+  assets.push_back({"UAV-GANGA", "uav", 8, "TCP", "127.0.0.1", 50052, "uav-ganga"});
+  e2c::ui::dialogs::CreateSwarmDialog dialog(assets);
+
+  auto* list = dialog.findChild<QListWidget*>("swarmAssetList");
+  QVERIFY(list != nullptr);
+  QCOMPARE(list->count(), 5);
+  list->item(0)->setCheckState(Qt::Checked);
+  QVERIFY(list->item(0)->flags().testFlag(Qt::ItemIsEnabled));
+  QVERIFY(!list->item(1)->flags().testFlag(Qt::ItemIsEnabled));
+  QVERIFY(list->item(3)->flags().testFlag(Qt::ItemIsEnabled));
 }
 
 void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
@@ -852,9 +871,34 @@ void ShellWidgetTests::rightSidebarShowsControlAndTelemetryTabs() {
 
   auto* tabs = widget.findChild<QTabWidget*>();
   QVERIFY(tabs != nullptr);
-  QCOMPARE(tabs->count(), 2);
+  QCOMPARE(tabs->count(), 3);
   QCOMPARE(tabs->tabText(0), QString("Control"));
   QCOMPARE(tabs->tabText(1), QString("Telemetry"));
+  QCOMPARE(tabs->tabText(2), QString("Swarms"));
+}
+
+void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
+  e2c::ui::panels::SwarmPanel panel;
+  e2c::ui::panels::SwarmGroupView view;
+  view.definition.id = "alpha";
+  view.definition.name = "Alpha";
+  view.definition.assetTypeId = "uav";
+  view.definition.memberAssetIds = {"a", "b", "c"};
+  view.definition.config = e2c::domain::swarm::defaultUavBoidsConfig();
+  view.definition.destination = e2c::domain::navigation::GeoPoint{12.0, 77.0, 0.0};
+  view.definition.commonAltitudeMslMeters = 125.0;
+  view.memberLabels = {"A — connected", "B — connected", "C — connected"};
+  panel.setGroups({view});
+
+  auto* memberList = panel.findChild<QListWidget*>("swarmMemberList");
+  auto* separation = panel.findChild<QDoubleSpinBox*>("swarmSeparationSpin");
+  auto* altitude = panel.findChild<QDoubleSpinBox*>("swarmAltitudeMslSpin");
+  auto* start = panel.findChild<QPushButton*>("startSwarmButton");
+  QVERIFY(memberList != nullptr);
+  QCOMPARE(memberList->count(), 3);
+  QCOMPARE(separation->value(), 15.0);
+  QCOMPARE(altitude->value(), 125.0);
+  QVERIFY(start->isEnabled());
 }
 
 QTEST_MAIN(ShellWidgetTests)

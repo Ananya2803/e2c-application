@@ -9,12 +9,14 @@ set(E2C_BUNDLE_RESOURCES
 )
 
 set(E2C_LIBRARY_SOURCES
+    application/swarm/SwarmController.cpp
     application/voice/VoiceCommandController.cpp
     application/voice/VoiceCommandDispatcher.cpp
     application/voice/VoiceSettings.cpp
     application/voice/VoiceToolCatalog.cpp
     application/voice/VoiceToolRegistry.cpp
     domain/assets/AssetTypes.cpp
+    domain/swarm/Boids.cpp
     infrastructure/vehicle/QGrpcVehicleCommandApi.cpp
     infrastructure/voice/MicrophoneCapture.cpp
     infrastructure/voice/OllamaChatClient.cpp
@@ -22,6 +24,7 @@ set(E2C_LIBRARY_SOURCES
     infrastructure/vehicle/RawTelemetryDecoder.cpp
     infrastructure/vehicle/TelemetryUtils.cpp
     ui/dialogs/AddAssetDialog.cpp
+    ui/dialogs/CreateSwarmDialog.cpp
     ui/dialogs/VoiceSettingsDialog.cpp
     ui/helpers/WidgetStyling.cpp
     ui/main_window/MainWindow.cpp
@@ -32,6 +35,7 @@ set(E2C_LIBRARY_SOURCES
     ui/panels/MapWorkspacePanel.cpp
     ui/panels/MissionSidebar.cpp
     ui/panels/RightSidebar.cpp
+    ui/panels/SwarmPanel.cpp
     ui/panels/TelemetryPanel.cpp
     ui/panels/VideoWorkspacePanel.cpp
     ui/panels/VoiceAssistantPanel.cpp
@@ -44,6 +48,7 @@ set(E2C_LIBRARY_SOURCES
 )
 
 set(E2C_LIBRARY_HEADERS
+    application/swarm/SwarmController.h
     application/vehicle/VehicleCommandApi.h
     application/voice/AssetDirectory.h
     application/voice/LlmToolClient.h
@@ -57,6 +62,7 @@ set(E2C_LIBRARY_HEADERS
     domain/assets/AssetTypes.h
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
+    domain/swarm/Boids.h
     infrastructure/vehicle/QGrpcVehicleCommandApi.h
     infrastructure/vehicle/RawTelemetryDecoder.h
     infrastructure/vehicle/TelemetryUtils.h
@@ -64,6 +70,7 @@ set(E2C_LIBRARY_HEADERS
     infrastructure/voice/OllamaChatClient.h
     infrastructure/voice/OllamaMessageCodec.h
     ui/dialogs/AddAssetDialog.h
+    ui/dialogs/CreateSwarmDialog.h
     ui/dialogs/VoiceSettingsDialog.h
     ui/helpers/AssetDisplay.h
     ui/helpers/WidgetStyling.h
@@ -76,6 +83,7 @@ set(E2C_LIBRARY_HEADERS
     ui/panels/MapWorkspacePanel.h
     ui/panels/MissionSidebar.h
     ui/panels/RightSidebar.h
+    ui/panels/SwarmPanel.h
     ui/panels/TelemetryPanel.h
     ui/panels/VideoWorkspacePanel.h
     ui/panels/VoiceAssistantPanel.h

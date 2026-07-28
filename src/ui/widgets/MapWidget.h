@@ -28,6 +28,9 @@ public:
   void setAssetGotoTarget(const QString& assetId, const QString& callsign, double latitude,
                           double longitude);
   void clearAssetGotoTarget(const QString& assetId);
+  void setSwarmDestination(const QString& groupId, const QString& label, double latitude,
+                           double longitude);
+  void clearSwarmDestination(const QString& groupId);
   void setMissionDraftWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
   void clearMissionDraftWaypoints();
   void setActiveMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
@@ -58,6 +61,8 @@ private:
   void syncAllAssetHomeLocations();
   void syncAssetGotoTarget(const QString& assetId);
   void syncAllAssetGotoTargets();
+  void syncSwarmDestination(const QString& groupId);
+  void syncAllSwarmDestinations();
   void syncMissionDraftWaypoints();
   void syncActiveMissionWaypoints();
   void syncPlotModeEnabled();
@@ -83,10 +88,17 @@ private:
     double longitude = 0.0;
   };
 
+  struct SwarmDestinationState {
+    QString label;
+    double latitude = 0.0;
+    double longitude = 0.0;
+  };
+
   QWebChannel* webChannel_ = nullptr;
   QHash<QString, AssetMarkerState> assetMarkerStates_;
   QHash<QString, HomeMarkerState> homeMarkerStates_;
   QHash<QString, GotoTargetState> gotoTargetStates_;
+  QHash<QString, SwarmDestinationState> swarmDestinationStates_;
   QVector<domain::navigation::GeoPoint> missionDraftWaypoints_;
   QVector<domain::navigation::GeoPoint> activeMissionWaypoints_;
   QString activeAssetId_;

@@ -319,6 +319,7 @@ QString buildMapHtml(double latitude, double longitude) {
       const assetMarkers = new Map();
       const homeMarkers = new Map();
       const gotoTargets = new Map();
+      const swarmDestinations = new Map();
       const missionDraftMarkers = [];
       const activeMissionMarkers = [];
       const plotPointButton = document.getElementById('plotPointButton');
@@ -738,6 +739,36 @@ QString buildMapHtml(double latitude, double longitude) {
         homeLayer.removeLayer(markerEntry.marker);
         homeMarkers.delete(assetId);
       };
+      window.upsertSwarmDestination = ({ id, label, latitude, longitude }) => {
+        if (!id || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+          return;
+        }
+        const latLng = L.latLng(latitude, longitude);
+        if (swarmDestinations.has(id)) {
+          swarmDestinations.get(id).setLatLng(latLng);
+          return;
+        }
+        const marker = L.circleMarker(latLng, {
+          radius: 10,
+          color: '#f59e0b',
+          fillColor: '#fbbf24',
+          fillOpacity: 0.35,
+          weight: 3
+        }).addTo(map);
+        marker.bindTooltip(`Swarm: ${label || id}`, {
+          permanent: true,
+          direction: 'top',
+          offset: [0, -10]
+        });
+        swarmDestinations.set(id, marker);
+      };
+      window.clearSwarmDestination = (groupId) => {
+        if (!groupId || !swarmDestinations.has(groupId)) {
+          return;
+        }
+        map.removeLayer(swarmDestinations.get(groupId));
+        swarmDestinations.delete(groupId);
+      };
       window.removeAsset = (assetId) => {
         if (!assetId) {
           return;
@@ -902,6 +933,7 @@ MapWidget::MapWidget(QWidget* parent)
       syncAllAssetLocations();
       syncAllAssetHomeLocations();
       syncAllAssetGotoTargets();
+      syncAllSwarmDestinations();
       syncMissionDraftWaypoints();
       syncActiveMissionWaypoints();
       syncPlotModeEnabled();
@@ -999,6 +1031,25 @@ void MapWidget::clearAssetGotoTarget(const QString& assetId) {
   if (mapReady_) {
     runMapScript(
         QStringLiteral("window.clearGotoTarget(%1, false);").arg(toJsStringLiteral(assetId)));
+  }
+}
+
+void MapWidget::setSwarmDestination(const QString& groupId, const QString& label, double latitude,
+                                    double longitude) {
+  if (groupId.isEmpty()) {
+    return;
+  }
+  swarmDestinationStates_[groupId] = {label, latitude, longitude};
+  if (mapReady_) {
+    syncSwarmDestination(groupId);
+  }
+}
+
+void MapWidget::clearSwarmDestination(const QString& groupId) {
+  swarmDestinationStates_.remove(groupId);
+  if (mapReady_) {
+    runMapScript(
+        QStringLiteral("window.clearSwarmDestination(%1);").arg(toJsStringLiteral(groupId)));
   }
 }
 
@@ -1147,6 +1198,26 @@ void MapWidget::syncAllAssetGotoTargets() {
   for (auto markerStateIt = gotoTargetStates_.cbegin(); markerStateIt != gotoTargetStates_.cend();
        ++markerStateIt) {
     syncAssetGotoTarget(markerStateIt.key());
+  }
+}
+
+void MapWidget::syncSwarmDestination(const QString& groupId) {
+  if (!swarmDestinationStates_.contains(groupId)) {
+    return;
+  }
+  const auto& state = swarmDestinationStates_[groupId];
+  const QString payload =
+      QString::fromUtf8(QJsonDocument(QJsonObject{{"id", groupId},
+                                                  {"label", state.label},
+                                                  {"latitude", state.latitude},
+                                                  {"longitude", state.longitude}})
+                            .toJson(QJsonDocument::Compact));
+  runMapScript(QStringLiteral("window.upsertSwarmDestination(%1);").arg(payload));
+}
+
+void MapWidget::syncAllSwarmDestinations() {
+  for (auto it = swarmDestinationStates_.cbegin(); it != swarmDestinationStates_.cend(); ++it) {
+    syncSwarmDestination(it.key());
   }
 }
 

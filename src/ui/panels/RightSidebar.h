@@ -10,6 +10,7 @@
 namespace e2c::ui::panels {
 class ControlPanel;
 class TelemetryPanel;
+class SwarmPanel;
 } // namespace e2c::ui::panels
 
 namespace e2c::ui::panels {
@@ -25,6 +26,7 @@ public:
   void setMissionQueueEntries(const QStringList& entries, const QString& placeholderText);
   void clearTelemetry();
   void setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry);
+  SwarmPanel* swarmPanel() const;
 
 signals:
   void controlActionRequested(const QString& actionId, const models::AssetLink& asset);
@@ -34,6 +36,7 @@ signals:
 private:
   ControlPanel* controlPanel_ = nullptr;
   TelemetryPanel* telemetryPanel_ = nullptr;
+  SwarmPanel* swarmPanel_ = nullptr;
 };
 
 } // namespace e2c::ui::panels

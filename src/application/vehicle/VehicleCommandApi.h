@@ -3,6 +3,7 @@
 #include "domain/mission/MissionItem.h"
 #include "domain/navigation/GeoPoint.h"
 
+#include <chrono>
 #include <functional>
 #include <cstdint>
 #include <optional>
@@ -52,6 +53,9 @@ struct TelemetrySnapshot {
   std::optional<bool> armed;
   std::optional<std::string> flightMode;
   std::optional<std::uint64_t> timestampMs;
+  // Local receipt time assigned by the command client. Unlike timestampMs,
+  // this uses the GCS monotonic clock and is safe for freshness checks.
+  std::optional<std::chrono::steady_clock::time_point> receivedAt;
 };
 
 class VehicleCommandApi {

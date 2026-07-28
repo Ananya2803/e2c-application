@@ -14,6 +14,7 @@
 #include <vector>
 
 class QDockWidget;
+class QCloseEvent;
 class QSoundEffect;
 class QStackedWidget;
 class QTimer;
@@ -25,6 +26,10 @@ class VoiceCommandDispatcher;
 class VoiceSettings;
 class VoiceToolRegistry;
 } // namespace e2c::application::voice
+
+namespace e2c::application::swarm {
+class SwarmController;
+} // namespace e2c::application::swarm
 
 namespace e2c::infrastructure::voice {
 class MicrophoneCapture;
@@ -56,6 +61,9 @@ class MainWindow : public QMainWindow {
 public:
   explicit MainWindow(QWidget* parent = nullptr);
   ~MainWindow() override;
+
+protected:
+  void closeEvent(QCloseEvent* event) override;
 
 private:
   struct UploadedMissionState {
@@ -96,6 +104,11 @@ private:
                          const application::vehicle::CommandResult& result);
   void updateLinkStatus();
   void setupVoiceAssistant();
+  void setupSwarmControls();
+  void showCreateSwarmDialog();
+  void refreshSwarmPanel();
+  bool confirmStopSwarmForAsset(const models::AssetLink& asset);
+  bool waitForSwarmToStop(const QString& groupId, int timeoutMilliseconds);
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
   panels::MapWorkspacePanel* mapWorkspacePanel_ = nullptr;
@@ -113,8 +126,11 @@ private:
   std::vector<AssetConnection> assetConnections_;
   std::optional<models::AssetLink> pendingHomePointSelectionAsset_;
   std::optional<models::AssetLink> pendingGotoLocationSelectionAsset_;
+  QString pendingSwarmDestinationGroupId_;
+  std::optional<double> pendingSwarmAltitudeMslMeters_;
   bool manualMapPlotModeEnabled_ = false;
   std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
+  std::unique_ptr<application::swarm::SwarmController> swarmController_;
 
   panels::VoiceAssistantPanel* voicePanel_ = nullptr;
   QDockWidget* voiceDock_ = nullptr;

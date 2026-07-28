@@ -144,6 +144,21 @@ MapWorkspacePanel::assetGotoTarget(const models::AssetLink& asset) const {
   return gotoTargetStates_.value(asset.id);
 }
 
+void MapWorkspacePanel::setSwarmDestination(const QString& groupId, const QString& label,
+                                            double latitude, double longitude) {
+  if (mapWidget_ == nullptr || groupId.isEmpty() || !isValidLatitude(latitude) ||
+      !isValidLongitude(longitude)) {
+    return;
+  }
+  mapWidget_->setSwarmDestination(groupId, label, latitude, longitude);
+}
+
+void MapWorkspacePanel::clearSwarmDestination(const QString& groupId) {
+  if (mapWidget_ != nullptr) {
+    mapWidget_->clearSwarmDestination(groupId);
+  }
+}
+
 void MapWorkspacePanel::setMissionDraftWaypoints(
     const QVector<domain::navigation::GeoPoint>& waypoints) {
   if (mapWidget_ == nullptr) {

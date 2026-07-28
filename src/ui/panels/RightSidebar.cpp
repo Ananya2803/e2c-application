@@ -2,6 +2,7 @@
 
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/TelemetryPanel.h"
+#include "ui/panels/SwarmPanel.h"
 #include "ui/theme/UiTokens.h"
 
 #include <QTabWidget>
@@ -28,6 +29,8 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
           &RightSidebar::configureVideoStreamRequested);
   tabs->addTab(controlPanel_, "Control");
   tabs->addTab(telemetryPanel_, "Telemetry");
+  swarmPanel_ = new SwarmPanel(tabs);
+  tabs->addTab(swarmPanel_, "Swarms");
 
   layout->addWidget(tabs);
 }
@@ -77,6 +80,10 @@ void RightSidebar::setTelemetry(const application::vehicle::TelemetrySnapshot& t
   }
 
   telemetryPanel_->setTelemetry(telemetry);
+}
+
+SwarmPanel* RightSidebar::swarmPanel() const {
+  return swarmPanel_;
 }
 
 } // namespace e2c::ui::panels
