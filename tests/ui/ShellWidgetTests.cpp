@@ -21,6 +21,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <QSpinBox>
@@ -78,6 +79,8 @@ private slots:
   void assetRosterClickingSelectedAssetTogglesSelectionOff();
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
+  void addAssetDialogRejectsPortsAssignedToOtherAssets();
+  void addAssetDialogAssignsNextAvailableSysId();
   void createSwarmDialogEnforcesHomogeneousSelection();
   void controlPanelUpdatesCommandsByVehicleType();
   void controlPanelLocksIndividualCommandsForActiveSwarm();
@@ -411,10 +414,11 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   QCOMPARE(callsignEdit->placeholderText(),
            QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
   QCOMPARE(assetTypeCombo->currentText(), QString::fromStdString(defaultAssetType.displayName));
-  QCOMPARE(sysIdSpinBox->value(), 4);
+  QCOMPARE(sysIdSpinBox->value(), 1);
   QCOMPARE(linkTypeCombo->currentText(), QString("TCP"));
   QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
   QCOMPARE(portSpinBox->value(), 50051);
+  QCOMPARE(portSpinBox->maximum(), 65535);
   QVERIFY(videoStreamUrlEdit->text().isEmpty());
 }
 
@@ -450,10 +454,12 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
 
   linkTypeCombo->setCurrentText("Serial");
   QCOMPARE(portSpinBox->value(), 115200);
+  QCOMPARE(portSpinBox->maximum(), 921600);
   QVERIFY(connectButton->isEnabled());
 
   linkTypeCombo->setCurrentText("TCP");
   QCOMPARE(portSpinBox->value(), 50051);
+  QCOMPARE(portSpinBox->maximum(), 65535);
   QVERIFY(!connectButton->isEnabled());
 
   targetIpEdit->setText("10.0.0.8");
@@ -464,6 +470,77 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
 
   videoStreamUrlEdit->setText("srt://relay.example.com:9000?streamid=asset-01");
   QVERIFY(connectButton->isEnabled());
+}
+
+void ShellWidgetTests::addAssetDialogRejectsPortsAssignedToOtherAssets() {
+  e2c::ui::dialogs::AddAssetDialog dialog;
+  dialog.setUnavailableNetworkPorts({50051, 14550, 115200});
+
+  auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
+  auto* portSpinBox = dialog.findChild<QSpinBox*>("portSpinBox");
+  auto* portAvailabilityLabel = dialog.findChild<QLabel*>("portAvailabilityLabel");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+
+  QVERIFY(callsignEdit != nullptr);
+  QVERIFY(linkTypeCombo != nullptr);
+  QVERIFY(portSpinBox != nullptr);
+  QVERIFY(portAvailabilityLabel != nullptr);
+  QVERIFY(buttonBox != nullptr);
+  auto* connectButton = buttonBox->button(QDialogButtonBox::Ok);
+  QVERIFY(connectButton != nullptr);
+
+  callsignEdit->setText("UAV-UNIQUE-PORT");
+  QCOMPARE(linkTypeCombo->currentText(), QString("TCP"));
+  QCOMPARE(portSpinBox->value(), 50051);
+  QVERIFY(!connectButton->isEnabled());
+  QVERIFY(!portAvailabilityLabel->isHidden());
+  QVERIFY(portAvailabilityLabel->text().contains("50051"));
+
+  portSpinBox->setValue(50052);
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(portAvailabilityLabel->isHidden());
+
+  linkTypeCombo->setCurrentText("UDP");
+  QCOMPARE(portSpinBox->value(), 14550);
+  QVERIFY(!connectButton->isEnabled());
+  QVERIFY(portAvailabilityLabel->text().contains("14550"));
+
+  linkTypeCombo->setCurrentText("Serial");
+  QCOMPARE(portSpinBox->value(), 115200);
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(portAvailabilityLabel->isHidden());
+}
+
+void ShellWidgetTests::addAssetDialogAssignsNextAvailableSysId() {
+  e2c::ui::dialogs::AddAssetDialog dialog;
+  dialog.setUnavailableSysIds({1, 2, 4});
+
+  auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* sysIdSpinBox = dialog.findChild<QSpinBox*>("sysIdSpinBox");
+  auto* sysIdAvailabilityLabel = dialog.findChild<QLabel*>("sysIdAvailabilityLabel");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+
+  QVERIFY(callsignEdit != nullptr);
+  QVERIFY(sysIdSpinBox != nullptr);
+  QVERIFY(sysIdAvailabilityLabel != nullptr);
+  QVERIFY(buttonBox != nullptr);
+  auto* connectButton = buttonBox->button(QDialogButtonBox::Ok);
+  QVERIFY(connectButton != nullptr);
+
+  callsignEdit->setText("UAV-NEXT-SYSID");
+  QCOMPARE(sysIdSpinBox->value(), 3);
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(sysIdAvailabilityLabel->isHidden());
+
+  sysIdSpinBox->setValue(2);
+  QVERIFY(!connectButton->isEnabled());
+  QVERIFY(!sysIdAvailabilityLabel->isHidden());
+  QVERIFY(sysIdAvailabilityLabel->text().contains("2"));
+
+  sysIdSpinBox->setValue(5);
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(sysIdAvailabilityLabel->isHidden());
 }
 
 void ShellWidgetTests::createSwarmDialogEnforcesHomogeneousSelection() {

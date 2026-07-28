@@ -62,6 +62,10 @@ int getDefaultPortForLinkType(const QString& linkType) {
   return 50051;
 }
 
+int getMaximumPortForLinkType(const QString& linkType) {
+  return linkType == "Serial" ? 921600 : 65535;
+}
+
 QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
@@ -117,8 +121,12 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   sysIdSpinBox_ = new QSpinBox(this);
   sysIdSpinBox_->setObjectName("sysIdSpinBox");
   sysIdSpinBox_->setRange(1, 255);
-  sysIdSpinBox_->setValue(4);
+  sysIdSpinBox_->setValue(1);
   sysIdSpinBox_->setMinimumHeight(32);
+  sysIdAvailabilityLabel_ = new QLabel(this);
+  sysIdAvailabilityLabel_->setObjectName("sysIdAvailabilityLabel");
+  sysIdAvailabilityLabel_->setStyleSheet("color: #ef4444;");
+  sysIdAvailabilityLabel_->setVisible(false);
 
   auto* assetLayout = new QVBoxLayout;
   assetLayout->setContentsMargins(0, 0, 0, 0);
@@ -136,6 +144,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   assetTypeRow->addWidget(sysIdLabel, 0, 1);
   assetTypeRow->addWidget(assetTypeCombo_, 1, 0);
   assetTypeRow->addWidget(sysIdSpinBox_, 1, 1);
+  assetTypeRow->addWidget(sysIdAvailabilityLabel_, 2, 1);
   assetLayout->addLayout(assetTypeRow);
 
   auto* connectionSectionLabel = new QLabel("Connection Settings", this);
@@ -163,9 +172,13 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   auto* portLabel = makeFieldLabel("Port", this);
   portSpinBox_ = new QSpinBox(this);
   portSpinBox_->setObjectName("portSpinBox");
-  portSpinBox_->setRange(1, 921600);
+  portSpinBox_->setRange(1, getMaximumPortForLinkType(linkTypeCombo_->currentText()));
   portSpinBox_->setValue(getDefaultPortForLinkType(linkTypeCombo_->currentText()));
   portSpinBox_->setMinimumHeight(32);
+  portAvailabilityLabel_ = new QLabel(this);
+  portAvailabilityLabel_->setObjectName("portAvailabilityLabel");
+  portAvailabilityLabel_->setStyleSheet("color: #ef4444;");
+  portAvailabilityLabel_->setVisible(false);
 
   connectionLayout->addWidget(linkTypeLabel, 0, 0);
   connectionLayout->addWidget(targetIpLabel, 0, 1);
@@ -173,6 +186,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connectionLayout->addWidget(targetIpEdit_, 1, 1);
   connectionLayout->addWidget(portLabel, 2, 0);
   connectionLayout->addWidget(portSpinBox_, 3, 0, 1, 2);
+  connectionLayout->addWidget(portAvailabilityLabel_, 4, 0, 1, 2);
 
   auto* videoSectionLabel = new QLabel("Video Feed", this);
   videoSectionLabel->setFont(sectionFont);
@@ -217,13 +231,16 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connect(buttonBox, &QDialogButtonBox::accepted, this, &AddAssetDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
   connect(callsignEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
+  connect(sysIdSpinBox_, &QSpinBox::valueChanged, this, &AddAssetDialog::updateAcceptButtonState);
   connect(linkTypeCombo_, &QComboBox::currentTextChanged, this, [this](const QString& linkType) {
     if (portSpinBox_ != nullptr) {
+      portSpinBox_->setRange(1, getMaximumPortForLinkType(linkType));
       portSpinBox_->setValue(getDefaultPortForLinkType(linkType));
     }
     updateAcceptButtonState();
   });
   connect(targetIpEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
+  connect(portSpinBox_, &QSpinBox::valueChanged, this, &AddAssetDialog::updateAcceptButtonState);
   connect(videoStreamUrlEdit_, &QLineEdit::textChanged, this,
           &AddAssetDialog::updateAcceptButtonState);
 
@@ -236,6 +253,26 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   setMinimumSize(dialogSize);
   resize(dialogSize);
 
+  updateAcceptButtonState();
+}
+
+void AddAssetDialog::setUnavailableNetworkPorts(const QSet<int>& ports) {
+  unavailableNetworkPorts_ = ports;
+  updateAcceptButtonState();
+}
+
+void AddAssetDialog::setUnavailableSysIds(const QSet<int>& sysIds) {
+  unavailableSysIds_ = sysIds;
+  if (sysIdSpinBox_ != nullptr) {
+    for (int candidate = sysIdSpinBox_->minimum(); candidate <= sysIdSpinBox_->maximum();
+         ++candidate) {
+      if (!unavailableSysIds_.contains(candidate)) {
+        sysIdSpinBox_->setValue(candidate);
+        updateAcceptButtonState();
+        return;
+      }
+    }
+  }
   updateAcceptButtonState();
 }
 
@@ -276,7 +313,25 @@ void AddAssetDialog::accept() {
     return;
   }
 
+  if (unavailableSysIds_.contains(asset.sysId)) {
+    QMessageBox::warning(
+        this, "SysID Already in Use",
+        QString("SysID %1 is already assigned to another asset. Choose a unique SysID.")
+            .arg(asset.sysId));
+    updateAcceptButtonState();
+    return;
+  }
+
   if (requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
+    updateAcceptButtonState();
+    return;
+  }
+
+  if (requiresTargetEndpoint(asset.linkType) && unavailableNetworkPorts_.contains(asset.port)) {
+    QMessageBox::warning(
+        this, "Port Already in Use",
+        QString("Port %1 is already assigned to another asset. Choose a unique port.")
+            .arg(asset.port));
     updateAcceptButtonState();
     return;
   }
@@ -318,12 +373,30 @@ void AddAssetDialog::updateAcceptButtonState() {
 
   const auto asset = assetLink();
   const bool hasCallsign = !asset.callsign.isEmpty();
+  const bool sysIdIsAvailable = !unavailableSysIds_.contains(asset.sysId);
   const bool hasRequiredTarget =
       !requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
   const bool hasValidOptionalStream =
       asset.videoStreamUrl.isEmpty() || isSrtUrl(asset.videoStreamUrl);
+  const bool portIsAvailable =
+      !requiresTargetEndpoint(asset.linkType) || !unavailableNetworkPorts_.contains(asset.port);
 
-  connectButton_->setEnabled(hasCallsign && hasRequiredTarget && hasValidOptionalStream);
+  if (portAvailabilityLabel_ != nullptr) {
+    portAvailabilityLabel_->setText(
+        portIsAvailable ? QString()
+                        : QString("Port %1 is already assigned to another asset.").arg(asset.port));
+    portAvailabilityLabel_->setVisible(!portIsAvailable);
+  }
+  if (sysIdAvailabilityLabel_ != nullptr) {
+    sysIdAvailabilityLabel_->setText(
+        sysIdIsAvailable
+            ? QString()
+            : QString("SysID %1 is already assigned to another asset.").arg(asset.sysId));
+    sysIdAvailabilityLabel_->setVisible(!sysIdIsAvailable);
+  }
+
+  connectButton_->setEnabled(hasCallsign && sysIdIsAvailable && hasRequiredTarget &&
+                             hasValidOptionalStream && portIsAvailable);
 }
 
 } // namespace e2c::ui::dialogs

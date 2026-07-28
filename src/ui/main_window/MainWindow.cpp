@@ -77,6 +77,28 @@ QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
 
+bool usesNetworkPort(const models::AssetLink& asset) {
+  return asset.linkType.compare("TCP", Qt::CaseInsensitive) == 0 ||
+         asset.linkType.compare("UDP", Qt::CaseInsensitive) == 0;
+}
+
+const models::AssetLink* assetUsingNetworkPort(const std::vector<models::AssetLink>& assets,
+                                               int port) {
+  const auto asset =
+      std::find_if(assets.cbegin(), assets.cend(), [port](const models::AssetLink& candidate) {
+        return usesNetworkPort(candidate) && candidate.port == port;
+      });
+  return asset != assets.cend() ? &*asset : nullptr;
+}
+
+const models::AssetLink* assetUsingSysId(const std::vector<models::AssetLink>& assets, int sysId) {
+  const auto asset =
+      std::find_if(assets.cbegin(), assets.cend(), [sysId](const models::AssetLink& candidate) {
+        return candidate.sysId == sysId;
+      });
+  return asset != assets.cend() ? &*asset : nullptr;
+}
+
 QSet<QString> voiceActionIdsForAssetType(const QString& assetTypeId) {
   QSet<QString> actionIds;
   const auto& profile = models::vehicleControlProfileForAssetType(assetTypeId);
@@ -1167,11 +1189,43 @@ void MainWindow::showAddAssetDialog() {
   }
 
   dialogs::AddAssetDialog dialog(nullptr, this);
+  QSet<int> unavailableNetworkPorts;
+  QSet<int> unavailableSysIds;
+  if (assetPanel_ != nullptr) {
+    for (const auto& asset : assetPanel_->assets()) {
+      unavailableSysIds.insert(asset.sysId);
+      if (usesNetworkPort(asset)) {
+        unavailableNetworkPorts.insert(asset.port);
+      }
+    }
+  }
+  dialog.setUnavailableNetworkPorts(unavailableNetworkPorts);
+  dialog.setUnavailableSysIds(unavailableSysIds);
   if (dialog.exec() != QDialog::Accepted || assetPanel_ == nullptr) {
     return;
   }
 
   auto asset = dialog.assetLink();
+  if (const auto* existingAsset = assetUsingSysId(assetPanel_->assets(), asset.sysId);
+      existingAsset != nullptr) {
+    QMessageBox::warning(
+        this, "SysID Already in Use",
+        QString("SysID %1 is already assigned to %2. Each asset must use a unique SysID.")
+            .arg(asset.sysId)
+            .arg(existingAsset->callsign));
+    return;
+  }
+  if (usesNetworkPort(asset)) {
+    if (const auto* existingAsset = assetUsingNetworkPort(assetPanel_->assets(), asset.port);
+        existingAsset != nullptr) {
+      QMessageBox::warning(
+          this, "Port Already in Use",
+          QString("Port %1 is already assigned to %2. Each network asset must use a unique port.")
+              .arg(asset.port)
+              .arg(existingAsset->callsign));
+      return;
+    }
+  }
   if (asset.id.isEmpty()) {
     asset.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
   }
