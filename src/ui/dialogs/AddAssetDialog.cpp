@@ -42,10 +42,6 @@ QLabel* makeFieldLabel(const QString& text, QWidget* parent) {
   return label;
 }
 
-bool requiresTargetEndpoint(const QString& linkType) {
-  return linkType == "UDP" || linkType == "TCP";
-}
-
 bool isSrtUrl(const QString& value) {
   return value.trimmed().startsWith("srt://", Qt::CaseInsensitive);
 }
@@ -256,8 +252,8 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   updateAcceptButtonState();
 }
 
-void AddAssetDialog::setUnavailableNetworkPorts(const QSet<int>& ports) {
-  unavailableNetworkPorts_ = ports;
+void AddAssetDialog::setUnavailableNetworkEndpoints(const QSet<QString>& endpoints) {
+  unavailableNetworkEndpoints_ = endpoints;
   updateAcceptButtonState();
 }
 
@@ -322,16 +318,17 @@ void AddAssetDialog::accept() {
     return;
   }
 
-  if (requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
+  if (models::requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
     updateAcceptButtonState();
     return;
   }
 
-  if (requiresTargetEndpoint(asset.linkType) && unavailableNetworkPorts_.contains(asset.port)) {
-    QMessageBox::warning(
-        this, "Port Already in Use",
-        QString("Port %1 is already assigned to another asset. Choose a unique port.")
-            .arg(asset.port));
+  if (models::requiresTargetEndpoint(asset.linkType) &&
+      unavailableNetworkEndpoints_.contains(models::networkEndpointKey(asset))) {
+    QMessageBox::warning(this, "Endpoint Already in Use",
+                         QString("Endpoint %1:%2 is already assigned to another asset.")
+                             .arg(asset.targetIp)
+                             .arg(asset.port));
     updateAcceptButtonState();
     return;
   }
@@ -375,17 +372,20 @@ void AddAssetDialog::updateAcceptButtonState() {
   const bool hasCallsign = !asset.callsign.isEmpty();
   const bool sysIdIsAvailable = !unavailableSysIds_.contains(asset.sysId);
   const bool hasRequiredTarget =
-      !requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
+      !models::requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
   const bool hasValidOptionalStream =
       asset.videoStreamUrl.isEmpty() || isSrtUrl(asset.videoStreamUrl);
-  const bool portIsAvailable =
-      !requiresTargetEndpoint(asset.linkType) || !unavailableNetworkPorts_.contains(asset.port);
+  const bool endpointIsAvailable =
+      !models::requiresTargetEndpoint(asset.linkType) ||
+      !unavailableNetworkEndpoints_.contains(models::networkEndpointKey(asset));
 
   if (portAvailabilityLabel_ != nullptr) {
     portAvailabilityLabel_->setText(
-        portIsAvailable ? QString()
-                        : QString("Port %1 is already assigned to another asset.").arg(asset.port));
-    portAvailabilityLabel_->setVisible(!portIsAvailable);
+        endpointIsAvailable ? QString()
+                            : QString("Endpoint %1:%2 is already assigned to another asset.")
+                                  .arg(asset.targetIp)
+                                  .arg(asset.port));
+    portAvailabilityLabel_->setVisible(!endpointIsAvailable);
   }
   if (sysIdAvailabilityLabel_ != nullptr) {
     sysIdAvailabilityLabel_->setText(
@@ -396,7 +396,7 @@ void AddAssetDialog::updateAcceptButtonState() {
   }
 
   connectButton_->setEnabled(hasCallsign && sysIdIsAvailable && hasRequiredTarget &&
-                             hasValidOptionalStream && portIsAvailable);
+                             hasValidOptionalStream && endpointIsAvailable);
 }
 
 } // namespace e2c::ui::dialogs

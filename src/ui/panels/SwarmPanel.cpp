@@ -36,6 +36,9 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   auto* summaryLayout = new QVBoxLayout(summaryBox);
   stateLabel_ = new QLabel("No swarm groups", summaryBox);
   stateLabel_->setObjectName("swarmStateLabel");
+  statusLabel_ = new QLabel(summaryBox);
+  statusLabel_->setObjectName("swarmStatusLabel");
+  statusLabel_->setWordWrap(true);
   destinationLabel_ = new QLabel("Destination: not set", summaryBox);
   destinationLabel_->setWordWrap(true);
   errorLabel_ = new QLabel(summaryBox);
@@ -43,6 +46,7 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   errorLabel_->setWordWrap(true);
   errorLabel_->setStyleSheet("color: #ef4444;");
   summaryLayout->addWidget(stateLabel_);
+  summaryLayout->addWidget(statusLabel_);
   summaryLayout->addWidget(destinationLabel_);
   summaryLayout->addWidget(errorLabel_);
   layout->addWidget(summaryBox);
@@ -95,6 +99,29 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
           [this]() { emit setDestinationRequested(selectedGroupId(), commonAltitudeMslMeters()); });
   layout->addWidget(destinationButton_);
 
+  auto* flightActions = new QHBoxLayout;
+  armButton_ = new QPushButton("Arm", this);
+  armButton_->setObjectName("armSwarmButton");
+  takeoffButton_ = new QPushButton("Take Off", this);
+  takeoffButton_->setObjectName("takeoffSwarmButton");
+  landButton_ = new QPushButton("Land", this);
+  landButton_->setObjectName("landSwarmButton");
+  disarmButton_ = new QPushButton("Disarm", this);
+  disarmButton_->setObjectName("disarmSwarmButton");
+  connect(armButton_, &QPushButton::clicked, this,
+          [this]() { emit armRequested(selectedGroupId()); });
+  connect(takeoffButton_, &QPushButton::clicked, this,
+          [this]() { emit takeoffRequested(selectedGroupId(), altitudeMslSpin_->value()); });
+  connect(landButton_, &QPushButton::clicked, this,
+          [this]() { emit landRequested(selectedGroupId()); });
+  connect(disarmButton_, &QPushButton::clicked, this,
+          [this]() { emit disarmRequested(selectedGroupId()); });
+  flightActions->addWidget(armButton_);
+  flightActions->addWidget(takeoffButton_);
+  flightActions->addWidget(landButton_);
+  flightActions->addWidget(disarmButton_);
+  layout->addLayout(flightActions);
+
   auto* runActions = new QHBoxLayout;
   startButton_ = new QPushButton("Start", this);
   startButton_->setObjectName("startSwarmButton");
@@ -103,7 +130,7 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   returnToLaunchButton_->setToolTip(
       "Stop boids guidance and command every member's autopilot to return to its configured "
       "vehicle home.");
-  stopButton_ = new QPushButton("Stop / Hold", this);
+  stopButton_ = new QPushButton("Hold Swarm", this);
   stopButton_->setObjectName("stopSwarmButton");
   connect(startButton_, &QPushButton::clicked, this, [this]() {
     emit startRequested(selectedGroupId(), separationSpin_->value(), maximumSpeedSpin_->value(),
@@ -173,6 +200,7 @@ void SwarmPanel::refreshSelectedGroup() {
   if (!hasGroup) {
     stateLabel_->setText("No swarm groups");
     destinationLabel_->setText("Destination: not set");
+    statusLabel_->clear();
     errorLabel_->clear();
     memberList_->clear();
     altitudeRow_->setVisible(false);
@@ -189,6 +217,7 @@ void SwarmPanel::refreshSelectedGroup() {
   const bool selectedGroupChanged = loadedGroupId_ != groupId;
   stateLabel_->setText(
       QString("State: %1").arg(QString::fromUtf8(domain::swarm::swarmRunStateName(view.state))));
+  statusLabel_->setText(view.status);
   if (view.definition.destination.has_value()) {
     destinationLabel_->setText(QString("Destination: %1, %2")
                                    .arg(view.definition.destination->latitude, 0, 'f', 5)
@@ -239,6 +268,12 @@ void SwarmPanel::updateButtons() {
   const bool hasGroup = index >= 0 && index < static_cast<int>(groups_.size());
   const auto state = hasGroup ? groups_[index].state : domain::swarm::SwarmRunState::Faulted;
   const bool active = hasGroup && domain::swarm::isActiveSwarmState(state);
+  const bool rollbackActive = hasGroup && state == domain::swarm::SwarmRunState::Holding;
+  const bool isUav = hasGroup && groups_[index].definition.assetTypeId == "uav";
+  const bool canIssueStoppedCommand = hasGroup && !active &&
+                                      (state == domain::swarm::SwarmRunState::Ready ||
+                                       state == domain::swarm::SwarmRunState::Completed ||
+                                       state == domain::swarm::SwarmRunState::Faulted);
   deleteButton_->setEnabled(hasGroup && !active);
   destinationButton_->setEnabled(hasGroup && !active);
   separationSpin_->setEnabled(hasGroup && !active);
@@ -246,8 +281,16 @@ void SwarmPanel::updateButtons() {
   altitudeMslSpin_->setEnabled(hasGroup && !active);
   startButton_->setEnabled(hasGroup && !active &&
                            groups_[index].definition.destination.has_value());
-  returnToLaunchButton_->setEnabled(hasGroup && state == domain::swarm::SwarmRunState::Running);
-  stopButton_->setEnabled(active);
+  armButton_->setEnabled(canIssueStoppedCommand);
+  takeoffButton_->setVisible(isUav);
+  takeoffButton_->setEnabled(isUav && canIssueStoppedCommand);
+  landButton_->setVisible(isUav);
+  landButton_->setEnabled(isUav && !rollbackActive &&
+                          state != domain::swarm::SwarmRunState::Preparing);
+  disarmButton_->setEnabled(canIssueStoppedCommand);
+  returnToLaunchButton_->setEnabled(hasGroup && (state == domain::swarm::SwarmRunState::Running ||
+                                                 state == domain::swarm::SwarmRunState::Completed));
+  stopButton_->setEnabled(hasGroup && !rollbackActive);
   retryHoldButton_->setVisible(hasGroup && !groups_[index].error.isEmpty());
 }
 

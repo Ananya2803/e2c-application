@@ -25,7 +25,7 @@ public:
                           QWidget* parent = nullptr);
 
   models::AssetLink assetLink() const;
-  void setUnavailableNetworkPorts(const QSet<int>& ports);
+  void setUnavailableNetworkEndpoints(const QSet<QString>& endpoints);
   void setUnavailableSysIds(const QSet<int>& sysIds);
 
 protected:
@@ -45,7 +45,7 @@ private:
   QLabel* portAvailabilityLabel_ = nullptr;
   QPushButton* connectButton_ = nullptr;
   application::vehicle::VehicleCommandApi* vehicleCommandApi_ = nullptr;
-  QSet<int> unavailableNetworkPorts_;
+  QSet<QString> unavailableNetworkEndpoints_;
   QSet<int> unavailableSysIds_;
 };
 

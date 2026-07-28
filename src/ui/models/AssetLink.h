@@ -31,6 +31,19 @@ struct AssetLink {
   QString videoStreamUrl;
 };
 
+inline bool requiresTargetEndpoint(const QString& linkType) {
+  return linkType.compare("TCP", Qt::CaseInsensitive) == 0 ||
+         linkType.compare("UDP", Qt::CaseInsensitive) == 0;
+}
+
+inline QString networkEndpointKey(const QString& targetIp, int port) {
+  return QString("[%1]:%2").arg(targetIp.trimmed().toLower()).arg(port);
+}
+
+inline QString networkEndpointKey(const AssetLink& asset) {
+  return networkEndpointKey(asset.targetIp, asset.port);
+}
+
 inline bool assetLinksMatch(const AssetLink& lhs, const AssetLink& rhs) {
   if (!lhs.id.isEmpty() && !rhs.id.isEmpty()) {
     return lhs.id == rhs.id;

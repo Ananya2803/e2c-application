@@ -3,10 +3,12 @@
 #include "domain/navigation/GeoMath.h"
 
 #include <QTimer>
+#include <QStringList>
 #include <QUuid>
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 #include <memory>
 
 namespace e2c::application::swarm {
@@ -16,6 +18,8 @@ namespace {
 constexpr auto kTelemetryMaximumAge = std::chrono::seconds(2);
 constexpr auto kCommandBatchTimeout = std::chrono::seconds(3);
 constexpr auto kPreparationTimeout = std::chrono::seconds(60);
+constexpr auto kReturnModeGracePeriod = std::chrono::seconds(5);
+constexpr auto kReturnNoProgressTimeout = std::chrono::seconds(30);
 constexpr double kAltitudeToleranceMeters = 2.0;
 constexpr int kRequiredStableAltitudeSamples = 3;
 constexpr double kAirborneAltitudeMeters = 1.0;
@@ -44,6 +48,11 @@ bool validHomePosition(const vehicle::TelemetrySnapshot& telemetry) {
          (!telemetry.homeValid.has_value() || *telemetry.homeValid);
 }
 
+bool isReturnOrLandingMode(const std::string& flightMode) {
+  const QString mode = QString::fromStdString(flightMode).trimmed().toUpper();
+  return mode.contains("RTL") || mode.contains("RETURN") || mode.contains("LAND");
+}
+
 QString assetLabel(const SwarmAssetHandle& asset) {
   return asset.callsign.trimmed().isEmpty() ? asset.id : asset.callsign;
 }
@@ -59,12 +68,15 @@ struct SwarmController::Runtime {
 
   domain::swarm::SwarmDefinition definition;
   domain::swarm::SwarmRunState state = domain::swarm::SwarmRunState::Ready;
+  QString statusMessage;
   QString lastError;
   std::uint64_t generation = 0;
   std::chrono::steady_clock::time_point preparationDeadline;
   std::chrono::steady_clock::time_point batchStartedAt;
   int batchPending = 0;
+  bool directCommandPending = false;
   bool altitudeCommandsAccepted = false;
+  bool startBoidsAfterPreparation = true;
   QHash<QString, int> altitudeStableSamples;
   QHash<QString, std::chrono::steady_clock::time_point> lastAltitudeSamples;
   QSet<QString> newlyArmed;
@@ -76,6 +88,9 @@ struct SwarmController::Runtime {
   std::uint64_t rollbackGeneration = 0;
   std::chrono::steady_clock::time_point rollbackDeadline;
   QHash<QString, MotionSample> motionSamples;
+  std::chrono::steady_clock::time_point returningStartedAt;
+  std::chrono::steady_clock::time_point returningLastProgressAt;
+  double returningBestProgressMetric = std::numeric_limits<double>::infinity();
 };
 
 SwarmController::SwarmController(AssetLookup assetLookup, QObject* parent)
@@ -240,6 +255,7 @@ bool SwarmController::setDestination(const QString& groupId,
   value->definition.destination = destination;
   value->definition.commonAltitudeMslMeters = commonAltitudeMslMeters;
   value->state = domain::swarm::SwarmRunState::Ready;
+  value->statusMessage = "Destination configured.";
   value->lastError.clear();
   notify(value);
   return true;
@@ -271,6 +287,11 @@ QString SwarmController::lastError(const QString& groupId) const {
   return value != nullptr ? value->lastError : QString("The swarm group no longer exists.");
 }
 
+QString SwarmController::statusMessage(const QString& groupId) const {
+  const auto value = runtime(groupId);
+  return value != nullptr ? value->statusMessage : QString();
+}
+
 QString SwarmController::activeGroupForAsset(const QString& assetId) const {
   const std::string memberId = stdString(assetId);
   for (const auto& value : runtimes_) {
@@ -283,9 +304,7 @@ QString SwarmController::activeGroupForAsset(const QString& assetId) const {
 }
 
 bool SwarmController::isAssetControlled(const QString& assetId) const {
-  const auto groupId = activeGroupForAsset(assetId);
-  const auto value = runtime(groupId);
-  return value != nullptr && domain::swarm::isActiveSwarmState(value->state);
+  return !activeGroupForAsset(assetId).isEmpty();
 }
 
 std::optional<vehicle::TelemetrySnapshot> SwarmController::freshTelemetry(const QString& assetId,
@@ -395,16 +414,232 @@ bool SwarmController::start(const QString& groupId, QString* error) {
 
   ++value->generation;
   value->state = domain::swarm::SwarmRunState::Preparing;
+  value->statusMessage = "Validating members and preparing the swarm.";
   value->lastError.clear();
   value->newlyArmed.clear();
   value->newlyTakenOff.clear();
   value->altitudeStableSamples.clear();
   value->lastAltitudeSamples.clear();
   value->altitudeCommandsAccepted = false;
+  value->startBoidsAfterPreparation = true;
   value->preparationDeadline = std::chrono::steady_clock::now() + kPreparationTimeout;
   notify(value);
   beginArmStage(value);
   return true;
+}
+
+bool SwarmController::arm(const QString& groupId, QString* error) {
+  const auto value = runtime(groupId);
+  if (value == nullptr) {
+    if (error != nullptr) {
+      *error = "The swarm group no longer exists.";
+    }
+    return false;
+  }
+  if (domain::swarm::isActiveSwarmState(value->state)) {
+    if (error != nullptr) {
+      *error = "Stop the swarm before arming it.";
+    }
+    return false;
+  }
+
+  std::vector<SwarmAssetHandle> members;
+  for (const auto& assetId : value->definition.memberAssetIds) {
+    const auto asset = assetLookup_(qString(assetId));
+    QString telemetryError;
+    const auto telemetry =
+        asset.has_value() ? freshTelemetry(*asset, &telemetryError) : std::nullopt;
+    if (!asset.has_value() || !telemetry.has_value() || !telemetry->armed.has_value()) {
+      if (error != nullptr) {
+        *error = telemetryError.isEmpty()
+                     ? QString("Armed state for %1 is unavailable.").arg(qString(assetId))
+                     : telemetryError;
+      }
+      return false;
+    }
+    if (!*telemetry->armed) {
+      members.push_back(*asset);
+    }
+  }
+
+  return dispatchGroupCommand(
+      value, "Arm", members,
+      [this](const SwarmAssetHandle& member, vehicle::CommandCallback callback) {
+        member.api->armAsync(false, this, std::move(callback));
+      },
+      domain::swarm::SwarmRunState::Ready, error);
+}
+
+bool SwarmController::takeoff(const QString& groupId, double commonAltitudeMslMeters,
+                              QString* error) {
+  const auto value = runtime(groupId);
+  if (value == nullptr) {
+    if (error != nullptr) {
+      *error = "The swarm group no longer exists.";
+    }
+    return false;
+  }
+  if (value->definition.assetTypeId != "uav") {
+    if (error != nullptr) {
+      *error = "Takeoff is available only for UAV swarm groups.";
+    }
+    return false;
+  }
+  if (domain::swarm::isActiveSwarmState(value->state)) {
+    if (error != nullptr) {
+      *error = "Stop the swarm before commanding takeoff.";
+    }
+    return false;
+  }
+  if (!std::isfinite(commonAltitudeMslMeters)) {
+    if (error != nullptr) {
+      *error = "Enter a valid common MSL altitude.";
+    }
+    return false;
+  }
+
+  for (const auto& assetId : value->definition.memberAssetIds) {
+    QString telemetryError;
+    const auto telemetry = freshTelemetry(qString(assetId), &telemetryError);
+    if (!telemetry.has_value()) {
+      if (error != nullptr) {
+        *error = telemetryError;
+      }
+      return false;
+    }
+    if (!telemetry->armed.has_value()) {
+      if (error != nullptr) {
+        *error = QString("Armed state for %1 is unavailable.").arg(qString(assetId));
+      }
+      return false;
+    }
+    const auto homeAltitude = vehicle::homeMslAltitudeMeters(*telemetry);
+    if (!homeAltitude.has_value()) {
+      if (error != nullptr) {
+        *error = QString("Home altitude for %1 is unavailable.").arg(qString(assetId));
+      }
+      return false;
+    }
+    if (commonAltitudeMslMeters - *homeAltitude <
+        domain::swarm::kMinimumUavRelativeAltitudeMeters) {
+      if (error != nullptr) {
+        *error = "The common MSL altitude must be at least 10 m above every member's home.";
+      }
+      return false;
+    }
+  }
+
+  value->definition.commonAltitudeMslMeters = commonAltitudeMslMeters;
+  ++value->generation;
+  value->state = domain::swarm::SwarmRunState::Preparing;
+  value->statusMessage = "Arming members and climbing to the common altitude.";
+  value->lastError.clear();
+  value->newlyArmed.clear();
+  value->newlyTakenOff.clear();
+  value->altitudeStableSamples.clear();
+  value->lastAltitudeSamples.clear();
+  value->altitudeCommandsAccepted = false;
+  value->startBoidsAfterPreparation = false;
+  value->preparationDeadline = std::chrono::steady_clock::now() + kPreparationTimeout;
+  notify(value);
+  beginArmStage(value);
+  return true;
+}
+
+bool SwarmController::land(const QString& groupId, QString* error) {
+  const auto value = runtime(groupId);
+  if (value == nullptr) {
+    if (error != nullptr) {
+      *error = "The swarm group no longer exists.";
+    }
+    return false;
+  }
+  if (value->definition.assetTypeId != "uav") {
+    if (error != nullptr) {
+      *error = "Land is available only for UAV swarm groups.";
+    }
+    return false;
+  }
+  if (value->state == domain::swarm::SwarmRunState::Preparing ||
+      (value->state == domain::swarm::SwarmRunState::Holding &&
+       (value->rollbackGeneration == value->generation || value->directCommandPending))) {
+    if (error != nullptr) {
+      *error = "Another swarm command, preparation, or rollback is still in progress.";
+    }
+    return false;
+  }
+
+  std::vector<SwarmAssetHandle> members;
+  for (const auto& assetId : value->definition.memberAssetIds) {
+    const auto asset = assetLookup_(qString(assetId));
+    QString telemetryError;
+    const auto telemetry =
+        asset.has_value() ? freshTelemetry(*asset, &telemetryError) : std::nullopt;
+    if (!asset.has_value() || !telemetry.has_value()) {
+      if (error != nullptr) {
+        *error = telemetryError;
+      }
+      return false;
+    }
+    members.push_back(*asset);
+  }
+  return dispatchGroupCommand(
+      value, "Land", members,
+      [this](const SwarmAssetHandle& member, vehicle::CommandCallback callback) {
+        member.api->setLandModeAsync(this, std::move(callback));
+      },
+      domain::swarm::SwarmRunState::Ready, error);
+}
+
+bool SwarmController::disarm(const QString& groupId, QString* error) {
+  const auto value = runtime(groupId);
+  if (value == nullptr) {
+    if (error != nullptr) {
+      *error = "The swarm group no longer exists.";
+    }
+    return false;
+  }
+  if (domain::swarm::isActiveSwarmState(value->state)) {
+    if (error != nullptr) {
+      *error = "Stop the swarm before disarming it.";
+    }
+    return false;
+  }
+
+  std::vector<SwarmAssetHandle> members;
+  for (const auto& assetId : value->definition.memberAssetIds) {
+    const auto asset = assetLookup_(qString(assetId));
+    QString telemetryError;
+    const auto telemetry =
+        asset.has_value() ? freshTelemetry(*asset, &telemetryError) : std::nullopt;
+    if (!asset.has_value() || !telemetry.has_value() || !telemetry->armed.has_value()) {
+      if (error != nullptr) {
+        *error = telemetryError.isEmpty()
+                     ? QString("Armed state for %1 is unavailable.").arg(qString(assetId))
+                     : telemetryError;
+      }
+      return false;
+    }
+    if (value->definition.assetTypeId == "uav") {
+      const auto relativeAltitude = vehicle::relativeAltitudeMeters(*telemetry);
+      if (!relativeAltitude.has_value() || *relativeAltitude >= kAirborneAltitudeMeters) {
+        if (error != nullptr) {
+          *error = QString("%1 must be safely landed before disarming.").arg(assetLabel(*asset));
+        }
+        return false;
+      }
+    }
+    if (*telemetry->armed) {
+      members.push_back(*asset);
+    }
+  }
+
+  return dispatchGroupCommand(
+      value, "Disarm", members,
+      [this](const SwarmAssetHandle& member, vehicle::CommandCallback callback) {
+        member.api->disarmAsync(false, this, std::move(callback));
+      },
+      domain::swarm::SwarmRunState::Ready, error);
 }
 
 bool SwarmController::configureAndStart(const QString& groupId, double separationMeters,
@@ -592,12 +827,17 @@ void SwarmController::checkPreparation(const std::shared_ptr<Runtime>& value) {
                 value->altitudeStableSamples.value(assetIdString) >= kRequiredStableAltitudeSamples;
   }
   if (allStable) {
-    beginRunning(value);
+    if (value->startBoidsAfterPreparation) {
+      beginRunning(value);
+    } else {
+      hold(value, domain::swarm::SwarmRunState::Ready, "Takeoff altitude reached.");
+    }
   }
 }
 
 void SwarmController::beginRunning(const std::shared_ptr<Runtime>& value) {
   value->state = domain::swarm::SwarmRunState::Running;
+  value->statusMessage = "Boids guidance is active.";
   value->batchPending = 0;
   value->motionSamples.clear();
   notify(value);
@@ -684,7 +924,8 @@ void SwarmController::tickRunning(const std::shared_ptr<Runtime>& value) {
 
   if (domain::swarm::swarmCentroidDistanceMeters(states, *value->definition.destination) <=
       value->definition.config.arrivalRadiusMeters) {
-    hold(value, domain::swarm::SwarmRunState::Completed, "Destination reached.");
+    hold(value, domain::swarm::SwarmRunState::Completed,
+         "Destination reached. Holding position and altitude.");
     return;
   }
 
@@ -721,6 +962,65 @@ void SwarmController::tickRunning(const std::shared_ptr<Runtime>& value) {
   }
 }
 
+bool SwarmController::dispatchGroupCommand(
+    const std::shared_ptr<Runtime>& value, const QString& commandName,
+    const std::vector<SwarmAssetHandle>& members,
+    const std::function<void(const SwarmAssetHandle&, vehicle::CommandCallback)>& dispatch,
+    domain::swarm::SwarmRunState finalState, QString* error) {
+  if (value == nullptr) {
+    if (error != nullptr) {
+      *error = "The swarm group no longer exists.";
+    }
+    return false;
+  }
+
+  ++value->generation;
+  const std::uint64_t generation = value->generation;
+  value->state = domain::swarm::SwarmRunState::Holding;
+  value->statusMessage = QString("%1 command in progress.").arg(commandName);
+  value->lastError.clear();
+  value->holdIntendedState = finalState;
+  value->batchPending = static_cast<int>(members.size());
+  value->batchStartedAt = std::chrono::steady_clock::now();
+  value->directCommandPending = !members.empty();
+  value->rollbackGeneration = 0;
+  value->rollbackAwaitingLanding.clear();
+  value->rollbackAwaitingDisarm.clear();
+  notify(value);
+
+  if (members.empty()) {
+    value->state = finalState;
+    notify(value);
+    return true;
+  }
+
+  for (const auto& member : members) {
+    if (value->generation != generation) {
+      break;
+    }
+    dispatch(member, [this, value, generation, commandName,
+                      label = assetLabel(member)](vehicle::CommandResult result) {
+      if (value->generation != generation) {
+        return;
+      }
+      if (!result.accepted) {
+        fail(value, QString("%1 was rejected by %2: %3")
+                        .arg(commandName, label, QString::fromStdString(result.message)));
+        return;
+      }
+      --value->batchPending;
+      if (value->batchPending == 0) {
+        value->directCommandPending = false;
+        value->state = value->holdIntendedState;
+        value->statusMessage = QString("%1 accepted by every swarm member.").arg(commandName);
+        value->lastError.clear();
+        notify(value);
+      }
+    });
+  }
+  return true;
+}
+
 bool SwarmController::returnToLaunch(const QString& groupId, QString* error) {
   const auto value = runtime(groupId);
   if (value == nullptr) {
@@ -735,9 +1035,11 @@ bool SwarmController::returnToLaunch(const QString& groupId, QString* error) {
     }
     return false;
   }
-  if (value->state != domain::swarm::SwarmRunState::Running) {
+  if (value->state != domain::swarm::SwarmRunState::Running &&
+      value->state != domain::swarm::SwarmRunState::Completed) {
     if (error != nullptr) {
-      *error = "Swarm RTL is available only while the group is running.";
+      *error = "Swarm RTL is available only while the group is running or after it has reached "
+               "its destination.";
     }
     return false;
   }
@@ -765,9 +1067,13 @@ bool SwarmController::returnToLaunch(const QString& groupId, QString* error) {
   ++value->generation;
   const std::uint64_t generation = value->generation;
   value->state = domain::swarm::SwarmRunState::Returning;
+  value->statusMessage = "RTL commands accepted; monitoring return progress.";
   value->lastError.clear();
   value->batchPending = static_cast<int>(members.size());
   value->batchStartedAt = std::chrono::steady_clock::now();
+  value->returningStartedAt = value->batchStartedAt;
+  value->returningLastProgressAt = value->batchStartedAt;
+  value->returningBestProgressMetric = std::numeric_limits<double>::infinity();
   value->motionSamples.clear();
   notify(value);
 
@@ -806,6 +1112,9 @@ void SwarmController::tickReturning(const std::shared_ptr<Runtime>& value) {
   }
 
   bool allMembersHome = true;
+  bool hasCompleteProgressMetric = true;
+  double progressMetric = 0.0;
+  QStringList waitingReasons;
   for (const auto& assetId : value->definition.memberAssetIds) {
     const QString assetIdString = qString(assetId);
     const auto asset = assetLookup_(assetIdString);
@@ -820,6 +1129,8 @@ void SwarmController::tickReturning(const std::shared_ptr<Runtime>& value) {
     }
     if (!validHomePosition(*telemetry)) {
       allMembersHome = false;
+      hasCompleteProgressMetric = false;
+      waitingReasons.append(QString("%1 home position").arg(assetLabel(*asset)));
       continue;
     }
 
@@ -827,14 +1138,34 @@ void SwarmController::tickReturning(const std::shared_ptr<Runtime>& value) {
                                                 0.0};
     const domain::navigation::GeoPoint home{*telemetry->homeLatitudeDeg,
                                             *telemetry->homeLongitudeDeg, 0.0};
-    if (domain::navigation::distanceMeters(position, home) >
-        value->definition.config.arrivalRadiusMeters) {
+    const double distanceToHome = domain::navigation::distanceMeters(position, home);
+    progressMetric += distanceToHome;
+    bool memberHome = distanceToHome <= value->definition.config.arrivalRadiusMeters;
+    if (!memberHome) {
       allMembersHome = false;
     }
     if (value->definition.assetTypeId == "uav") {
       const auto relativeAltitude = vehicle::relativeAltitudeMeters(*telemetry);
-      if (!relativeAltitude.has_value() || *relativeAltitude >= kAirborneAltitudeMeters) {
+      if (!relativeAltitude.has_value()) {
+        hasCompleteProgressMetric = false;
+        waitingReasons.append(QString("%1 altitude").arg(assetLabel(*asset)));
+        memberHome = false;
         allMembersHome = false;
+      } else {
+        progressMetric += std::max(0.0, *relativeAltitude);
+      }
+      if (relativeAltitude.has_value() && *relativeAltitude >= kAirborneAltitudeMeters) {
+        memberHome = false;
+        allMembersHome = false;
+      }
+    }
+    if (!memberHome && now - value->returningStartedAt > kReturnModeGracePeriod) {
+      if (!telemetry->flightMode.has_value()) {
+        waitingReasons.append(QString("%1 flight mode").arg(assetLabel(*asset)));
+      } else if (!isReturnOrLandingMode(*telemetry->flightMode)) {
+        fail(value, QString("%1 left RTL mode (%2).")
+                        .arg(assetLabel(*asset), QString::fromStdString(*telemetry->flightMode)));
+        return;
       }
     }
   }
@@ -842,8 +1173,32 @@ void SwarmController::tickReturning(const std::shared_ptr<Runtime>& value) {
   if (allMembersHome) {
     ++value->generation;
     value->state = domain::swarm::SwarmRunState::Completed;
+    value->statusMessage = "Every member reached its configured home.";
     value->lastError.clear();
     value->batchPending = 0;
+    notify(value);
+    return;
+  }
+
+  if (hasCompleteProgressMetric && progressMetric + 0.5 < value->returningBestProgressMetric) {
+    value->returningBestProgressMetric = progressMetric;
+    value->returningLastProgressAt = now;
+  }
+  if (now - value->returningLastProgressAt > kReturnNoProgressTimeout) {
+    fail(value, waitingReasons.isEmpty()
+                    ? "Swarm RTL made no measurable progress for 30 seconds."
+                    : QString("Swarm RTL made no progress while waiting for %1.")
+                          .arg(waitingReasons.join(", ")));
+    return;
+  }
+
+  const QString nextStatus =
+      waitingReasons.isEmpty()
+          ? QString("RTL in progress; aggregate distance/altitude remaining: %1 m.")
+                .arg(progressMetric, 0, 'f', 1)
+          : QString("RTL in progress; waiting for %1.").arg(waitingReasons.join(", "));
+  if (value->statusMessage != nextStatus) {
+    value->statusMessage = nextStatus;
     notify(value);
   }
 }
@@ -860,16 +1215,22 @@ void SwarmController::hold(const std::shared_ptr<Runtime>& value,
                            domain::swarm::SwarmRunState finalState, const QString& reason) {
   ++value->generation;
   value->state = domain::swarm::SwarmRunState::Holding;
+  value->statusMessage = finalState == domain::swarm::SwarmRunState::Faulted ? QString() : reason;
   value->lastError = finalState == domain::swarm::SwarmRunState::Faulted ? reason : QString();
   value->holdIntendedState = finalState;
   value->batchPending = 0;
+  value->directCommandPending = false;
   value->rollbackGeneration = 0;
   value->rollbackAwaitingLanding.clear();
   value->rollbackAwaitingDisarm.clear();
   notify(value);
 
+  struct HoldCommand {
+    SwarmAssetHandle asset;
+    std::optional<domain::navigation::GeoPoint> altitudeHoldTarget;
+  };
   const std::uint64_t generation = value->generation;
-  std::vector<SwarmAssetHandle> connectedAssets;
+  std::vector<HoldCommand> commands;
   auto warning = std::make_shared<QString>();
   auto rejected = std::make_shared<bool>(false);
   for (const auto& assetId : value->definition.memberAssetIds) {
@@ -879,13 +1240,35 @@ void SwarmController::hold(const std::shared_ptr<Runtime>& value,
       *warning = QString("Unable to hold disconnected member %1.").arg(assetIdString);
       continue;
     }
-    connectedAssets.push_back(*asset);
+    std::optional<domain::navigation::GeoPoint> altitudeHoldTarget;
+    if (value->definition.assetTypeId == "uav") {
+      const auto telemetry = asset->api->latestTelemetry();
+      if (telemetry.has_value() && validPosition(*telemetry)) {
+        auto relativeAltitude = vehicle::relativeAltitudeMeters(*telemetry);
+        if (value->definition.commonAltitudeMslMeters.has_value()) {
+          if (const auto configuredAltitude = vehicle::relativeAltitudeForMsl(
+                  *telemetry, *value->definition.commonAltitudeMslMeters);
+              configuredAltitude.has_value()) {
+            relativeAltitude = configuredAltitude;
+          }
+        }
+        if (relativeAltitude.has_value() && std::isfinite(*relativeAltitude)) {
+          altitudeHoldTarget = domain::navigation::GeoPoint{
+              *telemetry->latitudeDeg, *telemetry->longitudeDeg, *relativeAltitude};
+        }
+      }
+      if (!altitudeHoldTarget.has_value()) {
+        *warning = QString("Unable to calculate an altitude-hold target for %1; using autopilot "
+                           "Hold as a fallback.")
+                       .arg(assetLabel(*asset));
+      }
+    }
+    commands.push_back({*asset, altitudeHoldTarget});
   }
-  auto pending = std::make_shared<int>(static_cast<int>(connectedAssets.size()));
-  for (const auto& asset : connectedAssets) {
-    asset.api->setHoldModeAsync(this, [this, value, generation, pending, warning, rejected,
-                                       finalState,
-                                       label = assetLabel(asset)](vehicle::CommandResult result) {
+  auto pending = std::make_shared<int>(static_cast<int>(commands.size()));
+  for (const auto& command : commands) {
+    const auto callback = [this, value, generation, pending, warning, rejected, finalState,
+                           label = assetLabel(command.asset)](vehicle::CommandResult result) {
       if (value->generation != generation) {
         return;
       }
@@ -903,9 +1286,14 @@ void SwarmController::hold(const std::shared_ptr<Runtime>& value,
         }
         notify(value);
       }
-    });
+    };
+    if (command.altitudeHoldTarget.has_value()) {
+      command.asset.api->gotoLocationAsync(*command.altitudeHoldTarget, this, callback);
+    } else {
+      command.asset.api->setHoldModeAsync(this, callback);
+    }
   }
-  if (connectedAssets.empty()) {
+  if (commands.empty()) {
     value->state = finalState;
     if (!warning->isEmpty()) {
       value->lastError = value->lastError.isEmpty() ? *warning : value->lastError + " " + *warning;
@@ -919,7 +1307,9 @@ void SwarmController::beginPreparationRollback(const std::shared_ptr<Runtime>& v
                                                domain::swarm::SwarmRunState finalState) {
   ++value->generation;
   value->state = domain::swarm::SwarmRunState::Holding;
+  value->statusMessage = "Preparation failed; rolling back automatic arm and takeoff actions.";
   value->lastError = reason;
+  value->directCommandPending = false;
   value->rollbackFinalState = finalState;
   value->rollbackAwaitingLanding = value->newlyTakenOff;
   value->rollbackAwaitingDisarm = value->newlyArmed;
@@ -1019,10 +1409,13 @@ void SwarmController::stop(const QString& groupId, const QString& reason) {
       value->rollbackGeneration == value->generation) {
     return;
   }
-  if (!domain::swarm::isActiveSwarmState(value->state)) {
+  if (value->state == domain::swarm::SwarmRunState::Holding) {
     return;
   }
-  hold(value, domain::swarm::SwarmRunState::Ready, reason);
+  const auto finalState = domain::swarm::isActiveSwarmState(value->state)
+                              ? domain::swarm::SwarmRunState::Ready
+                              : value->state;
+  hold(value, finalState, reason);
 }
 
 void SwarmController::retryHold(const QString& groupId) {
@@ -1076,6 +1469,10 @@ void SwarmController::onTick() {
                (!value->rollbackAwaitingLanding.isEmpty() ||
                 !value->rollbackAwaitingDisarm.isEmpty())) {
       checkPreparationRollback(value, value->rollbackGeneration);
+    } else if (value->state == domain::swarm::SwarmRunState::Holding &&
+               value->directCommandPending &&
+               std::chrono::steady_clock::now() - value->batchStartedAt > kCommandBatchTimeout) {
+      fail(value, "The swarm command batch timed out.");
     }
   }
   updateTimerActivity();
@@ -1091,7 +1488,7 @@ void SwarmController::updateTimerActivity() {
     return (domain::swarm::isActiveSwarmState(value->state) &&
             value->state != domain::swarm::SwarmRunState::Holding) ||
            (value->state == domain::swarm::SwarmRunState::Holding &&
-            value->rollbackGeneration == value->generation);
+            (value->rollbackGeneration == value->generation || value->directCommandPending));
   });
   if (needsTimer && !timer_->isActive()) {
     timer_->start();
@@ -1101,4 +1498,3 @@ void SwarmController::updateTimerActivity() {
 }
 
 } // namespace e2c::application::swarm
-//

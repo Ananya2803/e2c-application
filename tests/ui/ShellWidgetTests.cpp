@@ -474,16 +474,19 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
 
 void ShellWidgetTests::addAssetDialogRejectsPortsAssignedToOtherAssets() {
   e2c::ui::dialogs::AddAssetDialog dialog;
-  dialog.setUnavailableNetworkPorts({50051, 14550, 115200});
+  dialog.setUnavailableNetworkEndpoints({e2c::ui::models::networkEndpointKey("127.0.0.1", 50051),
+                                         e2c::ui::models::networkEndpointKey("127.0.0.1", 14550)});
 
   auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
   auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
+  auto* targetIpEdit = dialog.findChild<QLineEdit*>("targetIpEdit");
   auto* portSpinBox = dialog.findChild<QSpinBox*>("portSpinBox");
   auto* portAvailabilityLabel = dialog.findChild<QLabel*>("portAvailabilityLabel");
   auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
 
   QVERIFY(callsignEdit != nullptr);
   QVERIFY(linkTypeCombo != nullptr);
+  QVERIFY(targetIpEdit != nullptr);
   QVERIFY(portSpinBox != nullptr);
   QVERIFY(portAvailabilityLabel != nullptr);
   QVERIFY(buttonBox != nullptr);
@@ -497,6 +500,11 @@ void ShellWidgetTests::addAssetDialogRejectsPortsAssignedToOtherAssets() {
   QVERIFY(!portAvailabilityLabel->isHidden());
   QVERIFY(portAvailabilityLabel->text().contains("50051"));
 
+  targetIpEdit->setText("10.0.0.8");
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(portAvailabilityLabel->isHidden());
+
+  targetIpEdit->setText("127.0.0.1");
   portSpinBox->setValue(50052);
   QVERIFY(connectButton->isEnabled());
   QVERIFY(portAvailabilityLabel->isHidden());
@@ -1009,17 +1017,29 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   view.definition.config = e2c::domain::swarm::defaultUavBoidsConfig();
   view.definition.destination = e2c::domain::navigation::GeoPoint{12.0, 77.0, 0.0};
   view.definition.commonAltitudeMslMeters = 125.0;
+  view.status = "Destination reached. Holding position and altitude.";
   view.memberLabels = {"A — connected", "B — connected", "C — connected"};
   panel.setGroups({view});
 
   auto* memberList = panel.findChild<QListWidget*>("swarmMemberList");
+  auto* status = panel.findChild<QLabel*>("swarmStatusLabel");
   auto* separation = panel.findChild<QDoubleSpinBox*>("swarmSeparationSpin");
   auto* altitude = panel.findChild<QDoubleSpinBox*>("swarmAltitudeMslSpin");
   auto* start = panel.findChild<QPushButton*>("startSwarmButton");
+  auto* arm = panel.findChild<QPushButton*>("armSwarmButton");
+  auto* takeoff = panel.findChild<QPushButton*>("takeoffSwarmButton");
+  auto* land = panel.findChild<QPushButton*>("landSwarmButton");
+  auto* disarm = panel.findChild<QPushButton*>("disarmSwarmButton");
   auto* returnToLaunch = panel.findChild<QPushButton*>("returnSwarmButton");
   auto* stop = panel.findChild<QPushButton*>("stopSwarmButton");
   QVERIFY(memberList != nullptr);
+  QVERIFY(status != nullptr);
+  QVERIFY(status->text().contains("Holding position"));
   QVERIFY(returnToLaunch != nullptr);
+  QVERIFY(arm != nullptr);
+  QVERIFY(takeoff != nullptr);
+  QVERIFY(land != nullptr);
+  QVERIFY(disarm != nullptr);
   QCOMPARE(returnToLaunch->text(), QString("RTL to Set Homes"));
   QVERIFY(returnToLaunch->toolTip().contains("configured vehicle home"));
   QVERIFY(stop != nullptr);
@@ -1027,11 +1047,35 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   QCOMPARE(separation->value(), 15.0);
   QCOMPARE(altitude->value(), 125.0);
   QVERIFY(start->isEnabled());
+  QVERIFY(arm->isEnabled());
+  QVERIFY(takeoff->isEnabled());
+  QVERIFY(land->isEnabled());
+  QVERIFY(disarm->isEnabled());
   QVERIFY(!returnToLaunch->isEnabled());
+  QVERIFY(stop->isEnabled());
 
   view.state = e2c::domain::swarm::SwarmRunState::Running;
   panel.setGroups({view});
   QVERIFY(!start->isEnabled());
+  QVERIFY(!arm->isEnabled());
+  QVERIFY(!takeoff->isEnabled());
+  QVERIFY(land->isEnabled());
+  QVERIFY(!disarm->isEnabled());
+  QVERIFY(returnToLaunch->isEnabled());
+  QVERIFY(stop->isEnabled());
+
+  view.state = e2c::domain::swarm::SwarmRunState::Preparing;
+  panel.setGroups({view});
+  QVERIFY(!land->isEnabled());
+  QVERIFY(stop->isEnabled());
+
+  view.state = e2c::domain::swarm::SwarmRunState::Completed;
+  panel.setGroups({view});
+  QVERIFY(start->isEnabled());
+  QVERIFY(arm->isEnabled());
+  QVERIFY(takeoff->isEnabled());
+  QVERIFY(land->isEnabled());
+  QVERIFY(disarm->isEnabled());
   QVERIFY(returnToLaunch->isEnabled());
   QVERIFY(stop->isEnabled());
 }

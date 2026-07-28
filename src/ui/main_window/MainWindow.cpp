@@ -77,17 +77,14 @@ QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
 
-bool usesNetworkPort(const models::AssetLink& asset) {
-  return asset.linkType.compare("TCP", Qt::CaseInsensitive) == 0 ||
-         asset.linkType.compare("UDP", Qt::CaseInsensitive) == 0;
-}
-
-const models::AssetLink* assetUsingNetworkPort(const std::vector<models::AssetLink>& assets,
-                                               int port) {
-  const auto asset =
-      std::find_if(assets.cbegin(), assets.cend(), [port](const models::AssetLink& candidate) {
-        return usesNetworkPort(candidate) && candidate.port == port;
-      });
+const models::AssetLink* assetUsingNetworkEndpoint(const std::vector<models::AssetLink>& assets,
+                                                   const models::AssetLink& endpoint) {
+  const auto endpointKey = models::networkEndpointKey(endpoint);
+  const auto asset = std::find_if(assets.cbegin(), assets.cend(),
+                                  [&endpointKey](const models::AssetLink& candidate) {
+                                    return models::requiresTargetEndpoint(candidate.linkType) &&
+                                           models::networkEndpointKey(candidate) == endpointKey;
+                                  });
   return asset != assets.cend() ? &*asset : nullptr;
 }
 
@@ -599,6 +596,27 @@ void MainWindow::setupSwarmControls() {
       this);
 
   auto* panel = rightSidebar_->swarmPanel();
+  const auto confirmGroupCommand = [this](const domain::swarm::SwarmDefinition& group,
+                                          const QString& title, const QString& action,
+                                          const QString& detail = QString()) {
+    QStringList memberNames;
+    for (const auto& assetId : group.memberAssetIds) {
+      const QString assetIdString = QString::fromStdString(assetId);
+      const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
+                                           [&assetIdString](const AssetConnection& value) {
+                                             return value.asset.id == assetIdString;
+                                           });
+      memberNames.append(connection != assetConnections_.cend() ? connection->asset.callsign
+                                                                : assetIdString);
+    }
+    QString summary = QString("%1 %2?\n\nMembers: %3")
+                          .arg(action, QString::fromStdString(group.name), memberNames.join(", "));
+    if (!detail.isEmpty()) {
+      summary += "\n\n" + detail;
+    }
+    return QMessageBox::question(this, title, summary, QMessageBox::Yes | QMessageBox::Cancel,
+                                 QMessageBox::Cancel) == QMessageBox::Yes;
+  };
   connect(panel, &panels::SwarmPanel::createRequested, this, &MainWindow::showCreateSwarmDialog);
   connect(panel, &panels::SwarmPanel::deleteRequested, this, [this](const QString& groupId) {
     QString error;
@@ -634,8 +652,8 @@ void MainWindow::setupSwarmControls() {
           });
   connect(
       panel, &panels::SwarmPanel::startRequested, this,
-      [this](const QString& groupId, double separationMeters, double maximumSpeed,
-             std::optional<double> altitudeMslMeters) {
+      [this, confirmGroupCommand](const QString& groupId, double separationMeters,
+                                  double maximumSpeed, std::optional<double> altitudeMslMeters) {
         QString error;
         auto group = swarmController_->group(groupId);
         if (!group.has_value() || !group->destination.has_value()) {
@@ -643,35 +661,19 @@ void MainWindow::setupSwarmControls() {
                                "Set a map destination before starting the swarm.");
           return;
         }
-        QStringList memberNames;
-        for (const auto& assetId : group->memberAssetIds) {
-          const QString assetIdString = QString::fromStdString(assetId);
-          const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
-                                               [&assetIdString](const AssetConnection& value) {
-                                                 return value.asset.id == assetIdString;
-                                               });
-          memberNames.append(connection != assetConnections_.cend() ? connection->asset.callsign
-                                                                    : assetIdString);
-        }
-        QString summary = QString("Start %1 with %2?\n\nMembers: %3\nDestination: %4, %5\n"
-                                  "Separation: %6 m\nMaximum speed: %7 m/s")
-                              .arg(QString::fromStdString(group->name))
-                              .arg(group->memberAssetIds.size())
-                              .arg(memberNames.join(", "))
-                              .arg(group->destination->latitude, 0, 'f', 5)
-                              .arg(group->destination->longitude, 0, 'f', 5)
-                              .arg(separationMeters, 0, 'f', 1)
-                              .arg(maximumSpeed, 0, 'f', 1);
+        QString detail = QString("Destination: %1, %2\nSeparation: %3 m\nMaximum speed: %4 m/s")
+                             .arg(group->destination->latitude, 0, 'f', 5)
+                             .arg(group->destination->longitude, 0, 'f', 5)
+                             .arg(separationMeters, 0, 'f', 1)
+                             .arg(maximumSpeed, 0, 'f', 1);
         if (group->assetTypeId == "uav" && altitudeMslMeters.has_value()) {
-          summary += QString("\nCommon altitude: %1 m MSL\n\n"
-                             "The GCS will automatically arm and take off members as needed.")
-                         .arg(*altitudeMslMeters, 0, 'f', 1);
+          detail += QString("\nCommon altitude: %1 m MSL\n\n"
+                            "The GCS will automatically arm and take off members as needed.")
+                        .arg(*altitudeMslMeters, 0, 'f', 1);
         } else {
-          summary += "\n\nThe GCS will automatically arm members as needed.";
+          detail += "\n\nThe GCS will automatically arm members as needed.";
         }
-        if (QMessageBox::question(this, "Confirm Swarm Start", summary,
-                                  QMessageBox::Yes | QMessageBox::Cancel,
-                                  QMessageBox::Cancel) != QMessageBox::Yes) {
+        if (!confirmGroupCommand(*group, "Confirm Swarm Start", "Start", detail)) {
           return;
         }
         if (!swarmController_->configureAndStart(groupId, separationMeters, maximumSpeed,
@@ -679,38 +681,79 @@ void MainWindow::setupSwarmControls() {
           QMessageBox::warning(this, "Start Swarm", error);
         }
       });
-  connect(
-      panel, &panels::SwarmPanel::returnToLaunchRequested, this, [this](const QString& groupId) {
-        const auto group = swarmController_->group(groupId);
-        if (!group.has_value()) {
-          return;
-        }
-        QStringList memberNames;
-        for (const auto& assetId : group->memberAssetIds) {
-          const QString assetIdString = QString::fromStdString(assetId);
-          const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
-                                               [&assetIdString](const AssetConnection& value) {
-                                                 return value.asset.id == assetIdString;
-                                               });
-          memberNames.append(connection != assetConnections_.cend() ? connection->asset.callsign
-                                                                    : assetIdString);
-        }
-        const QString actionName = group->assetTypeId == "usv" ? "Return to Base" : "RTL";
-        const QString summary =
-            QString("Command %1 to %2?\n\nMembers: %3\n\n"
-                    "Boids target generation will stop immediately. The group remains "
-                    "controlled while every member returns home; Stop / Hold remains available.")
-                .arg(QString::fromStdString(group->name), actionName, memberNames.join(", "));
-        if (QMessageBox::question(this, "Confirm Swarm RTL", summary,
-                                  QMessageBox::Yes | QMessageBox::Cancel,
-                                  QMessageBox::Cancel) != QMessageBox::Yes) {
-          return;
-        }
-        QString error;
-        if (!swarmController_->returnToLaunch(groupId, &error)) {
-          QMessageBox::warning(this, "Swarm RTL", error);
-        }
-      });
+  connect(panel, &panels::SwarmPanel::armRequested, this,
+          [this, confirmGroupCommand](const QString& groupId) {
+            const auto group = swarmController_->group(groupId);
+            if (!group.has_value() || !confirmGroupCommand(*group, "Confirm Swarm Arm", "Arm")) {
+              return;
+            }
+            QString error;
+            if (!swarmController_->arm(groupId, &error)) {
+              QMessageBox::warning(this, "Swarm Arm", error);
+            }
+          });
+  connect(panel, &panels::SwarmPanel::takeoffRequested, this,
+          [this, confirmGroupCommand](const QString& groupId, double altitudeMslMeters) {
+            const auto group = swarmController_->group(groupId);
+            if (!group.has_value() ||
+                !confirmGroupCommand(
+                    *group, "Confirm Swarm Takeoff", "Take off",
+                    QString("Target altitude: %1 m MSL\n"
+                            "Unarmed members will be armed automatically. Once all members reach "
+                            "altitude, the swarm will Hold without navigating or landing.")
+                        .arg(altitudeMslMeters, 0, 'f', 1))) {
+              return;
+            }
+            QString error;
+            if (!swarmController_->takeoff(groupId, altitudeMslMeters, &error)) {
+              QMessageBox::warning(this, "Swarm Takeoff", error);
+            }
+          });
+  connect(panel, &panels::SwarmPanel::landRequested, this,
+          [this, confirmGroupCommand](const QString& groupId) {
+            const auto group = swarmController_->group(groupId);
+            if (!group.has_value() ||
+                !confirmGroupCommand(
+                    *group, "Confirm Swarm Land", "Land",
+                    "Boids or RTL guidance will stop before Land mode is sent to every member.")) {
+              return;
+            }
+            QString error;
+            if (!swarmController_->land(groupId, &error)) {
+              QMessageBox::warning(this, "Swarm Land", error);
+            }
+          });
+  connect(panel, &panels::SwarmPanel::disarmRequested, this,
+          [this, confirmGroupCommand](const QString& groupId) {
+            const auto group = swarmController_->group(groupId);
+            if (!group.has_value() ||
+                !confirmGroupCommand(*group, "Confirm Swarm Disarm", "Disarm",
+                                     "UAV members must already be safely landed.")) {
+              return;
+            }
+            QString error;
+            if (!swarmController_->disarm(groupId, &error)) {
+              QMessageBox::warning(this, "Swarm Disarm", error);
+            }
+          });
+  connect(panel, &panels::SwarmPanel::returnToLaunchRequested, this,
+          [this, confirmGroupCommand](const QString& groupId) {
+            const auto group = swarmController_->group(groupId);
+            if (!group.has_value()) {
+              return;
+            }
+            const QString actionName = group->assetTypeId == "usv" ? "Return to Base" : "RTL";
+            if (!confirmGroupCommand(
+                    *group, "Confirm Swarm RTL", QString("Command %1 for").arg(actionName),
+                    "Boids target generation will stop immediately. The group remains controlled "
+                    "while every member returns home; Hold Swarm and Land remain available.")) {
+              return;
+            }
+            QString error;
+            if (!swarmController_->returnToLaunch(groupId, &error)) {
+              QMessageBox::warning(this, "Swarm RTL", error);
+            }
+          });
   connect(panel, &panels::SwarmPanel::stopRequested, this, [this](const QString& groupId) {
     swarmController_->stop(groupId, "Stopped by operator.");
   });
@@ -795,24 +838,27 @@ void MainWindow::refreshSwarmPanel() {
       rightSidebar_->swarmPanel() == nullptr) {
     return;
   }
+  QHash<QString, const AssetConnection*> connectionsByAssetId;
+  connectionsByAssetId.reserve(static_cast<qsizetype>(assetConnections_.size()));
+  for (const auto& connection : assetConnections_) {
+    connectionsByAssetId.insert(connection.asset.id, &connection);
+  }
   std::vector<panels::SwarmGroupView> views;
   for (const auto& group : swarmController_->groups()) {
     panels::SwarmGroupView view;
     view.definition = group;
     const QString groupId = QString::fromStdString(group.id);
     view.state = swarmController_->state(groupId);
+    view.status = swarmController_->statusMessage(groupId);
     view.error = swarmController_->lastError(groupId);
     for (const auto& assetId : group.memberAssetIds) {
       const QString assetIdString = QString::fromStdString(assetId);
-      const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
-                                           [&assetIdString](const AssetConnection& value) {
-                                             return value.asset.id == assetIdString;
-                                           });
-      const bool connected = connection != assetConnections_.cend() && connection->api != nullptr &&
-                             connection->api->isConnected();
-      view.memberLabels.append(QString("%1 — %2").arg(
-          connection != assetConnections_.cend() ? connection->asset.callsign : assetIdString,
-          connected ? "connected" : "offline"));
+      const auto* connection = connectionsByAssetId.value(assetIdString, nullptr);
+      const bool connected =
+          connection != nullptr && connection->api != nullptr && connection->api->isConnected();
+      view.memberLabels.append(
+          QString("%1 — %2").arg(connection != nullptr ? connection->asset.callsign : assetIdString,
+                                 connected ? "connected" : "offline"));
     }
     views.push_back(std::move(view));
   }
@@ -834,8 +880,8 @@ void MainWindow::refreshIndividualCommandLock() {
   const auto group = swarmController_->group(groupId);
   const QString groupName = group.has_value() ? QString::fromStdString(group->name) : groupId;
   rightSidebar_->setIndividualCommandsEnabled(
-      false, QString("Individual commands are locked while this vehicle is controlled by "
-                     "active swarm “%1”. Use the Swarms tab to Stop / Hold or RTL the group.")
+      false, QString("Individual commands are locked while this vehicle is assigned to swarm "
+                     "group “%1”. Use the Swarms tab for group commands.")
                  .arg(groupName));
 
   if (pendingMapSelection_.asset.has_value() &&
@@ -856,8 +902,8 @@ bool MainWindow::allowIndividualCommand(const models::AssetLink& asset,
   showCommandResult(
       commandLabel, asset,
       {false,
-       QString("%1 is controlled by active swarm %2. The individual command was blocked; "
-               "the swarm remains active. Use the Swarms tab to Stop / Hold or RTL the group.")
+       QString("%1 is assigned to swarm group %2. The individual command was blocked; use the "
+               "Swarms tab for group commands.")
            .arg(asset.callsign, groupName)
            .toStdString()});
   return false;
@@ -1189,17 +1235,17 @@ void MainWindow::showAddAssetDialog() {
   }
 
   dialogs::AddAssetDialog dialog(nullptr, this);
-  QSet<int> unavailableNetworkPorts;
+  QSet<QString> unavailableNetworkEndpoints;
   QSet<int> unavailableSysIds;
   if (assetPanel_ != nullptr) {
     for (const auto& asset : assetPanel_->assets()) {
       unavailableSysIds.insert(asset.sysId);
-      if (usesNetworkPort(asset)) {
-        unavailableNetworkPorts.insert(asset.port);
+      if (models::requiresTargetEndpoint(asset.linkType)) {
+        unavailableNetworkEndpoints.insert(models::networkEndpointKey(asset));
       }
     }
   }
-  dialog.setUnavailableNetworkPorts(unavailableNetworkPorts);
+  dialog.setUnavailableNetworkEndpoints(unavailableNetworkEndpoints);
   dialog.setUnavailableSysIds(unavailableSysIds);
   if (dialog.exec() != QDialog::Accepted || assetPanel_ == nullptr) {
     return;
@@ -1215,14 +1261,14 @@ void MainWindow::showAddAssetDialog() {
             .arg(existingAsset->callsign));
     return;
   }
-  if (usesNetworkPort(asset)) {
-    if (const auto* existingAsset = assetUsingNetworkPort(assetPanel_->assets(), asset.port);
+  if (models::requiresTargetEndpoint(asset.linkType)) {
+    if (const auto* existingAsset = assetUsingNetworkEndpoint(assetPanel_->assets(), asset);
         existingAsset != nullptr) {
-      QMessageBox::warning(
-          this, "Port Already in Use",
-          QString("Port %1 is already assigned to %2. Each network asset must use a unique port.")
-              .arg(asset.port)
-              .arg(existingAsset->callsign));
+      QMessageBox::warning(this, "Endpoint Already in Use",
+                           QString("Endpoint %1:%2 is already assigned to %3.")
+                               .arg(asset.targetIp)
+                               .arg(asset.port)
+                               .arg(existingAsset->callsign));
       return;
     }
   }
@@ -1386,8 +1432,11 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
 
   const QString swarmGroupId =
       swarmController_ != nullptr ? swarmController_->activeGroupForAsset(asset.id) : QString();
-  if (!confirmStopSwarmForAsset(asset)) {
-    return;
+  if (!swarmGroupId.isEmpty() && swarmController_ != nullptr &&
+      domain::swarm::isActiveSwarmState(swarmController_->state(swarmGroupId))) {
+    if (!confirmStopSwarmForAsset(asset)) {
+      return;
+    }
   }
 
   if (!assetPanel_->removeAsset(asset)) {
@@ -1987,6 +2036,12 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
 
   const bool isHomeSelection = pendingMapSelection_.kind == MapSelectionKind::Home;
   const auto asset = *pendingMapSelection_.asset;
+  if (isHomeSelection && !allowIndividualCommand(asset, "Set Home")) {
+    clearPendingMapSelection();
+    manualMapPlotModeEnabled_ = false;
+    syncMapInteractionState();
+    return;
+  }
   clearPendingMapSelection();
 
   if (mapWorkspacePanel_ != nullptr) {
@@ -2125,7 +2180,7 @@ void MainWindow::handleMissionUploadRequested() {
     if (swarmController_ != nullptr && swarmController_->isAssetControlled(assetIt->id)) {
       const QString groupId = swarmController_->activeGroupForAsset(assetIt->id);
       const auto group = swarmController_->group(groupId);
-      resultLines.append(QString("%1: upload blocked while controlled by active swarm %2.")
+      resultLines.append(QString("%1: upload blocked while assigned to swarm group %2.")
                              .arg(assetIt->callsign, group.has_value()
                                                          ? QString::fromStdString(group->name)
                                                          : groupId));
@@ -2397,6 +2452,8 @@ void MainWindow::refreshTelemetryPanel() {
   if (rightSidebar_ == nullptr) {
     return;
   }
+
+  refreshSwarmPanel();
 
   if (assetPanel_ == nullptr) {
     rightSidebar_->clearTelemetry();

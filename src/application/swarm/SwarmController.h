@@ -47,11 +47,16 @@ public:
   std::vector<domain::swarm::SwarmDefinition> groups() const;
   std::optional<domain::swarm::SwarmDefinition> group(const QString& groupId) const;
   domain::swarm::SwarmRunState state(const QString& groupId) const;
+  QString statusMessage(const QString& groupId) const;
   QString lastError(const QString& groupId) const;
   QString activeGroupForAsset(const QString& assetId) const;
   bool isAssetControlled(const QString& assetId) const;
 
   bool start(const QString& groupId, QString* error = nullptr);
+  bool arm(const QString& groupId, QString* error = nullptr);
+  bool takeoff(const QString& groupId, double commonAltitudeMslMeters, QString* error = nullptr);
+  bool land(const QString& groupId, QString* error = nullptr);
+  bool disarm(const QString& groupId, QString* error = nullptr);
   bool returnToLaunch(const QString& groupId, QString* error = nullptr);
   void stop(const QString& groupId, const QString& reason = QString());
   void retryHold(const QString& groupId);
@@ -78,6 +83,11 @@ private:
   void beginRunning(const std::shared_ptr<Runtime>& runtime);
   void tickRunning(const std::shared_ptr<Runtime>& runtime);
   void tickReturning(const std::shared_ptr<Runtime>& runtime);
+  bool dispatchGroupCommand(
+      const std::shared_ptr<Runtime>& runtime, const QString& commandName,
+      const std::vector<SwarmAssetHandle>& members,
+      const std::function<void(const SwarmAssetHandle&, vehicle::CommandCallback)>& dispatch,
+      domain::swarm::SwarmRunState finalState, QString* error);
   void fail(const std::shared_ptr<Runtime>& runtime, const QString& reason);
   void hold(const std::shared_ptr<Runtime>& runtime, domain::swarm::SwarmRunState finalState,
             const QString& reason);

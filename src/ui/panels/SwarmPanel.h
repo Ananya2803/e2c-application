@@ -21,6 +21,7 @@ namespace e2c::ui::panels {
 struct SwarmGroupView {
   domain::swarm::SwarmDefinition definition;
   domain::swarm::SwarmRunState state = domain::swarm::SwarmRunState::Ready;
+  QString status;
   QString error;
   QStringList memberLabels;
 };
@@ -43,6 +44,10 @@ signals:
   void startRequested(const QString& groupId, double separationMeters,
                       double maximumSpeedMetersPerSecond,
                       std::optional<double> commonAltitudeMslMeters);
+  void armRequested(const QString& groupId);
+  void takeoffRequested(const QString& groupId, double commonAltitudeMslMeters);
+  void landRequested(const QString& groupId);
+  void disarmRequested(const QString& groupId);
   void returnToLaunchRequested(const QString& groupId);
   void stopRequested(const QString& groupId);
   void retryHoldRequested(const QString& groupId);
@@ -54,6 +59,7 @@ private:
   std::vector<SwarmGroupView> groups_;
   QComboBox* groupCombo_ = nullptr;
   QLabel* stateLabel_ = nullptr;
+  QLabel* statusLabel_ = nullptr;
   QLabel* destinationLabel_ = nullptr;
   QLabel* errorLabel_ = nullptr;
   QListWidget* memberList_ = nullptr;
@@ -64,6 +70,10 @@ private:
   QPushButton* deleteButton_ = nullptr;
   QPushButton* destinationButton_ = nullptr;
   QPushButton* startButton_ = nullptr;
+  QPushButton* armButton_ = nullptr;
+  QPushButton* takeoffButton_ = nullptr;
+  QPushButton* landButton_ = nullptr;
+  QPushButton* disarmButton_ = nullptr;
   QPushButton* returnToLaunchButton_ = nullptr;
   QPushButton* stopButton_ = nullptr;
   QPushButton* retryHoldButton_ = nullptr;
