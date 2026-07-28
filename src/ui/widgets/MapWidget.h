@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QWebEngineView>
 
@@ -29,7 +30,7 @@ public:
                           double longitude);
   void clearAssetGotoTarget(const QString& assetId);
   void setSwarmDestination(const QString& groupId, const QString& label, double latitude,
-                           double longitude);
+                           double longitude, const QStringList& memberAssetIds);
   void clearSwarmDestination(const QString& groupId);
   void setMissionDraftWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
   void clearMissionDraftWaypoints();
@@ -58,7 +59,8 @@ private:
   void syncAssetLocation(const QString& assetId);
   void syncAllAssetLocations();
   void upsertReferenceMarker(const QString& kind, const QString& id, const QString& label,
-                             double latitude, double longitude);
+                             double latitude, double longitude,
+                             const QStringList& memberAssetIds = {});
   void clearReferenceMarker(const QString& kind, const QString& id);
   void syncReferenceMarker(const QString& key);
   void syncAllReferenceMarkers();
@@ -81,6 +83,7 @@ private:
     QString label;
     double latitude = 0.0;
     double longitude = 0.0;
+    QStringList memberAssetIds;
   };
 
   QWebChannel* webChannel_ = nullptr;

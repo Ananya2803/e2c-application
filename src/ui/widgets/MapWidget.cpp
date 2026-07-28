@@ -1,5 +1,7 @@
 #include "ui/widgets/MapWidget.h"
 
+#include "domain/navigation/GeoMath.h"
+
 #include <cmath>
 #include <QDebug>
 #include <QJsonArray>
@@ -348,7 +350,94 @@ QString buildMapHtml(double latitude, double longitude) {
         }
         return null;
       };
+      const formatDistance = (distanceMeters) => {
+        if (!Number.isFinite(distanceMeters)) {
+          return 'distance unavailable';
+        }
+        if (distanceMeters < 1000) {
+          return `${Math.round(distanceMeters)} m`;
+        }
+        const decimalPlaces = distanceMeters < 10000 ? 2 : 1;
+        return `${(distanceMeters / 1000).toFixed(decimalPlaces)} km`;
+      };
+      const earthRadiusMeters = %4;
+      const geographicDistanceMeters = (origin, destination) => {
+        if (!origin || !destination) {
+          return Number.NaN;
+        }
+        const latitude1 = origin.lat * Math.PI / 180;
+        const latitude2 = destination.lat * Math.PI / 180;
+        const latitudeDelta = latitude2 - latitude1;
+        const rawLongitudeDelta = (destination.lng - origin.lng) * Math.PI / 180;
+        const longitudeDelta =
+            Math.atan2(Math.sin(rawLongitudeDelta), Math.cos(rawLongitudeDelta));
+        const haversine =
+            Math.sin(latitudeDelta / 2) ** 2 +
+            Math.cos(latitude1) * Math.cos(latitude2) * Math.sin(longitudeDelta / 2) ** 2;
+        return 2 * earthRadiusMeters *
+            Math.atan2(Math.sqrt(haversine), Math.sqrt(Math.max(0, 1 - haversine)));
+      };
+      const buildDistanceTooltipContent = (label, distanceText) => {
+        const tooltipContent = document.createElement('span');
+        tooltipContent.textContent = `${label} • ${distanceText}`;
+        return tooltipContent;
+      };
+      const updateGotoTargetTooltip = (assetId) => {
+        if (!assetId || !gotoTargets.has(assetId)) {
+          return;
+        }
+        const targetEntry = gotoTargets.get(assetId);
+        const assetEntry = assetMarkers.get(assetId);
+        const distance =
+            geographicDistanceMeters(
+                assetEntry ? assetEntry.marker.getLatLng() : null,
+                targetEntry.marker.getLatLng());
+        targetEntry.marker.setTooltipContent(
+            buildDistanceTooltipContent(
+                `Goto: ${targetEntry.callsign || assetId}`,
+                `${formatDistance(distance)} from vehicle`));
+      };
+      const swarmCentroid = (memberAssetIds) => {
+        if (!Array.isArray(memberAssetIds)) {
+          return null;
+        }
+        const positions = memberAssetIds
+            .filter((assetId) => assetMarkers.has(assetId))
+            .map((assetId) => assetMarkers.get(assetId).marker.getLatLng());
+        if (positions.length === 0) {
+          return null;
+        }
+        const latitude =
+            positions.reduce((sum, position) => sum + position.lat, 0) / positions.length;
+        const longitudeSin = positions.reduce(
+            (sum, position) => sum + Math.sin(position.lng * Math.PI / 180), 0);
+        const longitudeCos = positions.reduce(
+            (sum, position) => sum + Math.cos(position.lng * Math.PI / 180), 0);
+        const longitude = Math.atan2(longitudeSin, longitudeCos) * 180 / Math.PI;
+        return L.latLng(latitude, longitude);
+      };
+      const updateSwarmDestinationTooltip = (groupId) => {
+        if (!groupId || !swarmDestinations.has(groupId)) {
+          return;
+        }
+        const destinationEntry = swarmDestinations.get(groupId);
+        const centroid = swarmCentroid(destinationEntry.memberAssetIds);
+        const distance =
+            geographicDistanceMeters(centroid, destinationEntry.marker.getLatLng());
+        destinationEntry.marker.setTooltipContent(
+            buildDistanceTooltipContent(
+                `Swarm: ${destinationEntry.label || groupId}`,
+                `${formatDistance(distance)} from swarm center`));
+      };
+      const updateSwarmDistancesForAsset = (assetId) => {
+        swarmDestinations.forEach((entry, groupId) => {
+          if (entry.memberAssetIds.includes(assetId)) {
+            updateSwarmDestinationTooltip(groupId);
+          }
+        });
+      };
       const updateGotoPath = (assetId) => {
+        updateGotoTargetTooltip(assetId);
         if (assetId === activeAssetId) {
           updateRoutePath();
         }
@@ -380,6 +469,7 @@ QString buildMapHtml(double latitude, double longitude) {
         if (distance < 0.5) {
           markerEntry.marker.setLatLng(targetLatLng);
           updateGotoPath(assetId);
+          updateSwarmDistancesForAsset(assetId);
           return;
         }
 
@@ -394,6 +484,7 @@ QString buildMapHtml(double latitude, double longitude) {
 
           markerEntry.marker.setLatLng(nextLatLng);
           updateGotoPath(assetId);
+          updateSwarmDistancesForAsset(assetId);
 
           if (linearProgress < 1) {
             assetAnimationFrameIds.set(assetId, requestAnimationFrame(step));
@@ -646,6 +737,12 @@ QString buildMapHtml(double latitude, double longitude) {
           draggable: false,
           keyboard: false
         });
+        marker.bindTooltip(buildDistanceTooltipContent(
+            `Goto: ${callsign || assetId}`, 'distance unavailable'), {
+          permanent: true,
+          direction: 'top',
+          offset: [0, -10]
+        });
 
         marker.on('drag', () => {
           if (!isGotoTargetEditable(assetId)) {
@@ -739,13 +836,24 @@ QString buildMapHtml(double latitude, double longitude) {
         homeLayer.removeLayer(markerEntry.marker);
         homeMarkers.delete(assetId);
       };
-      window.upsertSwarmDestination = ({ id, label, latitude, longitude }) => {
+      window.upsertSwarmDestination = ({
+        id,
+        label,
+        latitude,
+        longitude,
+        memberAssetIds = []
+      }) => {
         if (!id || !Number.isFinite(latitude) || !Number.isFinite(longitude)) {
           return;
         }
         const latLng = L.latLng(latitude, longitude);
         if (swarmDestinations.has(id)) {
-          swarmDestinations.get(id).setLatLng(latLng);
+          const destinationEntry = swarmDestinations.get(id);
+          destinationEntry.label = label || id;
+          destinationEntry.memberAssetIds =
+              Array.isArray(memberAssetIds) ? memberAssetIds : [];
+          destinationEntry.marker.setLatLng(latLng);
+          updateSwarmDestinationTooltip(id);
           return;
         }
         const marker = L.circleMarker(latLng, {
@@ -755,27 +863,46 @@ QString buildMapHtml(double latitude, double longitude) {
           fillOpacity: 0.35,
           weight: 3
         }).addTo(map);
-        marker.bindTooltip(`Swarm: ${label || id}`, {
+        marker.bindTooltip(buildDistanceTooltipContent(
+            `Swarm: ${label || id}`, 'distance unavailable'), {
           permanent: true,
           direction: 'top',
           offset: [0, -10]
         });
-        swarmDestinations.set(id, marker);
+        swarmDestinations.set(id, {
+          marker,
+          label: label || id,
+          memberAssetIds: Array.isArray(memberAssetIds) ? memberAssetIds : []
+        });
+        updateSwarmDestinationTooltip(id);
       };
       window.clearSwarmDestination = (groupId) => {
         if (!groupId || !swarmDestinations.has(groupId)) {
           return;
         }
-        map.removeLayer(swarmDestinations.get(groupId));
+        map.removeLayer(swarmDestinations.get(groupId).marker);
         swarmDestinations.delete(groupId);
       };
-      window.upsertReferenceMarker = ({ kind, id, label, latitude, longitude }) => {
+      window.upsertReferenceMarker = ({
+        kind,
+        id,
+        label,
+        latitude,
+        longitude,
+        memberAssetIds = []
+      }) => {
         if (kind === 'home') {
           window.upsertHomeLocation({ id, callsign: label, latitude, longitude });
         } else if (kind === 'goto') {
           window.upsertGotoTarget({ id, callsign: label, latitude, longitude });
         } else if (kind === 'swarm') {
-          window.upsertSwarmDestination({ id, label, latitude, longitude });
+          window.upsertSwarmDestination({
+            id,
+            label,
+            latitude,
+            longitude,
+            memberAssetIds
+          });
         }
       };
       window.clearReferenceMarker = ({ kind, id }) => {
@@ -932,7 +1059,8 @@ QString buildMapHtml(double latitude, double longitude) {
 )HTML")
       .arg(latitude, 0, 'f', 6)
       .arg(longitude, 0, 'f', 6)
-      .arg(kDefaultZoom);
+      .arg(kDefaultZoom)
+      .arg(domain::navigation::kEarthRadiusMeters, 0, 'f', 1);
 }
 
 } // namespace
@@ -1038,11 +1166,11 @@ void MapWidget::clearAssetGotoTarget(const QString& assetId) {
 }
 
 void MapWidget::setSwarmDestination(const QString& groupId, const QString& label, double latitude,
-                                    double longitude) {
+                                    double longitude, const QStringList& memberAssetIds) {
   if (groupId.isEmpty()) {
     return;
   }
-  upsertReferenceMarker("swarm", groupId, label, latitude, longitude);
+  upsertReferenceMarker("swarm", groupId, label, latitude, longitude, memberAssetIds);
 }
 
 void MapWidget::clearSwarmDestination(const QString& groupId) {
@@ -1109,12 +1237,13 @@ void MapWidget::clearActiveAsset() {
 }
 
 void MapWidget::upsertReferenceMarker(const QString& kind, const QString& id, const QString& label,
-                                      double latitude, double longitude) {
+                                      double latitude, double longitude,
+                                      const QStringList& memberAssetIds) {
   if (kind.isEmpty() || id.isEmpty()) {
     return;
   }
   const QString key = kind + ":" + id;
-  referenceMarkerStates_[key] = {kind, id, label, latitude, longitude};
+  referenceMarkerStates_[key] = {kind, id, label, latitude, longitude, memberAssetIds};
   if (mapReady_) {
     syncReferenceMarker(key);
   }
@@ -1135,12 +1264,17 @@ void MapWidget::syncReferenceMarker(const QString& key) {
     return;
   }
   const auto& state = referenceMarkerStates_[key];
+  QJsonArray memberAssetIds;
+  for (const auto& memberAssetId : state.memberAssetIds) {
+    memberAssetIds.append(memberAssetId);
+  }
   const QString payload =
       QString::fromUtf8(QJsonDocument(QJsonObject{{"kind", state.kind},
                                                   {"id", state.id},
                                                   {"label", state.label},
                                                   {"latitude", state.latitude},
-                                                  {"longitude", state.longitude}})
+                                                  {"longitude", state.longitude},
+                                                  {"memberAssetIds", memberAssetIds}})
                             .toJson(QJsonDocument::Compact));
   runMapScript(QStringLiteral("window.upsertReferenceMarker(%1);").arg(payload));
 }

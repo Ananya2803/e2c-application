@@ -26,7 +26,7 @@ public:
   void clearAssetGotoTarget(const models::AssetLink& asset);
   std::optional<domain::navigation::GeoPoint> assetGotoTarget(const models::AssetLink& asset) const;
   void setSwarmDestination(const QString& groupId, const QString& label, double latitude,
-                           double longitude);
+                           double longitude, const QStringList& memberAssetIds);
   void clearSwarmDestination(const QString& groupId);
   void setMissionDraftWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
   void clearMissionDraftWaypoints();

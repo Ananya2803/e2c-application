@@ -1902,8 +1902,13 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
       return;
     }
     if (mapWorkspacePanel_ != nullptr) {
+      QStringList memberAssetIds;
+      memberAssetIds.reserve(static_cast<qsizetype>(group->memberAssetIds.size()));
+      for (const auto& memberAssetId : group->memberAssetIds) {
+        memberAssetIds.append(QString::fromStdString(memberAssetId));
+      }
       mapWorkspacePanel_->setSwarmDestination(groupId, QString::fromStdString(group->name),
-                                              latitude, longitude);
+                                              latitude, longitude, memberAssetIds);
     }
     refreshSwarmPanel();
     return;

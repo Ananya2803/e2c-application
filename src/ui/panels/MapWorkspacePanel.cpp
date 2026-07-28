@@ -145,12 +145,13 @@ MapWorkspacePanel::assetGotoTarget(const models::AssetLink& asset) const {
 }
 
 void MapWorkspacePanel::setSwarmDestination(const QString& groupId, const QString& label,
-                                            double latitude, double longitude) {
+                                            double latitude, double longitude,
+                                            const QStringList& memberAssetIds) {
   if (mapWidget_ == nullptr || groupId.isEmpty() || !isValidLatitude(latitude) ||
       !isValidLongitude(longitude)) {
     return;
   }
-  mapWidget_->setSwarmDestination(groupId, label, latitude, longitude);
+  mapWidget_->setSwarmDestination(groupId, label, latitude, longitude, memberAssetIds);
 }
 
 void MapWorkspacePanel::clearSwarmDestination(const QString& groupId) {
