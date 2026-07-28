@@ -1051,7 +1051,7 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   QVERIFY(takeoff->isEnabled());
   QVERIFY(land->isEnabled());
   QVERIFY(disarm->isEnabled());
-  QVERIFY(!returnToLaunch->isEnabled());
+  QVERIFY(returnToLaunch->isEnabled());
   QVERIFY(stop->isEnabled());
 
   view.state = e2c::domain::swarm::SwarmRunState::Running;
@@ -1067,6 +1067,7 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   view.state = e2c::domain::swarm::SwarmRunState::Preparing;
   panel.setGroups({view});
   QVERIFY(!land->isEnabled());
+  QVERIFY(returnToLaunch->isEnabled());
   QVERIFY(stop->isEnabled());
 
   view.state = e2c::domain::swarm::SwarmRunState::Completed;

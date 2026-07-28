@@ -1029,17 +1029,15 @@ bool SwarmController::returnToLaunch(const QString& groupId, QString* error) {
     }
     return false;
   }
-  if (value->rollbackGeneration == value->generation) {
+  if (value->rollbackGeneration != 0 && value->rollbackGeneration == value->generation) {
     if (error != nullptr) {
       *error = "Preparation rollback is still landing or disarming swarm members.";
     }
     return false;
   }
-  if (value->state != domain::swarm::SwarmRunState::Running &&
-      value->state != domain::swarm::SwarmRunState::Completed) {
+  if (value->directCommandPending) {
     if (error != nullptr) {
-      *error = "Swarm RTL is available only while the group is running or after it has reached "
-               "its destination.";
+      *error = "Another swarm command is still in progress.";
     }
     return false;
   }

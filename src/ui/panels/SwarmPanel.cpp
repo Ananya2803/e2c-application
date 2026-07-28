@@ -288,8 +288,7 @@ void SwarmPanel::updateButtons() {
   landButton_->setEnabled(isUav && !rollbackActive &&
                           state != domain::swarm::SwarmRunState::Preparing);
   disarmButton_->setEnabled(canIssueStoppedCommand);
-  returnToLaunchButton_->setEnabled(hasGroup && (state == domain::swarm::SwarmRunState::Running ||
-                                                 state == domain::swarm::SwarmRunState::Completed));
+  returnToLaunchButton_->setEnabled(hasGroup && !rollbackActive);
   stopButton_->setEnabled(hasGroup && !rollbackActive);
   retryHoldButton_->setVisible(hasGroup && !groups_[index].error.isEmpty());
 }

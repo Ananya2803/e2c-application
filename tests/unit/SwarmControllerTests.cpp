@@ -78,6 +78,7 @@ private slots:
   void landRejectsWhileAnotherGroupCommandIsPending();
   void missingUavAltitudeDuringRunFaultsCleanly();
   void disconnectedMemberDoesNotTurnCleanStopIntoFault();
+  void returnToLaunchCanStartFromReady();
   void returnToLaunchCommandsEveryMemberAndCanBeHeld();
   void returnToLaunchCanStartAfterDestinationArrival();
   void returnToLaunchCompletesWhenMembersReachHome();
@@ -445,6 +446,29 @@ void SwarmControllerTests::disconnectedMemberDoesNotTurnCleanStopIntoFault() {
   controller.retryHold("group-1");
   QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Ready);
   QVERIFY(controller.lastError("group-1").isEmpty());
+}
+
+void SwarmControllerTests::returnToLaunchCanStartFromReady() {
+  std::array<FakeVehicleCommandApi, 3> apis;
+  std::map<QString, SwarmAssetHandle> assets;
+  for (int index = 0; index < 3; ++index) {
+    apis[index].telemetry = telemetry(12.0, 77.0 + index * 0.0001);
+    const QString id = QString("usv-%1").arg(index + 1);
+    assets[id] = {id, id, "usv", &apis[index]};
+  }
+  SwarmController controller([&assets](const QString& id) -> std::optional<SwarmAssetHandle> {
+    const auto it = assets.find(id);
+    return it != assets.end() ? std::optional(it->second) : std::nullopt;
+  });
+
+  QString error;
+  QVERIFY(controller.createGroup(usvGroup(), &error));
+  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Ready);
+  QVERIFY(controller.returnToLaunch("group-1", &error));
+  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Returning);
+  for (const auto& api : apis) {
+    QCOMPARE(api.lastCommand, QString("setReturnMode"));
+  }
 }
 
 void SwarmControllerTests::returnToLaunchCommandsEveryMemberAndCanBeHeld() {
