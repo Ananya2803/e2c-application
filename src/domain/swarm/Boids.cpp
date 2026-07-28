@@ -79,7 +79,11 @@ bool validConfig(const BoidsConfig& config, double deltaSeconds) {
          config.maximumSpeedMetersPerSecond > 0.0 &&
          std::isfinite(config.maximumAccelerationMetersPerSecondSquared) &&
          config.maximumAccelerationMetersPerSecondSquared > 0.0 &&
-         std::isfinite(config.lookAheadSeconds) && config.lookAheadSeconds > 0.0;
+         std::isfinite(config.destinationCentroidToleranceMeters) &&
+         config.destinationCentroidToleranceMeters > 0.0 &&
+         std::isfinite(config.runningNoProgressTimeoutSeconds) &&
+         config.runningNoProgressTimeoutSeconds > 0.0 && std::isfinite(config.lookAheadSeconds) &&
+         config.lookAheadSeconds > 0.0;
 }
 
 } // namespace
@@ -119,6 +123,7 @@ BoidsConfig defaultUsvBoidsConfig() {
   config.maximumSpeedMetersPerSecond = 3.0;
   config.maximumAccelerationMetersPerSecondSquared = 1.0;
   config.arrivalRadiusMeters = 5.0;
+  config.destinationCentroidToleranceMeters = 1.0;
   return config;
 }
 
@@ -156,6 +161,19 @@ double swarmCentroidDistanceMeters(const std::vector<BoidState>& states,
   return magnitude(projectToLocalMeters(destination, reference));
 }
 
+double swarmMaximumRadiusMeters(const std::vector<BoidState>& states) {
+  if (states.empty()) {
+    return std::numeric_limits<double>::infinity();
+  }
+  const auto reference = referenceForStates(states);
+  double maximumRadius = 0.0;
+  for (const auto& state : states) {
+    maximumRadius =
+        std::max(maximumRadius, magnitude(projectToLocalMeters(state.position, reference)));
+  }
+  return maximumRadius;
+}
+
 std::vector<BoidTarget> computeBoidTargets(const std::vector<BoidState>& states,
                                            const navigation::GeoPoint& destination,
                                            const BoidsConfig& config, double deltaSeconds) {
@@ -174,8 +192,11 @@ std::vector<BoidTarget> computeBoidTargets(const std::vector<BoidState>& states,
   const double centroidDistance = magnitude(destinationLocal);
   const double slowdownRadius =
       std::max(config.arrivalRadiusMeters * 4.0, config.maximumSpeedMetersPerSecond * 5.0);
-  const double speedScale = std::clamp(centroidDistance / slowdownRadius, 0.15, 1.0);
-  const double effectiveMaxSpeed = config.maximumSpeedMetersPerSecond * speedScale;
+  const double speedScale = std::clamp(centroidDistance / slowdownRadius, 0.0, 1.0);
+  const double approachMaxSpeed = config.maximumSpeedMetersPerSecond * speedScale;
+  const double formationMaxSpeed = std::max(
+      approachMaxSpeed, std::min(config.maximumSpeedMetersPerSecond,
+                                 config.maximumAccelerationMetersPerSecondSquared * deltaSeconds));
 
   std::vector<BoidTarget> targets;
   targets.reserve(states.size());
@@ -214,7 +235,7 @@ std::vector<BoidTarget> computeBoidTargets(const std::vector<BoidState>& states,
     Vector2 acceleration;
     if (magnitude(separationDirection) > kTiny) {
       acceleration =
-          multiply(steeringToward(separationDirection, currentVelocity, effectiveMaxSpeed),
+          multiply(steeringToward(separationDirection, currentVelocity, formationMaxSpeed),
                    config.separationWeight);
     }
 
@@ -226,17 +247,25 @@ std::vector<BoidTarget> computeBoidTargets(const std::vector<BoidState>& states,
                                                 config.alignmentWeight));
       acceleration =
           add(acceleration, multiply(steeringToward(subtract(neighborPosition, positions[index]),
-                                                    currentVelocity, effectiveMaxSpeed),
+                                                    currentVelocity, formationMaxSpeed),
                                      config.cohesionWeight));
     }
 
-    acceleration =
-        add(acceleration, multiply(steeringToward(subtract(destinationLocal, positions[index]),
-                                                  currentVelocity, effectiveMaxSpeed),
-                                   config.destinationWeight));
+    if (magnitude(positions[index]) > config.neighborRadiusMeters()) {
+      acceleration = add(acceleration, multiply(steeringToward(multiply(positions[index], -1.0),
+                                                               currentVelocity, formationMaxSpeed),
+                                                config.outlierRecoveryWeight));
+    }
+
+    // Translate the formation toward the destination by steering every member with the same
+    // centroid-to-destination vector. Steering each member directly at the destination would
+    // collapse the formation onto the marker instead of placing the swarm around it.
+    acceleration = add(acceleration,
+                       multiply(steeringToward(destinationLocal, currentVelocity, approachMaxSpeed),
+                                config.destinationWeight));
     acceleration = clampMagnitude(acceleration, config.maximumAccelerationMetersPerSecondSquared);
     const Vector2 desiredVelocity = clampMagnitude(
-        add(currentVelocity, multiply(acceleration, deltaSeconds)), effectiveMaxSpeed);
+        add(currentVelocity, multiply(acceleration, deltaSeconds)), formationMaxSpeed);
     const Vector2 targetLocal =
         add(positions[index], multiply(desiredVelocity, config.lookAheadSeconds));
 

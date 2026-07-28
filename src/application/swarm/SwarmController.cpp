@@ -22,6 +22,8 @@ constexpr auto kReturnModeGracePeriod = std::chrono::seconds(5);
 constexpr auto kReturnNoProgressTimeout = std::chrono::seconds(30);
 constexpr double kAltitudeToleranceMeters = 2.0;
 constexpr int kRequiredStableAltitudeSamples = 3;
+constexpr int kRequiredStableDestinationSamples = 3;
+constexpr double kProgressImprovementMeters = 0.5;
 constexpr double kAirborneAltitudeMeters = 1.0;
 constexpr double kTickSeconds = 0.5;
 
@@ -88,6 +90,10 @@ struct SwarmController::Runtime {
   std::uint64_t rollbackGeneration = 0;
   std::chrono::steady_clock::time_point rollbackDeadline;
   QHash<QString, MotionSample> motionSamples;
+  std::chrono::steady_clock::time_point runningLastProgressAt;
+  std::chrono::steady_clock::time_point lastDestinationSampleAt;
+  double runningBestProgressMetric = std::numeric_limits<double>::infinity();
+  int stableDestinationSamples = 0;
   std::chrono::steady_clock::time_point returningStartedAt;
   std::chrono::steady_clock::time_point returningLastProgressAt;
   double returningBestProgressMetric = std::numeric_limits<double>::infinity();
@@ -839,10 +845,15 @@ void SwarmController::checkPreparation(const std::shared_ptr<Runtime>& value) {
 }
 
 void SwarmController::beginRunning(const std::shared_ptr<Runtime>& value) {
+  const auto now = std::chrono::steady_clock::now();
   value->state = domain::swarm::SwarmRunState::Running;
   value->statusMessage = "Boids guidance is active.";
   value->batchPending = 0;
   value->motionSamples.clear();
+  value->runningLastProgressAt = now;
+  value->lastDestinationSampleAt = {};
+  value->runningBestProgressMetric = std::numeric_limits<double>::infinity();
+  value->stableDestinationSamples = 0;
   notify(value);
   tickRunning(value);
 }
@@ -863,6 +874,7 @@ void SwarmController::tickRunning(const std::shared_ptr<Runtime>& value) {
   members.reserve(value->definition.memberAssetIds.size());
   std::vector<domain::swarm::BoidState> states;
   states.reserve(value->definition.memberAssetIds.size());
+  std::optional<std::chrono::steady_clock::time_point> completeGroupSampleAt;
   for (const auto& assetId : value->definition.memberAssetIds) {
     const QString assetIdString = qString(assetId);
     const auto asset = assetLookup_(assetIdString);
@@ -871,6 +883,9 @@ void SwarmController::tickRunning(const std::shared_ptr<Runtime>& value) {
     if (!asset.has_value() || !telemetry.has_value()) {
       fail(value, error.isEmpty() ? QString("Asset %1 disconnected.").arg(assetIdString) : error);
       return;
+    }
+    if (!completeGroupSampleAt.has_value() || *telemetry->receivedAt < *completeGroupSampleAt) {
+      completeGroupSampleAt = *telemetry->receivedAt;
     }
 
     domain::swarm::Vector2 velocity;
@@ -922,11 +937,58 @@ void SwarmController::tickRunning(const std::shared_ptr<Runtime>& value) {
     members.push_back({*asset});
   }
 
-  if (domain::swarm::swarmCentroidDistanceMeters(states, *value->definition.destination) <=
-      value->definition.config.arrivalRadiusMeters) {
+  const double centroidDistance =
+      domain::swarm::swarmCentroidDistanceMeters(states, *value->definition.destination);
+  const double maximumSwarmRadius = domain::swarm::swarmMaximumRadiusMeters(states);
+  const bool formationRejoined =
+      maximumSwarmRadius <= value->definition.config.neighborRadiusMeters();
+  const bool hasNewCompleteGroupSample =
+      completeGroupSampleAt.has_value() && *completeGroupSampleAt > value->lastDestinationSampleAt;
+  if (hasNewCompleteGroupSample) {
+    value->lastDestinationSampleAt = *completeGroupSampleAt;
+    value->stableDestinationSamples =
+        centroidDistance <= value->definition.config.destinationCentroidToleranceMeters &&
+                formationRejoined
+            ? value->stableDestinationSamples + 1
+            : 0;
+  }
+  if (value->stableDestinationSamples >= kRequiredStableDestinationSamples) {
     hold(value, domain::swarm::SwarmRunState::Completed,
-         "Destination reached. Holding position and altitude.");
+         "Destination reached by swarm centroid. Holding formation position and altitude.");
     return;
+  }
+
+  const double progressMetric =
+      centroidDistance +
+      std::max(0.0, maximumSwarmRadius - value->definition.config.neighborRadiusMeters());
+  if (progressMetric + kProgressImprovementMeters < value->runningBestProgressMetric) {
+    value->runningBestProgressMetric = progressMetric;
+    value->runningLastProgressAt = now;
+  }
+  const double secondsWithoutProgress =
+      std::chrono::duration<double>(now - value->runningLastProgressAt).count();
+  if (secondsWithoutProgress > value->definition.config.runningNoProgressTimeoutSeconds) {
+    fail(value, QString("Swarm centroid made no measurable progress for %1 seconds; "
+                        "holding the group for operator review.")
+                    .arg(value->definition.config.runningNoProgressTimeoutSeconds, 0, 'f', 0));
+    return;
+  }
+
+  QString nextStatus;
+  if (!formationRejoined) {
+    nextStatus = QString("Boids guidance active; rejoining formation outlier (%1 m swarm radius).")
+                     .arg(maximumSwarmRadius, 0, 'f', 1);
+  } else if (centroidDistance <= value->definition.config.destinationCentroidToleranceMeters) {
+    nextStatus = QString("Centering swarm at destination: confirmation sample %1 of %2.")
+                     .arg(value->stableDestinationSamples)
+                     .arg(kRequiredStableDestinationSamples);
+  } else {
+    nextStatus = QString("Boids guidance active; centroid is %1 m from destination.")
+                     .arg(centroidDistance, 0, 'f', 1);
+  }
+  if (value->statusMessage != nextStatus) {
+    value->statusMessage = nextStatus;
+    notify(value);
   }
 
   const auto targets = domain::swarm::computeBoidTargets(states, *value->definition.destination,

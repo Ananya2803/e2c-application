@@ -647,7 +647,9 @@ void MainWindow::setupSwarmControls() {
             manualMapPlotModeEnabled_ = false;
             syncMapInteractionState();
             QMessageBox::information(this, "Select Swarm Destination",
-                                     QString("Click a destination on the map for %1.")
+                                     QString("Click a destination on the map for %1.\n\n"
+                                             "The swarm will place its centroid at this point, "
+                                             "with members distributed around it.")
                                          .arg(QString::fromStdString(group->name)));
           });
   connect(panel, &panels::SwarmPanel::startRequested, this,
@@ -661,7 +663,9 @@ void MainWindow::setupSwarmControls() {
                                    "Set a map destination before starting the swarm.");
               return;
             }
-            QString detail = QString("Destination: %1, %2\nSeparation: %3 m\nMaximum speed: %4 m/s")
+            QString detail = QString("Swarm-centroid destination: %1, %2\n"
+                                     "Members will remain distributed around this point.\n"
+                                     "Separation: %3 m\nMaximum speed: %4 m/s")
                                  .arg(group->destination->latitude, 0, 'f', 5)
                                  .arg(group->destination->longitude, 0, 'f', 5)
                                  .arg(separationMeters, 0, 'f', 1)

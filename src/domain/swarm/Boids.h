@@ -19,11 +19,14 @@ struct BoidsConfig {
   double maximumSpeedMetersPerSecond = 8.0;
   double maximumAccelerationMetersPerSecondSquared = 3.0;
   double arrivalRadiusMeters = 10.0;
+  double destinationCentroidToleranceMeters = 2.0;
+  double runningNoProgressTimeoutSeconds = 30.0;
   double lookAheadSeconds = 2.0;
   double separationWeight = 1.8;
   double alignmentWeight = 1.0;
   double cohesionWeight = 0.8;
   double destinationWeight = 1.2;
+  double outlierRecoveryWeight = 0.6;
 
   double neighborRadiusMeters() const {
     return separationDistanceMeters * 4.0;
@@ -77,6 +80,7 @@ navigation::GeoPoint unprojectFromLocalMeters(const Vector2& local,
 
 double swarmCentroidDistanceMeters(const std::vector<BoidState>& states,
                                    const navigation::GeoPoint& destination);
+double swarmMaximumRadiusMeters(const std::vector<BoidState>& states);
 
 std::vector<BoidTarget> computeBoidTargets(const std::vector<BoidState>& states,
                                            const navigation::GeoPoint& destination,

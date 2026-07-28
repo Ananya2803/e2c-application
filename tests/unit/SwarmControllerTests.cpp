@@ -69,6 +69,8 @@ class SwarmControllerTests : public QObject {
 
 private slots:
   void createsAndRunsHomogeneousGroup();
+  void destinationCompletionRequiresCenteredCentroid();
+  void runningNoProgressFaultsAndHolds();
   void rejectsDuplicateMembership();
   void rejectsStaleTelemetryAtStart();
   void rejectsUnknownArmedState();
@@ -114,6 +116,83 @@ void SwarmControllerTests::createsAndRunsHomogeneousGroup() {
 
   controller.stop("group-1");
   QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Ready);
+  for (const auto& api : apis) {
+    QCOMPARE(api.lastCommand, QString("setHoldMode"));
+  }
+}
+
+void SwarmControllerTests::destinationCompletionRequiresCenteredCentroid() {
+  std::array<FakeVehicleCommandApi, 3> apis;
+  std::map<QString, SwarmAssetHandle> assets;
+  const e2c::domain::navigation::GeoPoint centroid{12.0, 77.0, 0.0};
+  const auto destination = e2c::domain::swarm::unprojectFromLocalMeters({0.0, 5.0}, centroid, 0.0);
+  for (int index = 0; index < 3; ++index) {
+    apis[index].telemetry = telemetry(centroid.latitude, centroid.longitude);
+    const QString id = QString("usv-%1").arg(index + 1);
+    assets[id] = {id, id, "usv", &apis[index]};
+  }
+  SwarmController controller([&assets](const QString& id) -> std::optional<SwarmAssetHandle> {
+    const auto it = assets.find(id);
+    return it != assets.end() ? std::optional(it->second) : std::nullopt;
+  });
+
+  QString error;
+  QVERIFY(controller.createGroup(usvGroup(), &error));
+  QVERIFY(controller.setDestination("group-1", destination, std::nullopt, &error));
+  QVERIFY(controller.start("group-1", &error));
+  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Running);
+
+  for (auto& api : apis) {
+    api.telemetry->latitudeDeg = destination.latitude;
+    api.telemetry->longitudeDeg = destination.longitude;
+    api.telemetry->xVelocityMetersPerSecond = 2.0;
+    api.telemetry->yVelocityMetersPerSecond = 0.0;
+    api.telemetry->receivedAt = std::chrono::steady_clock::now();
+  }
+  QTest::qWait(600);
+  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Running);
+
+  QTimer centeredUpdates;
+  connect(&centeredUpdates, &QTimer::timeout, [&apis]() {
+    for (auto& api : apis) {
+      api.telemetry->receivedAt = std::chrono::steady_clock::now();
+    }
+  });
+  centeredUpdates.start(150);
+  QTRY_COMPARE_WITH_TIMEOUT(controller.state("group-1"),
+                            e2c::domain::swarm::SwarmRunState::Completed, 1500);
+}
+
+void SwarmControllerTests::runningNoProgressFaultsAndHolds() {
+  std::array<FakeVehicleCommandApi, 3> apis;
+  std::map<QString, SwarmAssetHandle> assets;
+  for (int index = 0; index < 3; ++index) {
+    apis[index].telemetry = telemetry(12.0, 77.0 + index * 0.0001);
+    const QString id = QString("usv-%1").arg(index + 1);
+    assets[id] = {id, id, "usv", &apis[index]};
+  }
+  SwarmController controller([&assets](const QString& id) -> std::optional<SwarmAssetHandle> {
+    const auto it = assets.find(id);
+    return it != assets.end() ? std::optional(it->second) : std::nullopt;
+  });
+
+  auto group = usvGroup();
+  group.config.runningNoProgressTimeoutSeconds = 1.0;
+  QString error;
+  QVERIFY(controller.createGroup(group, &error));
+  QVERIFY(controller.setDestination("group-1", {12.01, 77.01, 0.0}, std::nullopt, &error));
+  QVERIFY(controller.start("group-1", &error));
+  QTimer telemetryUpdates;
+  connect(&telemetryUpdates, &QTimer::timeout, [&apis]() {
+    for (auto& api : apis) {
+      api.telemetry->receivedAt = std::chrono::steady_clock::now();
+    }
+  });
+  telemetryUpdates.start(200);
+  QTRY_COMPARE_WITH_TIMEOUT(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Faulted,
+                            2500);
+  telemetryUpdates.stop();
+  QVERIFY(controller.lastError("group-1").contains("no measurable progress"));
   for (const auto& api : apis) {
     QCOMPARE(api.lastCommand, QString("setHoldMode"));
   }
@@ -514,7 +593,16 @@ void SwarmControllerTests::returnToLaunchCanStartAfterDestinationArrival() {
   QVERIFY(controller.createGroup(usvGroup(), &error));
   QVERIFY(controller.setDestination("group-1", {12.0, 77.0001, 0.0}, std::nullopt, &error));
   QVERIFY(controller.start("group-1", &error));
-  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Completed);
+  QTimer telemetryUpdates;
+  connect(&telemetryUpdates, &QTimer::timeout, [&apis]() {
+    for (auto& api : apis) {
+      api.telemetry->receivedAt = std::chrono::steady_clock::now();
+    }
+  });
+  telemetryUpdates.start(150);
+  QTRY_COMPARE_WITH_TIMEOUT(controller.state("group-1"),
+                            e2c::domain::swarm::SwarmRunState::Completed, 1500);
+  telemetryUpdates.stop();
   for (const auto& api : apis) {
     QCOMPARE(api.lastCommand, QString("setHoldMode"));
   }

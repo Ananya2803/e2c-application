@@ -1,4 +1,5 @@
 #include "domain/swarm/Boids.h"
+#include "domain/navigation/GeoMath.h"
 
 #include <QtTest/QtTest>
 
@@ -14,6 +15,10 @@ private slots:
   void projectionRoundTripsAcrossDateLine();
   void separationPushesCoincidentMembersApart();
   void destinationPullsIsolatedMember();
+  void destinationTranslatesFormationWithoutCollapsingOffsets();
+  void destinationAtCentroidDoesNotPullMembersOntoMarker();
+  void outlierBeyondNeighborRadiusSteersBackToFormation();
+  void finalApproachSpeedFallsBelowPreviousMinimumFloor();
   void outputRespectsSpeedLimit();
   void inactiveSeparationDoesNotBrakeMovingMembers();
   void centroidDistanceUsesWrappedLongitude();
@@ -58,6 +63,91 @@ void BoidsTests::destinationPullsIsolatedMember() {
   QCOMPARE(targets.size(), std::size_t{1});
   const auto offset = swarm::projectToLocalMeters(targets.front().location, position);
   QVERIFY(offset.north > 0.0);
+}
+
+void BoidsTests::destinationTranslatesFormationWithoutCollapsingOffsets() {
+  auto config = swarm::defaultUavBoidsConfig();
+  config.separationWeight = 0.0;
+  config.alignmentWeight = 0.0;
+  config.cohesionWeight = 0.0;
+  const navigation::GeoPoint centroid{0.0, 0.0, 20.0};
+  const auto west = swarm::unprojectFromLocalMeters({-20.0, 0.0}, centroid, 20.0);
+  const auto east = swarm::unprojectFromLocalMeters({20.0, 0.0}, centroid, 20.0);
+  const auto destination = swarm::unprojectFromLocalMeters({0.0, 100.0}, centroid, 20.0);
+  const std::vector<swarm::BoidState> states = {
+      {"west", west, {}},
+      {"east", east, {}},
+  };
+
+  const auto targets = swarm::computeBoidTargets(states, destination, config, 0.5);
+  QCOMPARE(targets.size(), std::size_t{2});
+  const auto westMovement = swarm::projectToLocalMeters(targets[0].location, west);
+  const auto eastMovement = swarm::projectToLocalMeters(targets[1].location, east);
+
+  QVERIFY(westMovement.north > 0.0);
+  QVERIFY(eastMovement.north > 0.0);
+  QVERIFY(std::abs(westMovement.east) < 1e-6);
+  QVERIFY(std::abs(eastMovement.east) < 1e-6);
+  QVERIFY(std::abs(westMovement.north - eastMovement.north) < 1e-6);
+}
+
+void BoidsTests::destinationAtCentroidDoesNotPullMembersOntoMarker() {
+  auto config = swarm::defaultUavBoidsConfig();
+  config.separationWeight = 0.0;
+  config.alignmentWeight = 0.0;
+  config.cohesionWeight = 0.0;
+  const navigation::GeoPoint destination{0.0, 0.0, 20.0};
+  const auto west = swarm::unprojectFromLocalMeters({-20.0, 0.0}, destination, 20.0);
+  const auto east = swarm::unprojectFromLocalMeters({20.0, 0.0}, destination, 20.0);
+  const std::vector<swarm::BoidState> states = {
+      {"west", west, {}},
+      {"east", east, {}},
+  };
+
+  const auto targets = swarm::computeBoidTargets(states, destination, config, 0.5);
+  QCOMPARE(targets.size(), std::size_t{2});
+  QVERIFY(navigation::distanceMeters(targets[0].location, west) < 1e-6);
+  QVERIFY(navigation::distanceMeters(targets[1].location, east) < 1e-6);
+}
+
+void BoidsTests::outlierBeyondNeighborRadiusSteersBackToFormation() {
+  auto config = swarm::defaultUavBoidsConfig();
+  config.separationWeight = 0.0;
+  config.alignmentWeight = 0.0;
+  config.cohesionWeight = 0.0;
+  config.destinationWeight = 0.0;
+  const navigation::GeoPoint origin{0.0, 0.0, 20.0};
+  const auto outlier = swarm::unprojectFromLocalMeters({120.0, 0.0}, origin, 20.0);
+  const auto centroid = swarm::unprojectFromLocalMeters({40.0, 0.0}, origin, 20.0);
+  const std::vector<swarm::BoidState> states = {
+      {"a", origin, {}},
+      {"b", origin, {}},
+      {"outlier", outlier, {}},
+  };
+
+  QVERIFY(swarm::swarmMaximumRadiusMeters(states) > config.neighborRadiusMeters());
+  const auto targets = swarm::computeBoidTargets(states, centroid, config, 0.5);
+  QCOMPARE(targets.size(), std::size_t{3});
+  const auto outlierMovement = swarm::projectToLocalMeters(targets[2].location, outlier);
+
+  QVERIFY(outlierMovement.east < 0.0);
+  QVERIFY(std::abs(outlierMovement.north) < 1e-6);
+}
+
+void BoidsTests::finalApproachSpeedFallsBelowPreviousMinimumFloor() {
+  auto config = swarm::defaultUavBoidsConfig();
+  config.maximumSpeedMetersPerSecond = 20.0;
+  const navigation::GeoPoint position{0.0, 0.0, 20.0};
+  const auto destination = swarm::unprojectFromLocalMeters({0.0, 1.0}, position, 20.0);
+
+  const auto targets =
+      swarm::computeBoidTargets({{"solo", position, {}}}, destination, config, 0.5);
+  QCOMPARE(targets.size(), std::size_t{1});
+  const double targetSpeed =
+      navigation::distanceMeters(position, targets.front().location) / config.lookAheadSeconds;
+
+  QVERIFY(targetSpeed > 0.0);
+  QVERIFY(targetSpeed <= 0.21);
 }
 
 void BoidsTests::outputRespectsSpeedLimit() {
