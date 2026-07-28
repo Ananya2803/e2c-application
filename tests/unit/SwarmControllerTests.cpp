@@ -73,10 +73,10 @@ private slots:
   void rejectsStaleTelemetryAtStart();
   void rejectsUnknownArmedState();
   void commandRejectionFaultsAndHoldsGroup();
-  void preparesUavGroupAtCommonMslAltitude();
+  void preparesUavGroupAtCommonRelativeAltitude();
   void groupTakeoffHoldsAltitudeAndGroupCommandsCoverFlightLifecycle();
   void landRejectsWhileAnotherGroupCommandIsPending();
-  void missingUavAltitudeDuringRunFaultsCleanly();
+  void uavRunDoesNotDependOnHomeMslAltitude();
   void disconnectedMemberDoesNotTurnCleanStopIntoFault();
   void returnToLaunchCanStartFromReady();
   void returnToLaunchCommandsEveryMemberAndCanBeHeld();
@@ -86,7 +86,7 @@ private slots:
   void returnToLaunchUnavailableMemberFaultsAndHolds();
   void retryHoldRestoresRequestedCleanState();
   void retryHoldDoesNotAbandonPreparationRollback();
-  void altitudeFallbacksMatchManualNavigation();
+  void telemetryAltitudeFallbacks();
 };
 
 void SwarmControllerTests::createsAndRunsHomogeneousGroup() {
@@ -207,7 +207,7 @@ void SwarmControllerTests::commandRejectionFaultsAndHoldsGroup() {
   QVERIFY(!controller.lastError("group-1").isEmpty());
 }
 
-void SwarmControllerTests::preparesUavGroupAtCommonMslAltitude() {
+void SwarmControllerTests::preparesUavGroupAtCommonRelativeAltitude() {
   std::array<FakeVehicleCommandApi, 3> apis;
   std::map<QString, SwarmAssetHandle> assets;
   for (int index = 0; index < 3; ++index) {
@@ -232,16 +232,17 @@ void SwarmControllerTests::preparesUavGroupAtCommonMslAltitude() {
   group.config = e2c::domain::swarm::defaultUavBoidsConfig();
   QString error;
   QVERIFY(controller.createGroup(group, &error));
-  QVERIFY(controller.setDestination("air-group", {12.01, 77.01, 0.0}, 120.0, &error));
+  QVERIFY(controller.setDestination("air-group", {12.01, 77.01, 0.0}, 10.0, &error));
   QVERIFY(controller.start("air-group", &error));
   QCOMPARE(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Preparing);
   for (const auto& api : apis) {
-    QCOMPARE(api.lastAltitudeMeters, 20.0);
+    QCOMPARE(api.lastAltitudeMeters, 10.0);
   }
 
   QTimer telemetryUpdates;
   connect(&telemetryUpdates, &QTimer::timeout, [&apis]() {
     for (auto& api : apis) {
+      api.telemetry->relativeAltitudeMeters = 10.0;
       api.telemetry->receivedAt = std::chrono::steady_clock::now();
     }
   });
@@ -283,7 +284,7 @@ void SwarmControllerTests::groupTakeoffHoldsAltitudeAndGroupCommandsCoverFlightL
     api.telemetry->receivedAt = std::chrono::steady_clock::now();
   }
 
-  QVERIFY(controller.takeoff("air-group", 120.0, &error));
+  QVERIFY(controller.takeoff("air-group", 20.0, &error));
   QCOMPARE(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Preparing);
   for (const auto& api : apis) {
     QCOMPARE(api.lastCommand, QString("takeoff"));
@@ -309,7 +310,7 @@ void SwarmControllerTests::groupTakeoffHoldsAltitudeAndGroupCommandsCoverFlightL
   }
   QVERIFY(controller.statusMessage("air-group").contains("Takeoff altitude reached"));
 
-  QVERIFY(controller.setDestination("air-group", {12.0, 77.0001, 0.0}, 120.0, &error));
+  QVERIFY(controller.setDestination("air-group", {12.0, 77.0001, 0.0}, 20.0, &error));
   QVERIFY(controller.start("air-group", &error));
   telemetryUpdates.start(200);
   QTRY_COMPARE_WITH_TIMEOUT(controller.state("air-group"),
@@ -370,13 +371,13 @@ void SwarmControllerTests::landRejectsWhileAnotherGroupCommandIsPending() {
   QCOMPARE(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Ready);
 }
 
-void SwarmControllerTests::missingUavAltitudeDuringRunFaultsCleanly() {
+void SwarmControllerTests::uavRunDoesNotDependOnHomeMslAltitude() {
   std::array<FakeVehicleCommandApi, 3> apis;
   std::map<QString, SwarmAssetHandle> assets;
   for (int index = 0; index < 3; ++index) {
     auto value = telemetry(12.0, 77.0 + index * 0.0001);
-    value.homeAltitudeMeters = 100.0;
-    value.absoluteAltitudeMeters = 120.0;
+    value.homeAltitudeMeters.reset();
+    value.absoluteAltitudeMeters.reset();
     value.relativeAltitudeMeters = 20.0;
     apis[index].telemetry = value;
     const QString id = QString("uav-%1").arg(index + 1);
@@ -394,7 +395,7 @@ void SwarmControllerTests::missingUavAltitudeDuringRunFaultsCleanly() {
   group.memberAssetIds = {"uav-1", "uav-2", "uav-3"};
   QString error;
   QVERIFY(controller.createGroup(group, &error));
-  QVERIFY(controller.setDestination("air-group", {12.01, 77.01, 0.0}, 120.0, &error));
+  QVERIFY(controller.setDestination("air-group", {12.01, 77.01, 0.0}, 20.0, &error));
   QVERIFY(controller.start("air-group", &error));
 
   QTimer telemetryUpdates;
@@ -406,14 +407,9 @@ void SwarmControllerTests::missingUavAltitudeDuringRunFaultsCleanly() {
   telemetryUpdates.start(300);
   QTRY_COMPARE_WITH_TIMEOUT(controller.state("air-group"),
                             e2c::domain::swarm::SwarmRunState::Running, 2500);
+  QTest::qWait(700);
+  QCOMPARE(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Running);
   telemetryUpdates.stop();
-
-  apis[0].telemetry->homeAltitudeMeters.reset();
-  apis[0].telemetry->absoluteAltitudeMeters.reset();
-  apis[0].telemetry->receivedAt = std::chrono::steady_clock::now();
-  QTRY_COMPARE_WITH_TIMEOUT(controller.state("air-group"),
-                            e2c::domain::swarm::SwarmRunState::Faulted, 1000);
-  QVERIFY(controller.lastError("air-group").contains("Home altitude"));
   for (const auto& api : apis) {
     QCOMPARE(api.lastCommand, QString("gotoLocation"));
     QCOMPARE(api.lastTarget.altitudeMeters, 20.0);
@@ -662,7 +658,7 @@ void SwarmControllerTests::retryHoldDoesNotAbandonPreparationRollback() {
   group.memberAssetIds = {"uav-1", "uav-2", "uav-3"};
   QString error;
   QVERIFY(controller.createGroup(group, &error));
-  QVERIFY(controller.setDestination("air-group", {12.01, 77.01, 0.0}, 120.0, &error));
+  QVERIFY(controller.setDestination("air-group", {12.01, 77.01, 0.0}, 20.0, &error));
   QVERIFY(controller.start("air-group", &error));
   QCOMPARE(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Preparing);
 
@@ -695,7 +691,7 @@ void SwarmControllerTests::retryHoldDoesNotAbandonPreparationRollback() {
   }
 }
 
-void SwarmControllerTests::altitudeFallbacksMatchManualNavigation() {
+void SwarmControllerTests::telemetryAltitudeFallbacks() {
   auto value = telemetry(12.0, 77.0);
   value.homeAltitudeMeters.reset();
   value.absoluteAltitudeMeters = 124.0;
@@ -703,8 +699,6 @@ void SwarmControllerTests::altitudeFallbacksMatchManualNavigation() {
 
   QCOMPARE(e2c::application::vehicle::mslAltitudeMeters(value), std::optional(124.0));
   QCOMPARE(e2c::application::vehicle::relativeAltitudeMeters(value), std::optional(24.0));
-  QCOMPARE(e2c::application::vehicle::homeMslAltitudeMeters(value), std::optional(100.0));
-  QCOMPARE(e2c::application::vehicle::relativeAltitudeForMsl(value, 135.0), std::optional(35.0));
 }
 
 QTEST_MAIN(SwarmControllerTests)

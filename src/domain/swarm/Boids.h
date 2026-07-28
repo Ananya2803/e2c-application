@@ -52,7 +52,7 @@ struct SwarmDefinition {
   std::vector<std::string> memberAssetIds;
   BoidsConfig config;
   std::optional<navigation::GeoPoint> destination;
-  std::optional<double> commonAltitudeMslMeters;
+  std::optional<double> commonRelativeAltitudeMeters;
 };
 
 struct BoidState {

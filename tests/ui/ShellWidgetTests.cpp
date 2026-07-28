@@ -1016,7 +1016,7 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   view.definition.memberAssetIds = {"a", "b", "c"};
   view.definition.config = e2c::domain::swarm::defaultUavBoidsConfig();
   view.definition.destination = e2c::domain::navigation::GeoPoint{12.0, 77.0, 0.0};
-  view.definition.commonAltitudeMslMeters = 125.0;
+  view.definition.commonRelativeAltitudeMeters = 10.0;
   view.status = "Destination reached. Holding position and altitude.";
   view.memberLabels = {"A — connected", "B — connected", "C — connected"};
   panel.setGroups({view});
@@ -1024,7 +1024,7 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   auto* memberList = panel.findChild<QListWidget*>("swarmMemberList");
   auto* status = panel.findChild<QLabel*>("swarmStatusLabel");
   auto* separation = panel.findChild<QDoubleSpinBox*>("swarmSeparationSpin");
-  auto* altitude = panel.findChild<QDoubleSpinBox*>("swarmAltitudeMslSpin");
+  auto* altitude = panel.findChild<QDoubleSpinBox*>("swarmRelativeAltitudeSpin");
   auto* start = panel.findChild<QPushButton*>("startSwarmButton");
   auto* arm = panel.findChild<QPushButton*>("armSwarmButton");
   auto* takeoff = panel.findChild<QPushButton*>("takeoffSwarmButton");
@@ -1045,7 +1045,9 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   QVERIFY(stop != nullptr);
   QCOMPARE(memberList->count(), 3);
   QCOMPARE(separation->value(), 15.0);
-  QCOMPARE(altitude->value(), 125.0);
+  QCOMPARE(altitude->value(), 10.0);
+  QCOMPARE(altitude->minimum(), 10.0);
+  QCOMPARE(altitude->suffix(), QString(" m"));
   QVERIFY(start->isEnabled());
   QVERIFY(arm->isEnabled());
   QVERIFY(takeoff->isEnabled());

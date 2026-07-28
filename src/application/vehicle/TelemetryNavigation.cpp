@@ -32,24 +32,4 @@ std::optional<double> relativeAltitudeMeters(const TelemetrySnapshot& telemetry)
   return std::nullopt;
 }
 
-std::optional<double> homeMslAltitudeMeters(const TelemetrySnapshot& telemetry) {
-  if (finite(telemetry.homeAltitudeMeters)) {
-    return telemetry.homeAltitudeMeters;
-  }
-  if (finite(telemetry.absoluteAltitudeMeters) && finite(telemetry.relativeAltitudeMeters)) {
-    return *telemetry.absoluteAltitudeMeters - *telemetry.relativeAltitudeMeters;
-  }
-  return std::nullopt;
-}
-
-std::optional<double> relativeAltitudeForMsl(const TelemetrySnapshot& telemetry,
-                                             double targetMslAltitudeMeters) {
-  if (!std::isfinite(targetMslAltitudeMeters)) {
-    return std::nullopt;
-  }
-  const auto homeAltitude = homeMslAltitudeMeters(telemetry);
-  return homeAltitude.has_value() ? std::optional(targetMslAltitudeMeters - *homeAltitude)
-                                  : std::nullopt;
-}
-
 } // namespace e2c::application::vehicle

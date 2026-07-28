@@ -88,7 +88,7 @@ private:
     MapSelectionKind kind = MapSelectionKind::None;
     std::optional<models::AssetLink> asset;
     QString swarmGroupId;
-    std::optional<double> swarmAltitudeMslMeters;
+    std::optional<double> swarmRelativeAltitudeMeters;
     bool restoreMissionPlotMode = false;
   };
 

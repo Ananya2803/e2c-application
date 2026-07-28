@@ -226,7 +226,7 @@ bool SwarmController::updateConfiguration(const QString& groupId, double separat
 
 bool SwarmController::setDestination(const QString& groupId,
                                      const domain::navigation::GeoPoint& destination,
-                                     std::optional<double> commonAltitudeMslMeters,
+                                     std::optional<double> commonRelativeAltitudeMeters,
                                      QString* error) {
   const auto value = runtime(groupId);
   if (value == nullptr || domain::swarm::isActiveSwarmState(value->state)) {
@@ -244,16 +244,25 @@ bool SwarmController::setDestination(const QString& groupId,
     }
     return false;
   }
-  if (value->definition.assetTypeId == "uav" &&
-      (!commonAltitudeMslMeters.has_value() || !std::isfinite(*commonAltitudeMslMeters))) {
-    if (error != nullptr) {
-      *error = "Enter a common MSL altitude for the UAV swarm.";
+  if (value->definition.assetTypeId == "uav") {
+    if (!commonRelativeAltitudeMeters.has_value() ||
+        !std::isfinite(*commonRelativeAltitudeMeters)) {
+      if (error != nullptr) {
+        *error = "Enter a valid altitude above home for the UAV swarm.";
+      }
+      return false;
     }
-    return false;
+    if (*commonRelativeAltitudeMeters < domain::swarm::kMinimumUavRelativeAltitudeMeters) {
+      if (error != nullptr) {
+        *error = QString("Swarm altitude must be at least %1 m above home.")
+                     .arg(domain::swarm::kMinimumUavRelativeAltitudeMeters, 0, 'f', 0);
+      }
+      return false;
+    }
   }
 
   value->definition.destination = destination;
-  value->definition.commonAltitudeMslMeters = commonAltitudeMslMeters;
+  value->definition.commonRelativeAltitudeMeters = commonRelativeAltitudeMeters;
   value->state = domain::swarm::SwarmRunState::Ready;
   value->statusMessage = "Destination configured.";
   value->lastError.clear();
@@ -380,17 +389,20 @@ bool SwarmController::validateStart(const Runtime& value, QString* error) const 
       return false;
     }
     if (value.definition.assetTypeId == "uav") {
-      const auto homeAltitude = vehicle::homeMslAltitudeMeters(*telemetry);
-      if (!value.definition.commonAltitudeMslMeters.has_value() || !homeAltitude.has_value()) {
+      if (!value.definition.commonRelativeAltitudeMeters.has_value() ||
+          !std::isfinite(*value.definition.commonRelativeAltitudeMeters) ||
+          *value.definition.commonRelativeAltitudeMeters <
+              domain::swarm::kMinimumUavRelativeAltitudeMeters) {
         if (error != nullptr) {
-          *error = "Every UAV requires a valid home MSL altitude.";
+          *error = QString("Swarm altitude must be at least %1 m above home.")
+                       .arg(domain::swarm::kMinimumUavRelativeAltitudeMeters, 0, 'f', 0);
         }
         return false;
       }
-      if (*value.definition.commonAltitudeMslMeters - *homeAltitude <
-          domain::swarm::kMinimumUavRelativeAltitudeMeters) {
+      const auto relativeAltitude = vehicle::relativeAltitudeMeters(*telemetry);
+      if (!relativeAltitude.has_value() || !std::isfinite(*relativeAltitude)) {
         if (error != nullptr) {
-          *error = "The common MSL altitude must be at least 10 m above every member's home.";
+          *error = QString("Relative altitude for %1 is unavailable.").arg(assetIdString);
         }
         return false;
       }
@@ -470,7 +482,7 @@ bool SwarmController::arm(const QString& groupId, QString* error) {
       domain::swarm::SwarmRunState::Ready, error);
 }
 
-bool SwarmController::takeoff(const QString& groupId, double commonAltitudeMslMeters,
+bool SwarmController::takeoff(const QString& groupId, double commonRelativeAltitudeMeters,
                               QString* error) {
   const auto value = runtime(groupId);
   if (value == nullptr) {
@@ -491,9 +503,11 @@ bool SwarmController::takeoff(const QString& groupId, double commonAltitudeMslMe
     }
     return false;
   }
-  if (!std::isfinite(commonAltitudeMslMeters)) {
+  if (!std::isfinite(commonRelativeAltitudeMeters) ||
+      commonRelativeAltitudeMeters < domain::swarm::kMinimumUavRelativeAltitudeMeters) {
     if (error != nullptr) {
-      *error = "Enter a valid common MSL altitude.";
+      *error = QString("Swarm altitude must be at least %1 m above home.")
+                   .arg(domain::swarm::kMinimumUavRelativeAltitudeMeters, 0, 'f', 0);
     }
     return false;
   }
@@ -513,23 +527,16 @@ bool SwarmController::takeoff(const QString& groupId, double commonAltitudeMslMe
       }
       return false;
     }
-    const auto homeAltitude = vehicle::homeMslAltitudeMeters(*telemetry);
-    if (!homeAltitude.has_value()) {
+    const auto relativeAltitude = vehicle::relativeAltitudeMeters(*telemetry);
+    if (!relativeAltitude.has_value() || !std::isfinite(*relativeAltitude)) {
       if (error != nullptr) {
-        *error = QString("Home altitude for %1 is unavailable.").arg(qString(assetId));
-      }
-      return false;
-    }
-    if (commonAltitudeMslMeters - *homeAltitude <
-        domain::swarm::kMinimumUavRelativeAltitudeMeters) {
-      if (error != nullptr) {
-        *error = "The common MSL altitude must be at least 10 m above every member's home.";
+        *error = QString("Relative altitude for %1 is unavailable.").arg(qString(assetId));
       }
       return false;
     }
   }
 
-  value->definition.commonAltitudeMslMeters = commonAltitudeMslMeters;
+  value->definition.commonRelativeAltitudeMeters = commonRelativeAltitudeMeters;
   ++value->generation;
   value->state = domain::swarm::SwarmRunState::Preparing;
   value->statusMessage = "Arming members and climbing to the common altitude.";
@@ -645,7 +652,7 @@ bool SwarmController::disarm(const QString& groupId, QString* error) {
 bool SwarmController::configureAndStart(const QString& groupId, double separationMeters,
                                         double maximumSpeedMetersPerSecond,
                                         const domain::navigation::GeoPoint& destination,
-                                        std::optional<double> commonAltitudeMslMeters,
+                                        std::optional<double> commonRelativeAltitudeMeters,
                                         QString* error) {
   const auto value = runtime(groupId);
   if (value == nullptr || domain::swarm::isActiveSwarmState(value->state)) {
@@ -658,7 +665,7 @@ bool SwarmController::configureAndStart(const QString& groupId, double separatio
 
   const auto previousDefinition = value->definition;
   if (!updateConfiguration(groupId, separationMeters, maximumSpeedMetersPerSecond, error) ||
-      !setDestination(groupId, destination, commonAltitudeMslMeters, error) ||
+      !setDestination(groupId, destination, commonRelativeAltitudeMeters, error) ||
       !start(groupId, error)) {
     value->definition = previousDefinition;
     notify(value);
@@ -738,11 +745,7 @@ void SwarmController::beginAltitudeStage(const std::shared_ptr<Runtime>& value) 
     const auto asset = assetLookup_(assetIdString);
     QString error;
     const auto telemetry = asset.has_value() ? freshTelemetry(*asset, &error) : std::nullopt;
-    const auto relativeTarget =
-        telemetry.has_value() && value->definition.commonAltitudeMslMeters.has_value()
-            ? vehicle::relativeAltitudeForMsl(*telemetry,
-                                              *value->definition.commonAltitudeMslMeters)
-            : std::nullopt;
+    const auto relativeTarget = value->definition.commonRelativeAltitudeMeters;
     const auto currentRelative =
         telemetry.has_value() ? vehicle::relativeAltitudeMeters(*telemetry) : std::nullopt;
     if (!asset.has_value() || !telemetry.has_value() || !relativeTarget.has_value() ||
@@ -805,7 +808,7 @@ void SwarmController::checkPreparation(const std::shared_ptr<Runtime>& value) {
     QString error;
     const auto telemetry = freshTelemetry(assetIdString, &error);
     const auto altitude =
-        telemetry.has_value() ? vehicle::mslAltitudeMeters(*telemetry) : std::nullopt;
+        telemetry.has_value() ? vehicle::relativeAltitudeMeters(*telemetry) : std::nullopt;
     if (!telemetry.has_value() || !altitude.has_value()) {
       beginPreparationRollback(value,
                                error.isEmpty() ? "UAV altitude telemetry is unavailable." : error);
@@ -816,7 +819,7 @@ void SwarmController::checkPreparation(const std::shared_ptr<Runtime>& value) {
                              receivedAt > value->lastAltitudeSamples.value(assetIdString);
     if (isNewSample) {
       value->lastAltitudeSamples[assetIdString] = receivedAt;
-      if (std::abs(*altitude - *value->definition.commonAltitudeMslMeters) <=
+      if (std::abs(*altitude - *value->definition.commonRelativeAltitudeMeters) <=
           kAltitudeToleranceMeters) {
         value->altitudeStableSamples[assetIdString] += 1;
       } else {
@@ -907,15 +910,12 @@ void SwarmController::tickRunning(const std::shared_ptr<Runtime>& value) {
 
     double targetAltitude = 0.0;
     if (value->definition.assetTypeId == "uav") {
-      const auto relativeTarget = value->definition.commonAltitudeMslMeters.has_value()
-                                      ? vehicle::relativeAltitudeForMsl(
-                                            *telemetry, *value->definition.commonAltitudeMslMeters)
-                                      : std::nullopt;
-      if (!relativeTarget.has_value()) {
-        fail(value, QString("Home altitude for %1 became unavailable.").arg(assetLabel(*asset)));
+      if (!value->definition.commonRelativeAltitudeMeters.has_value() ||
+          !std::isfinite(*value->definition.commonRelativeAltitudeMeters)) {
+        fail(value, "The configured relative swarm altitude is unavailable.");
         return;
       }
-      targetAltitude = *relativeTarget;
+      targetAltitude = *value->definition.commonRelativeAltitudeMeters;
     }
     states.push_back(
         {assetId, {*telemetry->latitudeDeg, *telemetry->longitudeDeg, targetAltitude}, velocity});
@@ -1243,12 +1243,8 @@ void SwarmController::hold(const std::shared_ptr<Runtime>& value,
       const auto telemetry = asset->api->latestTelemetry();
       if (telemetry.has_value() && validPosition(*telemetry)) {
         auto relativeAltitude = vehicle::relativeAltitudeMeters(*telemetry);
-        if (value->definition.commonAltitudeMslMeters.has_value()) {
-          if (const auto configuredAltitude = vehicle::relativeAltitudeForMsl(
-                  *telemetry, *value->definition.commonAltitudeMslMeters);
-              configuredAltitude.has_value()) {
-            relativeAltitude = configuredAltitude;
-          }
+        if (value->definition.commonRelativeAltitudeMeters.has_value()) {
+          relativeAltitude = value->definition.commonRelativeAltitudeMeters;
         }
         if (relativeAltitude.has_value() && std::isfinite(*relativeAltitude)) {
           altitudeHoldTarget = domain::navigation::GeoPoint{

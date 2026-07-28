@@ -72,13 +72,17 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   altitudeRow_ = new QWidget(this);
   auto* altitudeLayout = new QHBoxLayout(altitudeRow_);
   altitudeLayout->setContentsMargins(0, 0, 0, 0);
-  altitudeMslSpin_ = new QDoubleSpinBox(altitudeRow_);
-  altitudeMslSpin_->setObjectName("swarmAltitudeMslSpin");
-  altitudeMslSpin_->setRange(-400.0, 10000.0);
-  altitudeMslSpin_->setSuffix(" m MSL");
-  altitudeMslSpin_->setDecimals(1);
-  altitudeLayout->addWidget(altitudeMslSpin_);
-  form->addRow("Common altitude", altitudeRow_);
+  relativeAltitudeSpin_ = new QDoubleSpinBox(altitudeRow_);
+  relativeAltitudeSpin_->setObjectName("swarmRelativeAltitudeSpin");
+  relativeAltitudeSpin_->setRange(domain::swarm::kMinimumUavRelativeAltitudeMeters, 1000.0);
+  relativeAltitudeSpin_->setValue(domain::swarm::kMinimumUavRelativeAltitudeMeters);
+  relativeAltitudeSpin_->setSuffix(" m");
+  relativeAltitudeSpin_->setDecimals(1);
+  relativeAltitudeSpin_->setToolTip(
+      "Altitude above each UAV's own home position. Entering 10 m aligns every member to 10 m "
+      "relative altitude.");
+  altitudeLayout->addWidget(relativeAltitudeSpin_);
+  form->addRow("Altitude above home", altitudeRow_);
   layout->addLayout(form);
 
   auto* firstActions = new QHBoxLayout;
@@ -95,8 +99,9 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
 
   destinationButton_ = new QPushButton("Set Destination on Map", this);
   destinationButton_->setObjectName("setSwarmDestinationButton");
-  connect(destinationButton_, &QPushButton::clicked, this,
-          [this]() { emit setDestinationRequested(selectedGroupId(), commonAltitudeMslMeters()); });
+  connect(destinationButton_, &QPushButton::clicked, this, [this]() {
+    emit setDestinationRequested(selectedGroupId(), commonRelativeAltitudeMeters());
+  });
   layout->addWidget(destinationButton_);
 
   auto* flightActions = new QHBoxLayout;
@@ -111,7 +116,7 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   connect(armButton_, &QPushButton::clicked, this,
           [this]() { emit armRequested(selectedGroupId()); });
   connect(takeoffButton_, &QPushButton::clicked, this,
-          [this]() { emit takeoffRequested(selectedGroupId(), altitudeMslSpin_->value()); });
+          [this]() { emit takeoffRequested(selectedGroupId(), relativeAltitudeSpin_->value()); });
   connect(landButton_, &QPushButton::clicked, this,
           [this]() { emit landRequested(selectedGroupId()); });
   connect(disarmButton_, &QPushButton::clicked, this,
@@ -134,7 +139,7 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   stopButton_->setObjectName("stopSwarmButton");
   connect(startButton_, &QPushButton::clicked, this, [this]() {
     emit startRequested(selectedGroupId(), separationSpin_->value(), maximumSpeedSpin_->value(),
-                        commonAltitudeMslMeters());
+                        commonRelativeAltitudeMeters());
   });
   connect(returnToLaunchButton_, &QPushButton::clicked, this,
           [this]() { emit returnToLaunchRequested(selectedGroupId()); });
@@ -185,13 +190,13 @@ QString SwarmPanel::selectedGroupId() const {
   return groupCombo_ != nullptr ? groupCombo_->currentData().toString() : QString();
 }
 
-std::optional<double> SwarmPanel::commonAltitudeMslMeters() const {
+std::optional<double> SwarmPanel::commonRelativeAltitudeMeters() const {
   const int index = groupCombo_->currentIndex();
   if (index < 0 || index >= static_cast<int>(groups_.size()) ||
       groups_[index].definition.assetTypeId != "uav") {
     return std::nullopt;
   }
-  return altitudeMslSpin_->value();
+  return relativeAltitudeSpin_->value();
 }
 
 void SwarmPanel::refreshSelectedGroup() {
@@ -207,7 +212,7 @@ void SwarmPanel::refreshSelectedGroup() {
     loadedGroupId_.clear();
     loadedSeparationMeters_.reset();
     loadedMaximumSpeedMetersPerSecond_.reset();
-    loadedAltitudeMslMeters_.reset();
+    loadedRelativeAltitudeMeters_.reset();
     updateButtons();
     return;
   }
@@ -256,8 +261,10 @@ void SwarmPanel::refreshSelectedGroup() {
   const bool isUav = view.definition.assetTypeId == "uav";
   altitudeRow_->setVisible(isUav);
   if (isUav) {
-    loadSpinValue(altitudeMslSpin_, view.definition.commonAltitudeMslMeters.value_or(0.0),
-                  loadedAltitudeMslMeters_);
+    loadSpinValue(relativeAltitudeSpin_,
+                  view.definition.commonRelativeAltitudeMeters.value_or(
+                      domain::swarm::kMinimumUavRelativeAltitudeMeters),
+                  loadedRelativeAltitudeMeters_);
   }
   loadedGroupId_ = groupId;
   updateButtons();
@@ -278,7 +285,7 @@ void SwarmPanel::updateButtons() {
   destinationButton_->setEnabled(hasGroup && !active);
   separationSpin_->setEnabled(hasGroup && !active);
   maximumSpeedSpin_->setEnabled(hasGroup && !active);
-  altitudeMslSpin_->setEnabled(hasGroup && !active);
+  relativeAltitudeSpin_->setEnabled(hasGroup && !active);
   startButton_->setEnabled(hasGroup && !active &&
                            groups_[index].definition.destination.has_value());
   armButton_->setEnabled(canIssueStoppedCommand);

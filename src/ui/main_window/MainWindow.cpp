@@ -634,7 +634,7 @@ void MainWindow::setupSwarmControls() {
     refreshSwarmPanel();
   });
   connect(panel, &panels::SwarmPanel::setDestinationRequested, this,
-          [this](const QString& groupId, std::optional<double> altitudeMslMeters) {
+          [this](const QString& groupId, std::optional<double> relativeAltitudeMeters) {
             const auto group = swarmController_->group(groupId);
             if (!group.has_value() || mapWorkspacePanel_ == nullptr) {
               return;
@@ -642,7 +642,7 @@ void MainWindow::setupSwarmControls() {
             PendingMapSelection selection;
             selection.kind = MapSelectionKind::SwarmDestination;
             selection.swarmGroupId = groupId;
-            selection.swarmAltitudeMslMeters = altitudeMslMeters;
+            selection.swarmRelativeAltitudeMeters = relativeAltitudeMeters;
             armMapSelection(std::move(selection));
             manualMapPlotModeEnabled_ = false;
             syncMapInteractionState();
@@ -650,37 +650,38 @@ void MainWindow::setupSwarmControls() {
                                      QString("Click a destination on the map for %1.")
                                          .arg(QString::fromStdString(group->name)));
           });
-  connect(
-      panel, &panels::SwarmPanel::startRequested, this,
-      [this, confirmGroupCommand](const QString& groupId, double separationMeters,
-                                  double maximumSpeed, std::optional<double> altitudeMslMeters) {
-        QString error;
-        auto group = swarmController_->group(groupId);
-        if (!group.has_value() || !group->destination.has_value()) {
-          QMessageBox::warning(this, "Start Swarm",
-                               "Set a map destination before starting the swarm.");
-          return;
-        }
-        QString detail = QString("Destination: %1, %2\nSeparation: %3 m\nMaximum speed: %4 m/s")
-                             .arg(group->destination->latitude, 0, 'f', 5)
-                             .arg(group->destination->longitude, 0, 'f', 5)
-                             .arg(separationMeters, 0, 'f', 1)
-                             .arg(maximumSpeed, 0, 'f', 1);
-        if (group->assetTypeId == "uav" && altitudeMslMeters.has_value()) {
-          detail += QString("\nCommon altitude: %1 m MSL\n\n"
-                            "The GCS will automatically arm and take off members as needed.")
-                        .arg(*altitudeMslMeters, 0, 'f', 1);
-        } else {
-          detail += "\n\nThe GCS will automatically arm members as needed.";
-        }
-        if (!confirmGroupCommand(*group, "Confirm Swarm Start", "Start", detail)) {
-          return;
-        }
-        if (!swarmController_->configureAndStart(groupId, separationMeters, maximumSpeed,
-                                                 *group->destination, altitudeMslMeters, &error)) {
-          QMessageBox::warning(this, "Start Swarm", error);
-        }
-      });
+  connect(panel, &panels::SwarmPanel::startRequested, this,
+          [this, confirmGroupCommand](const QString& groupId, double separationMeters,
+                                      double maximumSpeed,
+                                      std::optional<double> relativeAltitudeMeters) {
+            QString error;
+            auto group = swarmController_->group(groupId);
+            if (!group.has_value() || !group->destination.has_value()) {
+              QMessageBox::warning(this, "Start Swarm",
+                                   "Set a map destination before starting the swarm.");
+              return;
+            }
+            QString detail = QString("Destination: %1, %2\nSeparation: %3 m\nMaximum speed: %4 m/s")
+                                 .arg(group->destination->latitude, 0, 'f', 5)
+                                 .arg(group->destination->longitude, 0, 'f', 5)
+                                 .arg(separationMeters, 0, 'f', 1)
+                                 .arg(maximumSpeed, 0, 'f', 1);
+            if (group->assetTypeId == "uav" && relativeAltitudeMeters.has_value()) {
+              detail += QString("\nAltitude above each home: %1 m\n\n"
+                                "The GCS will automatically arm and take off members as needed.")
+                            .arg(*relativeAltitudeMeters, 0, 'f', 1);
+            } else {
+              detail += "\n\nThe GCS will automatically arm members as needed.";
+            }
+            if (!confirmGroupCommand(*group, "Confirm Swarm Start", "Start", detail)) {
+              return;
+            }
+            if (!swarmController_->configureAndStart(groupId, separationMeters, maximumSpeed,
+                                                     *group->destination, relativeAltitudeMeters,
+                                                     &error)) {
+              QMessageBox::warning(this, "Start Swarm", error);
+            }
+          });
   connect(panel, &panels::SwarmPanel::armRequested, this,
           [this, confirmGroupCommand](const QString& groupId) {
             const auto group = swarmController_->group(groupId);
@@ -693,19 +694,19 @@ void MainWindow::setupSwarmControls() {
             }
           });
   connect(panel, &panels::SwarmPanel::takeoffRequested, this,
-          [this, confirmGroupCommand](const QString& groupId, double altitudeMslMeters) {
+          [this, confirmGroupCommand](const QString& groupId, double relativeAltitudeMeters) {
             const auto group = swarmController_->group(groupId);
             if (!group.has_value() ||
                 !confirmGroupCommand(
                     *group, "Confirm Swarm Takeoff", "Take off",
-                    QString("Target altitude: %1 m MSL\n"
+                    QString("Target altitude: %1 m above each vehicle's home\n"
                             "Unarmed members will be armed automatically. Once all members reach "
                             "altitude, the swarm will Hold without navigating or landing.")
-                        .arg(altitudeMslMeters, 0, 'f', 1))) {
+                        .arg(relativeAltitudeMeters, 0, 'f', 1))) {
               return;
             }
             QString error;
-            if (!swarmController_->takeoff(groupId, altitudeMslMeters, &error)) {
+            if (!swarmController_->takeoff(groupId, relativeAltitudeMeters, &error)) {
               QMessageBox::warning(this, "Swarm Takeoff", error);
             }
           });
@@ -801,31 +802,7 @@ void MainWindow::showCreateSwarmDialog() {
   }
   auto definition = dialog.definition();
   if (definition.assetTypeId == "uav") {
-    double minimumMsl = -std::numeric_limits<double>::infinity();
-    for (const auto& assetId : definition.memberAssetIds) {
-      const QString assetIdString = QString::fromStdString(assetId);
-      const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
-                                           [&assetIdString](const AssetConnection& value) {
-                                             return value.asset.id == assetIdString;
-                                           });
-      if (connection == assetConnections_.cend() || connection->api == nullptr) {
-        continue;
-      }
-      if (const auto telemetry = connection->api->latestTelemetry(); telemetry.has_value()) {
-        if (const auto homeAltitude = application::vehicle::homeMslAltitudeMeters(*telemetry);
-            homeAltitude.has_value()) {
-          minimumMsl = std::max(minimumMsl,
-                                *homeAltitude + domain::swarm::kMinimumUavRelativeAltitudeMeters);
-        }
-        if (const auto currentMsl = application::vehicle::mslAltitudeMeters(*telemetry);
-            currentMsl.has_value()) {
-          minimumMsl = std::max(minimumMsl, *currentMsl);
-        }
-      }
-    }
-    if (std::isfinite(minimumMsl)) {
-      definition.commonAltitudeMslMeters = minimumMsl;
-    }
+    definition.commonRelativeAltitudeMeters = domain::swarm::kMinimumUavRelativeAltitudeMeters;
   }
   QString error;
   if (!swarmController_->createGroup(definition, &error)) {
@@ -1994,12 +1971,12 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
     const QString groupId = pendingMapSelection_.swarmGroupId;
     const auto group = swarmController_->group(groupId);
     QString error;
-    const auto altitudeMsl = pendingMapSelection_.swarmAltitudeMslMeters;
+    const auto relativeAltitude = pendingMapSelection_.swarmRelativeAltitudeMeters;
     clearPendingMapSelection();
     manualMapPlotModeEnabled_ = false;
     syncMapInteractionState();
     if (!group.has_value() || !swarmController_->setDestination(groupId, {latitude, longitude, 0.0},
-                                                                altitudeMsl, &error)) {
+                                                                relativeAltitude, &error)) {
       QMessageBox::warning(this, "Set Swarm Destination",
                            error.isEmpty() ? "The swarm group no longer exists." : error);
       return;

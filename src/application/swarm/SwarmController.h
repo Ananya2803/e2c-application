@@ -38,11 +38,12 @@ public:
   bool updateConfiguration(const QString& groupId, double separationMeters,
                            double maximumSpeedMetersPerSecond, QString* error = nullptr);
   bool setDestination(const QString& groupId, const domain::navigation::GeoPoint& destination,
-                      std::optional<double> commonAltitudeMslMeters, QString* error = nullptr);
+                      std::optional<double> commonRelativeAltitudeMeters, QString* error = nullptr);
   bool configureAndStart(const QString& groupId, double separationMeters,
                          double maximumSpeedMetersPerSecond,
                          const domain::navigation::GeoPoint& destination,
-                         std::optional<double> commonAltitudeMslMeters, QString* error = nullptr);
+                         std::optional<double> commonRelativeAltitudeMeters,
+                         QString* error = nullptr);
 
   std::vector<domain::swarm::SwarmDefinition> groups() const;
   std::optional<domain::swarm::SwarmDefinition> group(const QString& groupId) const;
@@ -54,7 +55,8 @@ public:
 
   bool start(const QString& groupId, QString* error = nullptr);
   bool arm(const QString& groupId, QString* error = nullptr);
-  bool takeoff(const QString& groupId, double commonAltitudeMslMeters, QString* error = nullptr);
+  bool takeoff(const QString& groupId, double commonRelativeAltitudeMeters,
+               QString* error = nullptr);
   bool land(const QString& groupId, QString* error = nullptr);
   bool disarm(const QString& groupId, QString* error = nullptr);
   bool returnToLaunch(const QString& groupId, QString* error = nullptr);
