@@ -57,6 +57,12 @@ void RightSidebar::setSelectedAsset(const models::AssetLink& asset) {
   }
 }
 
+void RightSidebar::setIndividualCommandsEnabled(bool enabled, const QString& reason) {
+  if (controlPanel_ != nullptr) {
+    controlPanel_->setIndividualCommandsEnabled(enabled, reason);
+  }
+}
+
 void RightSidebar::setMissionQueueEntries(const QStringList& entries,
                                           const QString& placeholderText) {
   if (controlPanel_ == nullptr) {

@@ -48,8 +48,14 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   selectedVehicleLabel_->setObjectName("selectedVehicleLabel");
   selectedVehicleTypeLabel_ = new QLabel("Type: --", vehicleBox);
   selectedVehicleTypeLabel_->setObjectName("selectedVehicleTypeLabel");
+  commandLockLabel_ = new QLabel(vehicleBox);
+  commandLockLabel_->setObjectName("individualCommandLockLabel");
+  commandLockLabel_->setWordWrap(true);
+  commandLockLabel_->setStyleSheet("color: #f59e0b;");
+  commandLockLabel_->setVisible(false);
   vehicleLayout->addWidget(selectedVehicleLabel_);
   vehicleLayout->addWidget(selectedVehicleTypeLabel_);
+  vehicleLayout->addWidget(commandLockLabel_);
 
   modeSelector_ = new QComboBox(vehicleBox);
   modeSelector_->setObjectName("controlPanelModeSelector");
@@ -151,12 +157,13 @@ void ControlPanel::applyControlProfile(const models::AssetLink* asset) {
   const auto& profile = asset != nullptr
                             ? models::vehicleControlProfileForAssetType(asset->assetTypeId)
                             : models::defaultVehicleControlProfile();
+  const bool commandsAvailable = asset != nullptr && individualCommandsEnabled_;
 
   if (modeSelector_ != nullptr) {
     const QSignalBlocker blocker(modeSelector_);
     modeSelector_->clear();
     modeSelector_->addItems(profile.modeOptions);
-    modeSelector_->setEnabled(asset != nullptr && !profile.modeOptions.isEmpty());
+    modeSelector_->setEnabled(commandsAvailable && !profile.modeOptions.isEmpty());
 
     if (!profile.defaultMode.isEmpty()) {
       const int modeIndex = modeSelector_->findText(profile.defaultMode);
@@ -171,25 +178,25 @@ void ControlPanel::applyControlProfile(const models::AssetLink* asset) {
   if (masterArmActions_ != nullptr) {
     masterArmActions_->setActions(makeActionSpecs(profile.masterArm.actions),
                                   profile.masterArm.columnCount);
-    masterArmActions_->setEnabled(asset != nullptr && !profile.masterArm.actions.empty());
+    masterArmActions_->setEnabled(commandsAvailable && !profile.masterArm.actions.empty());
   }
 
   if (missionQueueActions_ != nullptr) {
     missionQueueActions_->setActions(makeActionSpecs(profile.missionQueue.actions),
                                      profile.missionQueue.columnCount);
-    missionQueueActions_->setEnabled(asset != nullptr && !profile.missionQueue.actions.empty());
+    missionQueueActions_->setEnabled(commandsAvailable && !profile.missionQueue.actions.empty());
   }
 
   if (tacticalActions_ != nullptr) {
     tacticalActions_->setActions(makeActionSpecs(profile.tactical.actions),
                                  profile.tactical.columnCount);
-    tacticalActions_->setEnabled(asset != nullptr && !profile.tactical.actions.empty());
+    tacticalActions_->setEnabled(commandsAvailable && !profile.tactical.actions.empty());
   }
 
   if (homePointActions_ != nullptr) {
     homePointActions_->setActions(makeActionSpecs(profile.homePoint.actions),
                                   profile.homePoint.columnCount);
-    homePointActions_->setEnabled(asset != nullptr && !profile.homePoint.actions.empty());
+    homePointActions_->setEnabled(commandsAvailable && !profile.homePoint.actions.empty());
   }
 }
 
@@ -199,8 +206,13 @@ void ControlPanel::clearSelectedAsset() {
   }
 
   selectedAsset_.reset();
+  individualCommandsEnabled_ = true;
   selectedVehicleLabel_->setText("Vehicle: No asset selected");
   selectedVehicleTypeLabel_->setText("Type: --");
+  if (commandLockLabel_ != nullptr) {
+    commandLockLabel_->clear();
+    commandLockLabel_->setVisible(false);
+  }
   applyControlProfile(nullptr);
   setMissionQueueEntries({}, "Select an asset to view mission queue.");
 }
@@ -216,6 +228,19 @@ void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
       QString("Type: %1").arg(helpers::assetTypeDisplayName(asset.assetTypeId)));
   applyControlProfile(&asset);
   setMissionQueueEntries({}, "No mission uploaded.");
+}
+
+void ControlPanel::setIndividualCommandsEnabled(bool enabled, const QString& reason) {
+  if (individualCommandsEnabled_ == enabled && commandLockLabel_ != nullptr &&
+      commandLockLabel_->text() == reason) {
+    return;
+  }
+  individualCommandsEnabled_ = enabled;
+  if (commandLockLabel_ != nullptr) {
+    commandLockLabel_->setText(reason);
+    commandLockLabel_->setVisible(!enabled && !reason.isEmpty());
+  }
+  applyControlProfile(selectedAsset_.has_value() ? &*selectedAsset_ : nullptr);
 }
 
 void ControlPanel::setMissionQueueEntries(const QStringList& entries,

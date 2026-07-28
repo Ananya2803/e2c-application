@@ -80,6 +80,7 @@ private slots:
   void addAssetDialogRequiresTargetForNetworkLinks();
   void createSwarmDialogEnforcesHomogeneousSelection();
   void controlPanelUpdatesCommandsByVehicleType();
+  void controlPanelLocksIndividualCommandsForActiveSwarm();
   void topBarEmitsVideoViewSelection();
   void mainWindowSwitchesToVideoWorkspace();
   void mainWindowSwitchesToMissionWorkspace();
@@ -740,6 +741,49 @@ void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {
   QVERIFY(widget.findChild<QPushButton*>("addExternalCameraButton") != nullptr);
 }
 
+void ShellWidgetTests::controlPanelLocksIndividualCommandsForActiveSwarm() {
+  e2c::ui::panels::ControlPanel widget;
+  widget.setSelectedAsset({"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550});
+
+  auto* modeSelector = widget.findChild<QComboBox*>("controlPanelModeSelector");
+  auto* lockLabel = widget.findChild<QLabel*>("individualCommandLockLabel");
+  auto* masterArmActions =
+      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("masterArmActions");
+  auto* missionQueueActions =
+      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("missionQueueActions");
+  auto* tacticalActions = widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("tacticalActions");
+  auto* homePointActions =
+      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("homePointActions");
+
+  QVERIFY(modeSelector != nullptr);
+  QVERIFY(lockLabel != nullptr);
+  QVERIFY(masterArmActions != nullptr);
+  QVERIFY(missionQueueActions != nullptr);
+  QVERIFY(tacticalActions != nullptr);
+  QVERIFY(homePointActions != nullptr);
+  QVERIFY(modeSelector->isEnabled());
+
+  const QString reason =
+      "Individual commands are locked while this vehicle is controlled by Test Swarm.";
+  widget.setIndividualCommandsEnabled(false, reason);
+
+  QVERIFY(!modeSelector->isEnabled());
+  QVERIFY(!masterArmActions->isEnabled());
+  QVERIFY(!missionQueueActions->isEnabled());
+  QVERIFY(!tacticalActions->isEnabled());
+  QVERIFY(!homePointActions->isEnabled());
+  QVERIFY(!lockLabel->isHidden());
+  QCOMPARE(lockLabel->text(), reason);
+
+  widget.setIndividualCommandsEnabled(true);
+  QVERIFY(modeSelector->isEnabled());
+  QVERIFY(masterArmActions->isEnabled());
+  QVERIFY(missionQueueActions->isEnabled());
+  QVERIFY(tacticalActions->isEnabled());
+  QVERIFY(homePointActions->isEnabled());
+  QVERIFY(lockLabel->isHidden());
+}
+
 void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
   e2c::ui::panels::TelemetryPanel widget;
 
@@ -899,6 +943,8 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   auto* stop = panel.findChild<QPushButton*>("stopSwarmButton");
   QVERIFY(memberList != nullptr);
   QVERIFY(returnToLaunch != nullptr);
+  QCOMPARE(returnToLaunch->text(), QString("RTL to Set Homes"));
+  QVERIFY(returnToLaunch->toolTip().contains("configured vehicle home"));
   QVERIFY(stop != nullptr);
   QCOMPARE(memberList->count(), 3);
   QCOMPARE(separation->value(), 15.0);

@@ -695,14 +695,21 @@ void MainWindow::setupSwarmControls() {
   connect(panel, &panels::SwarmPanel::retryHoldRequested, this,
           [this](const QString& groupId) { swarmController_->retryHold(groupId); });
   connect(swarmController_.get(), &application::swarm::SwarmController::groupsChanged, this,
-          &MainWindow::refreshSwarmPanel);
+          [this]() {
+            refreshSwarmPanel();
+            refreshIndividualCommandLock();
+          });
   connect(swarmController_.get(), &application::swarm::SwarmController::groupChanged, this,
-          [this](const QString&) { refreshSwarmPanel(); });
+          [this](const QString&) {
+            refreshSwarmPanel();
+            refreshIndividualCommandLock();
+          });
   if (assetPanel_ != nullptr) {
     connect(assetPanel_, &panels::AssetRosterPanel::assetCountChanged, this,
             [this](int) { refreshSwarmPanel(); });
   }
   refreshSwarmPanel();
+  refreshIndividualCommandLock();
 }
 
 void MainWindow::showCreateSwarmDialog() {
@@ -788,6 +795,50 @@ void MainWindow::refreshSwarmPanel() {
     views.push_back(std::move(view));
   }
   rightSidebar_->swarmPanel()->setGroups(views);
+}
+
+void MainWindow::refreshIndividualCommandLock() {
+  if (rightSidebar_ == nullptr || assetPanel_ == nullptr) {
+    return;
+  }
+  const auto selectedAsset = assetPanel_->selectedAsset();
+  if (!selectedAsset.has_value() || swarmController_ == nullptr ||
+      !swarmController_->isAssetControlled(selectedAsset->id)) {
+    rightSidebar_->setIndividualCommandsEnabled(true);
+    return;
+  }
+
+  const QString groupId = swarmController_->activeGroupForAsset(selectedAsset->id);
+  const auto group = swarmController_->group(groupId);
+  const QString groupName = group.has_value() ? QString::fromStdString(group->name) : groupId;
+  rightSidebar_->setIndividualCommandsEnabled(
+      false, QString("Individual commands are locked while this vehicle is controlled by "
+                     "active swarm “%1”. Use the Swarms tab to Stop / Hold or RTL the group.")
+                 .arg(groupName));
+
+  if (pendingMapSelection_.asset.has_value() &&
+      pendingMapSelection_.asset->id == selectedAsset->id) {
+    clearPendingMapSelection();
+    syncMapInteractionState();
+  }
+}
+
+bool MainWindow::allowIndividualCommand(const models::AssetLink& asset,
+                                        const QString& commandLabel) {
+  if (swarmController_ == nullptr || !swarmController_->isAssetControlled(asset.id)) {
+    return true;
+  }
+  const QString groupId = swarmController_->activeGroupForAsset(asset.id);
+  const auto group = swarmController_->group(groupId);
+  const QString groupName = group.has_value() ? QString::fromStdString(group->name) : groupId;
+  showCommandResult(
+      commandLabel, asset,
+      {false,
+       QString("%1 is controlled by active swarm %2. The individual command was blocked; "
+               "the swarm remains active. Use the Swarms tab to Stop / Hold or RTL the group.")
+           .arg(asset.callsign, groupName)
+           .toStdString()});
+  return false;
 }
 
 bool MainWindow::confirmStopSwarmForAsset(const models::AssetLink& asset) {
@@ -998,11 +1049,13 @@ QWidget* MainWindow::buildWorkspace() {
             refreshMissionDraftOverlay();
             refreshMissionQueuePanel();
             refreshTelemetryPanel();
+            refreshIndividualCommandLock();
           });
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
           &panels::RightSidebar::clearSelectedAsset);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, this, [this]() {
     manualMapPlotModeEnabled_ = false;
+    refreshIndividualCommandLock();
     refreshMissionQueuePanel();
     if (mapWorkspacePanel_ != nullptr) {
       clearPendingMapSelection();
@@ -1346,16 +1399,15 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
 
 void MainWindow::handleControlAction(const QString& actionId, const models::AssetLink& asset) {
   const QString commandLabel = controlActionLabel(actionId);
+  if (!allowIndividualCommand(asset, commandLabel)) {
+    return;
+  }
   AssetConnection* connection = findConnection(asset);
   if (connection == nullptr || connection->api == nullptr) {
     showCommandResult(
         commandLabel, asset,
         {false,
          QString("No live command link is available for %1.").arg(asset.callsign).toStdString()});
-    return;
-  }
-
-  if (!confirmStopSwarmForAsset(asset)) {
     return;
   }
 
@@ -1761,16 +1813,15 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 }
 
 void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& asset) {
+  if (!allowIndividualCommand(asset, mode)) {
+    return;
+  }
   AssetConnection* connection = findConnection(asset);
   if (connection == nullptr || connection->api == nullptr) {
     showCommandResult(
         mode, asset,
         {false,
          QString("No live command link is available for %1.").arg(asset.callsign).toStdString()});
-    return;
-  }
-
-  if (!confirmStopSwarmForAsset(asset)) {
     return;
   }
 
@@ -2012,8 +2063,13 @@ void MainWindow::handleMissionUploadRequested() {
       continue;
     }
 
-    if (!confirmStopSwarmForAsset(*assetIt)) {
-      resultLines.append(QString("%1: swarm control was not stopped.").arg(assetIt->callsign));
+    if (swarmController_ != nullptr && swarmController_->isAssetControlled(assetIt->id)) {
+      const QString groupId = swarmController_->activeGroupForAsset(assetIt->id);
+      const auto group = swarmController_->group(groupId);
+      resultLines.append(QString("%1: upload blocked while controlled by active swarm %2.")
+                             .arg(assetIt->callsign, group.has_value()
+                                                         ? QString::fromStdString(group->name)
+                                                         : groupId));
       continue;
     }
 
@@ -2221,6 +2277,9 @@ void MainWindow::refreshMissionQueuePanel() {
 
 void MainWindow::sendGotoLocation(const models::AssetLink& asset, double latitude,
                                   double longitude) {
+  if (!allowIndividualCommand(asset, "Goto Location")) {
+    return;
+  }
   AssetConnection* connection = findConnection(asset);
   if (connection == nullptr || connection->api == nullptr) {
     showCommandResult(

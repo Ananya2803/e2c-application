@@ -23,6 +23,7 @@ public:
 
   void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
+  void setIndividualCommandsEnabled(bool enabled, const QString& reason = {});
   void setMissionQueueEntries(const QStringList& entries, const QString& placeholderText);
   void clearTelemetry();
   void setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry);

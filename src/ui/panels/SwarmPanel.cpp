@@ -98,8 +98,11 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   auto* runActions = new QHBoxLayout;
   startButton_ = new QPushButton("Start", this);
   startButton_->setObjectName("startSwarmButton");
-  returnToLaunchButton_ = new QPushButton("Swarm RTL", this);
+  returnToLaunchButton_ = new QPushButton("RTL to Set Homes", this);
   returnToLaunchButton_->setObjectName("returnSwarmButton");
+  returnToLaunchButton_->setToolTip(
+      "Stop boids guidance and command every member's autopilot to return to its configured "
+      "vehicle home.");
   stopButton_ = new QPushButton("Stop / Hold", this);
   stopButton_->setObjectName("stopSwarmButton");
   connect(startButton_, &QPushButton::clicked, this, [this]() {

@@ -25,6 +25,7 @@ public:
 
   void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
+  void setIndividualCommandsEnabled(bool enabled, const QString& reason = {});
   void setMissionQueueEntries(const QStringList& entries, const QString& placeholderText);
 
 signals:
@@ -36,6 +37,7 @@ private:
 
   QLabel* selectedVehicleLabel_ = nullptr;
   QLabel* selectedVehicleTypeLabel_ = nullptr;
+  QLabel* commandLockLabel_ = nullptr;
   QLabel* missionQueuePlaceholderLabel_ = nullptr;
   QComboBox* modeSelector_ = nullptr;
   QListWidget* missionQueueList_ = nullptr;
@@ -44,6 +46,7 @@ private:
   widgets::ActionButtonGroup* tacticalActions_ = nullptr;
   widgets::ActionButtonGroup* homePointActions_ = nullptr;
   std::optional<models::AssetLink> selectedAsset_;
+  bool individualCommandsEnabled_ = true;
 };
 
 } // namespace e2c::ui::panels

@@ -124,6 +124,8 @@ private:
   void setupSwarmControls();
   void showCreateSwarmDialog();
   void refreshSwarmPanel();
+  void refreshIndividualCommandLock();
+  bool allowIndividualCommand(const models::AssetLink& asset, const QString& commandLabel);
   bool confirmStopSwarmForAsset(const models::AssetLink& asset);
   bool waitForSwarmToStop(const QString& groupId, int timeoutMilliseconds);
 
