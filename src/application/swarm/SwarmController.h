@@ -9,6 +9,7 @@
 #include <QString>
 
 #include <functional>
+#include <cstdint>
 #include <memory>
 #include <optional>
 #include <vector>
@@ -38,6 +39,10 @@ public:
                            double maximumSpeedMetersPerSecond, QString* error = nullptr);
   bool setDestination(const QString& groupId, const domain::navigation::GeoPoint& destination,
                       std::optional<double> commonAltitudeMslMeters, QString* error = nullptr);
+  bool configureAndStart(const QString& groupId, double separationMeters,
+                         double maximumSpeedMetersPerSecond,
+                         const domain::navigation::GeoPoint& destination,
+                         std::optional<double> commonAltitudeMslMeters, QString* error = nullptr);
 
   std::vector<domain::swarm::SwarmDefinition> groups() const;
   std::optional<domain::swarm::SwarmDefinition> group(const QString& groupId) const;
@@ -59,12 +64,12 @@ signals:
 private:
   struct Runtime;
 
-  static bool isActiveState(domain::swarm::SwarmRunState state);
-  static QString stateName(domain::swarm::SwarmRunState state);
   std::shared_ptr<Runtime> runtime(const QString& groupId) const;
   bool validateDefinition(const domain::swarm::SwarmDefinition& definition, QString* error) const;
   bool validateStart(const Runtime& runtime, QString* error) const;
   std::optional<vehicle::TelemetrySnapshot> freshTelemetry(const QString& assetId,
+                                                           QString* error = nullptr) const;
+  std::optional<vehicle::TelemetrySnapshot> freshTelemetry(const SwarmAssetHandle& asset,
                                                            QString* error = nullptr) const;
   void beginArmStage(const std::shared_ptr<Runtime>& runtime);
   void beginAltitudeStage(const std::shared_ptr<Runtime>& runtime);
@@ -77,10 +82,13 @@ private:
   void beginPreparationRollback(
       const std::shared_ptr<Runtime>& runtime, const QString& reason,
       domain::swarm::SwarmRunState finalState = domain::swarm::SwarmRunState::Faulted);
-  void checkPreparationRollback(const std::shared_ptr<Runtime>& runtime);
-  void finishPreparationRollback(const std::shared_ptr<Runtime>& runtime);
+  void checkPreparationRollback(const std::shared_ptr<Runtime>& runtime,
+                                std::uint64_t rollbackGeneration);
+  void finishPreparationRollback(const std::shared_ptr<Runtime>& runtime,
+                                 std::uint64_t rollbackGeneration);
   void onTick();
   void notify(const std::shared_ptr<Runtime>& runtime);
+  void updateTimerActivity();
 
   AssetLookup assetLookup_;
   QHash<QString, std::shared_ptr<Runtime>> runtimes_;

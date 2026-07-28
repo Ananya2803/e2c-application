@@ -77,6 +77,21 @@ private:
     std::unique_ptr<application::vehicle::VehicleCommandApi> api;
   };
 
+  enum class MapSelectionKind {
+    None,
+    Home,
+    Goto,
+    SwarmDestination,
+  };
+
+  struct PendingMapSelection {
+    MapSelectionKind kind = MapSelectionKind::None;
+    std::optional<models::AssetLink> asset;
+    QString swarmGroupId;
+    std::optional<double> swarmAltitudeMslMeters;
+    bool restoreMissionPlotMode = false;
+  };
+
   QWidget* buildCentralShell();
   QWidget* buildMapWorkspaceShell();
   QWidget* buildPlaceholderWorkspace(const QString& title, const QString& description);
@@ -92,6 +107,8 @@ private:
   void handleMapPlotModeChanged(bool enabled);
   void handleMissionUploadRequested();
   void sendGotoLocation(const models::AssetLink& asset, double latitude, double longitude);
+  void armMapSelection(PendingMapSelection selection);
+  void clearPendingMapSelection(bool restoreMissionPlotMode = true);
   void syncMapInteractionState();
   void refreshMissionDraftOverlay();
   void refreshMissionQueuePanel();
@@ -124,10 +141,7 @@ private:
   QHash<QString, UploadedMissionState> uploadedMissionStatesByAssetId_;
   QString currentWorkspaceId_;
   std::vector<AssetConnection> assetConnections_;
-  std::optional<models::AssetLink> pendingHomePointSelectionAsset_;
-  std::optional<models::AssetLink> pendingGotoLocationSelectionAsset_;
-  QString pendingSwarmDestinationGroupId_;
-  std::optional<double> pendingSwarmAltitudeMslMeters_;
+  PendingMapSelection pendingMapSelection_;
   bool manualMapPlotModeEnabled_ = false;
   std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
   std::unique_ptr<application::swarm::SwarmController> swarmController_;

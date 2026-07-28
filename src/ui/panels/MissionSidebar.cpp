@@ -1,6 +1,7 @@
 #include "ui/panels/MissionSidebar.h"
 
 #include "domain/assets/AssetTypes.h"
+#include "domain/navigation/GeoMath.h"
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/theme/UiTokens.h"
@@ -44,27 +45,6 @@ QFont makeScaledFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta, bool 
   }
 
   return font;
-}
-
-double degreesToRadians(double degrees) {
-  return degrees * 3.14159265358979323846 / 180.0;
-}
-
-double segmentDistanceMeters(const domain::navigation::GeoPoint& lhs,
-                             const domain::navigation::GeoPoint& rhs) {
-  constexpr double kEarthRadiusMeters = 6371000.0;
-  const double lhsLatitudeRad = degreesToRadians(lhs.latitude);
-  const double rhsLatitudeRad = degreesToRadians(rhs.latitude);
-  const double deltaLatitudeRad = degreesToRadians(rhs.latitude - lhs.latitude);
-  const double deltaLongitudeRad = degreesToRadians(rhs.longitude - lhs.longitude);
-  const double sinHalfLatitude = std::sin(deltaLatitudeRad / 2.0);
-  const double sinHalfLongitude = std::sin(deltaLongitudeRad / 2.0);
-  const double haversine =
-      (sinHalfLatitude * sinHalfLatitude) +
-      (std::cos(lhsLatitudeRad) * std::cos(rhsLatitudeRad) * sinHalfLongitude * sinHalfLongitude);
-  const double centralAngle =
-      2.0 * std::atan2(std::sqrt(haversine), std::sqrt(std::max(0.0, 1.0 - haversine)));
-  return kEarthRadiusMeters * centralAngle;
 }
 
 QLabel* makeValueLabel(const QString& objectName, QWidget* parent) {
@@ -646,8 +626,8 @@ void MissionSidebar::refreshMissionStats() {
 
   double totalDistanceMeters = 0.0;
   for (int index = 1; index < draftWaypoints_.size(); ++index) {
-    totalDistanceMeters += segmentDistanceMeters(draftWaypoints_.at(index - 1).location,
-                                                 draftWaypoints_.at(index).location);
+    totalDistanceMeters += domain::navigation::distanceMeters(
+        draftWaypoints_.at(index - 1).location, draftWaypoints_.at(index).location);
   }
 
   distanceValueLabel_->setText(QString("%1 km").arg(totalDistanceMeters / 1000.0, 0, 'f', 1));

@@ -65,6 +65,10 @@ private:
   QPushButton* startButton_ = nullptr;
   QPushButton* stopButton_ = nullptr;
   QPushButton* retryHoldButton_ = nullptr;
+  QString loadedGroupId_;
+  std::optional<double> loadedSeparationMeters_;
+  std::optional<double> loadedMaximumSpeedMetersPerSecond_;
+  std::optional<double> loadedAltitudeMslMeters_;
 };
 
 } // namespace e2c::ui::panels

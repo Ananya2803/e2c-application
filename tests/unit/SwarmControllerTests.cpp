@@ -1,7 +1,9 @@
 #include "application/swarm/SwarmController.h"
+#include "application/vehicle/TelemetryNavigation.h"
 #include "../helpers/VoiceTestFakes.h"
 
 #include <QtTest/QtTest>
+#include <QTimer>
 
 #include <array>
 #include <map>
@@ -45,8 +47,14 @@ private slots:
   void createsAndRunsHomogeneousGroup();
   void rejectsDuplicateMembership();
   void rejectsStaleTelemetryAtStart();
+  void rejectsUnknownArmedState();
   void commandRejectionFaultsAndHoldsGroup();
   void preparesUavGroupAtCommonMslAltitude();
+  void missingUavAltitudeDuringRunFaultsCleanly();
+  void disconnectedMemberDoesNotTurnCleanStopIntoFault();
+  void retryHoldRestoresRequestedCleanState();
+  void retryHoldDoesNotAbandonPreparationRollback();
+  void altitudeFallbacksMatchManualNavigation();
 };
 
 void SwarmControllerTests::createsAndRunsHomogeneousGroup() {
@@ -121,6 +129,30 @@ void SwarmControllerTests::rejectsStaleTelemetryAtStart() {
   QVERIFY(error.contains("stale"));
 }
 
+void SwarmControllerTests::rejectsUnknownArmedState() {
+  std::array<FakeVehicleCommandApi, 3> apis;
+  std::map<QString, SwarmAssetHandle> assets;
+  for (int index = 0; index < 3; ++index) {
+    apis[index].telemetry = telemetry(12.0, 77.0);
+    apis[index].telemetry->armed.reset();
+    const QString id = QString("usv-%1").arg(index + 1);
+    assets[id] = {id, id, "usv", &apis[index]};
+  }
+  SwarmController controller([&assets](const QString& id) -> std::optional<SwarmAssetHandle> {
+    const auto it = assets.find(id);
+    return it != assets.end() ? std::optional(it->second) : std::nullopt;
+  });
+
+  QString error;
+  QVERIFY(controller.createGroup(usvGroup(), &error));
+  QVERIFY(controller.setDestination("group-1", {12.01, 77.01, 0.0}, std::nullopt, &error));
+  QVERIFY(!controller.start("group-1", &error));
+  QVERIFY(error.contains("Armed state"));
+  for (const auto& api : apis) {
+    QVERIFY(api.lastCommand != "arm");
+  }
+}
+
 void SwarmControllerTests::commandRejectionFaultsAndHoldsGroup() {
   std::array<FakeVehicleCommandApi, 3> apis;
   std::map<QString, SwarmAssetHandle> assets;
@@ -174,8 +206,189 @@ void SwarmControllerTests::preparesUavGroupAtCommonMslAltitude() {
     QCOMPARE(api.lastAltitudeMeters, 20.0);
   }
 
+  QTimer telemetryUpdates;
+  connect(&telemetryUpdates, &QTimer::timeout, [&apis]() {
+    for (auto& api : apis) {
+      api.telemetry->receivedAt = std::chrono::steady_clock::now();
+    }
+  });
+  telemetryUpdates.start(300);
   QTRY_COMPARE_WITH_TIMEOUT(controller.state("air-group"),
-                            e2c::domain::swarm::SwarmRunState::Running, 1900);
+                            e2c::domain::swarm::SwarmRunState::Running, 2500);
+}
+
+void SwarmControllerTests::missingUavAltitudeDuringRunFaultsCleanly() {
+  std::array<FakeVehicleCommandApi, 3> apis;
+  std::map<QString, SwarmAssetHandle> assets;
+  for (int index = 0; index < 3; ++index) {
+    auto value = telemetry(12.0, 77.0 + index * 0.0001);
+    value.homeAltitudeMeters = 100.0;
+    value.absoluteAltitudeMeters = 120.0;
+    value.relativeAltitudeMeters = 20.0;
+    apis[index].telemetry = value;
+    const QString id = QString("uav-%1").arg(index + 1);
+    assets[id] = {id, id, "uav", &apis[index]};
+  }
+  SwarmController controller([&assets](const QString& id) -> std::optional<SwarmAssetHandle> {
+    const auto it = assets.find(id);
+    return it != assets.end() ? std::optional(it->second) : std::nullopt;
+  });
+
+  SwarmDefinition group;
+  group.id = "air-group";
+  group.name = "Air Alpha";
+  group.assetTypeId = "uav";
+  group.memberAssetIds = {"uav-1", "uav-2", "uav-3"};
+  QString error;
+  QVERIFY(controller.createGroup(group, &error));
+  QVERIFY(controller.setDestination("air-group", {12.01, 77.01, 0.0}, 120.0, &error));
+  QVERIFY(controller.start("air-group", &error));
+
+  QTimer telemetryUpdates;
+  connect(&telemetryUpdates, &QTimer::timeout, [&apis]() {
+    for (auto& api : apis) {
+      api.telemetry->receivedAt = std::chrono::steady_clock::now();
+    }
+  });
+  telemetryUpdates.start(300);
+  QTRY_COMPARE_WITH_TIMEOUT(controller.state("air-group"),
+                            e2c::domain::swarm::SwarmRunState::Running, 2500);
+  telemetryUpdates.stop();
+
+  apis[0].telemetry->homeAltitudeMeters.reset();
+  apis[0].telemetry->absoluteAltitudeMeters.reset();
+  apis[0].telemetry->receivedAt = std::chrono::steady_clock::now();
+  QTRY_COMPARE_WITH_TIMEOUT(controller.state("air-group"),
+                            e2c::domain::swarm::SwarmRunState::Faulted, 1000);
+  QVERIFY(controller.lastError("air-group").contains("Home altitude"));
+  for (const auto& api : apis) {
+    QCOMPARE(api.lastCommand, QString("setHoldMode"));
+  }
+}
+
+void SwarmControllerTests::disconnectedMemberDoesNotTurnCleanStopIntoFault() {
+  std::array<FakeVehicleCommandApi, 3> apis;
+  std::map<QString, SwarmAssetHandle> assets;
+  for (int index = 0; index < 3; ++index) {
+    apis[index].telemetry = telemetry(12.0, 77.0 + index * 0.0001);
+    const QString id = QString("usv-%1").arg(index + 1);
+    assets[id] = {id, id, "usv", &apis[index]};
+  }
+  SwarmController controller([&assets](const QString& id) -> std::optional<SwarmAssetHandle> {
+    const auto it = assets.find(id);
+    return it != assets.end() ? std::optional(it->second) : std::nullopt;
+  });
+  QString error;
+  QVERIFY(controller.createGroup(usvGroup(), &error));
+  QVERIFY(controller.setDestination("group-1", {12.01, 77.01, 0.0}, std::nullopt, &error));
+  QVERIFY(controller.start("group-1", &error));
+
+  apis[0].connected = false;
+  controller.stop("group-1");
+  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Ready);
+  QVERIFY(controller.lastError("group-1").contains("disconnected"));
+
+  apis[0].connected = true;
+  controller.retryHold("group-1");
+  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Ready);
+  QVERIFY(controller.lastError("group-1").isEmpty());
+}
+
+void SwarmControllerTests::retryHoldRestoresRequestedCleanState() {
+  std::array<FakeVehicleCommandApi, 3> apis;
+  std::map<QString, SwarmAssetHandle> assets;
+  for (int index = 0; index < 3; ++index) {
+    apis[index].telemetry = telemetry(12.0, 77.0 + index * 0.0001);
+    const QString id = QString("usv-%1").arg(index + 1);
+    assets[id] = {id, id, "usv", &apis[index]};
+  }
+  SwarmController controller([&assets](const QString& id) -> std::optional<SwarmAssetHandle> {
+    const auto it = assets.find(id);
+    return it != assets.end() ? std::optional(it->second) : std::nullopt;
+  });
+  QString error;
+  QVERIFY(controller.createGroup(usvGroup(), &error));
+  QVERIFY(controller.setDestination("group-1", {12.01, 77.01, 0.0}, std::nullopt, &error));
+  QVERIFY(controller.start("group-1", &error));
+
+  apis[0].nextResult = {false, "hold rejected"};
+  controller.stop("group-1");
+  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Faulted);
+  QVERIFY(controller.lastError("group-1").contains("Hold was rejected"));
+
+  apis[0].nextResult = {true, "accepted"};
+  controller.retryHold("group-1");
+  QCOMPARE(controller.state("group-1"), e2c::domain::swarm::SwarmRunState::Ready);
+  QVERIFY(controller.lastError("group-1").isEmpty());
+}
+
+void SwarmControllerTests::retryHoldDoesNotAbandonPreparationRollback() {
+  std::array<FakeVehicleCommandApi, 3> apis;
+  std::map<QString, SwarmAssetHandle> assets;
+  for (int index = 0; index < 3; ++index) {
+    auto value = telemetry(12.0, 77.0 + index * 0.0001, false);
+    value.homeAltitudeMeters = 100.0;
+    value.absoluteAltitudeMeters = 100.0;
+    value.relativeAltitudeMeters = 0.0;
+    apis[index].telemetry = value;
+    const QString id = QString("uav-%1").arg(index + 1);
+    assets[id] = {id, id, "uav", &apis[index]};
+  }
+  SwarmController controller([&assets](const QString& id) -> std::optional<SwarmAssetHandle> {
+    const auto it = assets.find(id);
+    return it != assets.end() ? std::optional(it->second) : std::nullopt;
+  });
+
+  SwarmDefinition group;
+  group.id = "air-group";
+  group.name = "Air Alpha";
+  group.assetTypeId = "uav";
+  group.memberAssetIds = {"uav-1", "uav-2", "uav-3"};
+  QString error;
+  QVERIFY(controller.createGroup(group, &error));
+  QVERIFY(controller.setDestination("air-group", {12.01, 77.01, 0.0}, 120.0, &error));
+  QVERIFY(controller.start("air-group", &error));
+  QCOMPARE(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Preparing);
+
+  for (auto& api : apis) {
+    api.telemetry->absoluteAltitudeMeters = 105.0;
+    api.telemetry->relativeAltitudeMeters = 5.0;
+    api.telemetry->receivedAt = std::chrono::steady_clock::now();
+  }
+  controller.stop("air-group", "Preparation stopped by operator.");
+  QCOMPARE(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Holding);
+  for (const auto& api : apis) {
+    QCOMPARE(api.lastCommand, QString("setLandMode"));
+  }
+
+  controller.retryHold("air-group");
+  QCOMPARE(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Holding);
+  for (const auto& api : apis) {
+    QCOMPARE(api.lastCommand, QString("setLandMode"));
+  }
+
+  for (auto& api : apis) {
+    api.telemetry->absoluteAltitudeMeters = 100.0;
+    api.telemetry->relativeAltitudeMeters = 0.0;
+    api.telemetry->receivedAt = std::chrono::steady_clock::now();
+  }
+  QTRY_COMPARE_WITH_TIMEOUT(controller.state("air-group"), e2c::domain::swarm::SwarmRunState::Ready,
+                            1000);
+  for (const auto& api : apis) {
+    QCOMPARE(api.lastCommand, QString("disarm"));
+  }
+}
+
+void SwarmControllerTests::altitudeFallbacksMatchManualNavigation() {
+  auto value = telemetry(12.0, 77.0);
+  value.homeAltitudeMeters.reset();
+  value.absoluteAltitudeMeters = 124.0;
+  value.relativeAltitudeMeters = 24.0;
+
+  QCOMPARE(e2c::application::vehicle::mslAltitudeMeters(value), std::optional(124.0));
+  QCOMPARE(e2c::application::vehicle::relativeAltitudeMeters(value), std::optional(24.0));
+  QCOMPARE(e2c::application::vehicle::homeMslAltitudeMeters(value), std::optional(100.0));
+  QCOMPARE(e2c::application::vehicle::relativeAltitudeForMsl(value, 135.0), std::optional(35.0));
 }
 
 QTEST_MAIN(SwarmControllerTests)

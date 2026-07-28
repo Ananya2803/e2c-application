@@ -10,12 +10,14 @@ set(E2C_BUNDLE_RESOURCES
 
 set(E2C_LIBRARY_SOURCES
     application/swarm/SwarmController.cpp
+    application/vehicle/TelemetryNavigation.cpp
     application/voice/VoiceCommandController.cpp
     application/voice/VoiceCommandDispatcher.cpp
     application/voice/VoiceSettings.cpp
     application/voice/VoiceToolCatalog.cpp
     application/voice/VoiceToolRegistry.cpp
     domain/assets/AssetTypes.cpp
+    domain/navigation/GeoMath.cpp
     domain/swarm/Boids.cpp
     infrastructure/vehicle/QGrpcVehicleCommandApi.cpp
     infrastructure/voice/MicrophoneCapture.cpp
@@ -50,6 +52,7 @@ set(E2C_LIBRARY_SOURCES
 set(E2C_LIBRARY_HEADERS
     application/swarm/SwarmController.h
     application/vehicle/VehicleCommandApi.h
+    application/vehicle/TelemetryNavigation.h
     application/voice/AssetDirectory.h
     application/voice/LlmToolClient.h
     application/voice/SpeechTranscriber.h
@@ -62,6 +65,7 @@ set(E2C_LIBRARY_HEADERS
     domain/assets/AssetTypes.h
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
+    domain/navigation/GeoMath.h
     domain/swarm/Boids.h
     infrastructure/vehicle/QGrpcVehicleCommandApi.h
     infrastructure/vehicle/RawTelemetryDecoder.h

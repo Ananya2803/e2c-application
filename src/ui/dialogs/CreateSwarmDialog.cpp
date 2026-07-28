@@ -60,16 +60,16 @@ CreateSwarmDialog::CreateSwarmDialog(std::vector<models::AssetLink> availableAss
 
 domain::swarm::SwarmDefinition CreateSwarmDialog::definition() const {
   domain::swarm::SwarmDefinition value;
-  value.name = nameEdit_->text().trimmed();
+  value.name = nameEdit_->text().trimmed().toStdString();
   for (int row = 0; row < assetList_->count(); ++row) {
     const auto* item = assetList_->item(row);
     if (item->checkState() != Qt::Checked) {
       continue;
     }
     const auto& asset = assets_.at(item->data(Qt::UserRole).toInt());
-    value.memberAssetIds.push_back(asset.id);
-    if (value.assetTypeId.isEmpty()) {
-      value.assetTypeId = asset.assetTypeId;
+    value.memberAssetIds.push_back(asset.id.toStdString());
+    if (value.assetTypeId.empty()) {
+      value.assetTypeId = asset.assetTypeId.toStdString();
     }
   }
   value.config = value.assetTypeId == "usv" ? domain::swarm::defaultUsvBoidsConfig()
@@ -100,7 +100,7 @@ void CreateSwarmDialog::updateAssetEligibility() {
 
 void CreateSwarmDialog::validateAndAccept() {
   const auto value = definition();
-  if (value.name.isEmpty()) {
+  if (value.name.empty()) {
     QMessageBox::warning(this, "Group Name Required", "Enter a name for the swarm group.");
     return;
   }

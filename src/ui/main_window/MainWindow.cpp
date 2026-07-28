@@ -7,6 +7,7 @@
 #include "application/voice/VoiceToolCatalog.h"
 #include "application/voice/VoiceToolRegistry.h"
 #include "application/swarm/SwarmController.h"
+#include "application/vehicle/TelemetryNavigation.h"
 #include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
 #include "infrastructure/voice/MicrophoneCapture.h"
 #include "infrastructure/voice/OllamaChatClient.h"
@@ -143,38 +144,6 @@ application::vehicle::CommandResult unsupportedCommandResult(const QString& comm
                      .toStdString()};
 }
 
-std::optional<double>
-commandAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
-  if (telemetry.absoluteAltitudeMeters.has_value() &&
-      std::isfinite(*telemetry.absoluteAltitudeMeters)) {
-    return *telemetry.absoluteAltitudeMeters;
-  }
-
-  if (telemetry.homeAltitudeMeters.has_value() && telemetry.relativeAltitudeMeters.has_value() &&
-      std::isfinite(*telemetry.homeAltitudeMeters) &&
-      std::isfinite(*telemetry.relativeAltitudeMeters)) {
-    return *telemetry.homeAltitudeMeters + *telemetry.relativeAltitudeMeters;
-  }
-
-  return std::nullopt;
-}
-
-std::optional<double>
-gotoAltitudeFromTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
-  if (telemetry.relativeAltitudeMeters.has_value() &&
-      std::isfinite(*telemetry.relativeAltitudeMeters)) {
-    return *telemetry.relativeAltitudeMeters;
-  }
-
-  if (telemetry.absoluteAltitudeMeters.has_value() && telemetry.homeAltitudeMeters.has_value() &&
-      std::isfinite(*telemetry.absoluteAltitudeMeters) &&
-      std::isfinite(*telemetry.homeAltitudeMeters)) {
-    return *telemetry.absoluteAltitudeMeters - *telemetry.homeAltitudeMeters;
-  }
-
-  return std::nullopt;
-}
-
 std::optional<domain::navigation::GeoPoint>
 missionStartAnchorFromTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
   if (!telemetry.latitudeDeg.has_value() || !telemetry.longitudeDeg.has_value()) {
@@ -190,7 +159,7 @@ missionStartAnchorFromTelemetry(const application::vehicle::TelemetrySnapshot& t
     return std::nullopt;
   }
 
-  const auto altitudeMeters = gotoAltitudeFromTelemetry(telemetry);
+  const auto altitudeMeters = application::vehicle::relativeAltitudeMeters(telemetry);
   if (!altitudeMeters.has_value() || !std::isfinite(*altitudeMeters)) {
     return std::nullopt;
   }
@@ -249,7 +218,7 @@ vehiclePositionFromTelemetry(const application::vehicle::VehicleCommandApi& api)
     return std::nullopt;
   }
 
-  const auto altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
+  const auto altitudeMeters = application::vehicle::mslAltitudeMeters(*telemetry);
   if (!altitudeMeters.has_value()) {
     return std::nullopt;
   }
@@ -377,10 +346,8 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   bool hasActiveSwarm = false;
   if (swarmController_ != nullptr) {
     for (const auto& group : swarmController_->groups()) {
-      const auto state = swarmController_->state(group.id);
-      if (state == domain::swarm::SwarmRunState::Preparing ||
-          state == domain::swarm::SwarmRunState::Running ||
-          state == domain::swarm::SwarmRunState::Holding) {
+      const auto state = swarmController_->state(QString::fromStdString(group.id));
+      if (domain::swarm::isActiveSwarmState(state)) {
         hasActiveSwarm = true;
         break;
       }
@@ -396,7 +363,14 @@ void MainWindow::closeEvent(QCloseEvent* event) {
   }
   if (swarmController_ != nullptr) {
     swarmController_->stopAll();
-    waitForSwarmToStop({}, 3000);
+    if (!waitForSwarmToStop({}, 3000) &&
+        QMessageBox::warning(
+            this, "Swarm Hold Unresolved",
+            "One or more swarm groups are still active or have not acknowledged Hold. Exit anyway?",
+            QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
+      event->ignore();
+      return;
+    }
   }
   QMainWindow::closeEvent(event);
 }
@@ -610,6 +584,10 @@ void MainWindow::setupSwarmControls() {
       QMessageBox::warning(this, "Delete Swarm Group", error);
       return;
     }
+    if (pendingMapSelection_.kind == MapSelectionKind::SwarmDestination &&
+        pendingMapSelection_.swarmGroupId == groupId) {
+      clearPendingMapSelection();
+    }
     if (mapWorkspacePanel_ != nullptr) {
       mapWorkspacePanel_->clearSwarmDestination(groupId);
     }
@@ -621,78 +599,64 @@ void MainWindow::setupSwarmControls() {
             if (!group.has_value() || mapWorkspacePanel_ == nullptr) {
               return;
             }
-            pendingHomePointSelectionAsset_.reset();
-            pendingGotoLocationSelectionAsset_.reset();
-            if (missionSidebar_ != nullptr && missionSidebar_->isEditingMission()) {
-              missionSidebar_->setPlotModeEnabled(false);
-            }
-            pendingSwarmDestinationGroupId_ = groupId;
-            pendingSwarmAltitudeMslMeters_ = altitudeMslMeters;
+            PendingMapSelection selection;
+            selection.kind = MapSelectionKind::SwarmDestination;
+            selection.swarmGroupId = groupId;
+            selection.swarmAltitudeMslMeters = altitudeMslMeters;
+            armMapSelection(std::move(selection));
             manualMapPlotModeEnabled_ = false;
             syncMapInteractionState();
-            QMessageBox::information(
-                this, "Select Swarm Destination",
-                QString("Click a destination on the map for %1.").arg(group->name));
+            QMessageBox::information(this, "Select Swarm Destination",
+                                     QString("Click a destination on the map for %1.")
+                                         .arg(QString::fromStdString(group->name)));
           });
-  connect(panel, &panels::SwarmPanel::startRequested, this,
-          [this](const QString& groupId, double separationMeters, double maximumSpeed,
-                 std::optional<double> altitudeMslMeters) {
-            QString error;
-            if (!swarmController_->updateConfiguration(groupId, separationMeters, maximumSpeed,
-                                                       &error)) {
-              QMessageBox::warning(this, "Start Swarm", error);
-              return;
-            }
-            auto group = swarmController_->group(groupId);
-            if (!group.has_value() || !group->destination.has_value()) {
-              QMessageBox::warning(this, "Start Swarm",
-                                   "Set a map destination before starting the swarm.");
-              return;
-            }
-            if (group->assetTypeId == "uav" &&
-                !swarmController_->setDestination(groupId, *group->destination, altitudeMslMeters,
-                                                  &error)) {
-              QMessageBox::warning(this, "Start Swarm", error);
-              return;
-            }
-            group = swarmController_->group(groupId);
-            if (!group.has_value()) {
-              QMessageBox::warning(this, "Start Swarm", "The swarm group no longer exists.");
-              return;
-            }
-            QStringList memberNames;
-            for (const auto& assetId : group->memberAssetIds) {
-              const auto connection = std::find_if(
-                  assetConnections_.cbegin(), assetConnections_.cend(),
-                  [&assetId](const AssetConnection& value) { return value.asset.id == assetId; });
-              memberNames.append(connection != assetConnections_.cend() ? connection->asset.callsign
-                                                                        : assetId);
-            }
-            QString summary = QString("Start %1 with %2?\n\nMembers: %3\nDestination: %4, %5\n"
-                                      "Separation: %6 m\nMaximum speed: %7 m/s")
-                                  .arg(group->name)
-                                  .arg(group->memberAssetIds.size())
-                                  .arg(memberNames.join(", "))
-                                  .arg(group->destination->latitude, 0, 'f', 5)
-                                  .arg(group->destination->longitude, 0, 'f', 5)
-                                  .arg(group->config.separationDistanceMeters, 0, 'f', 1)
-                                  .arg(group->config.maximumSpeedMetersPerSecond, 0, 'f', 1);
-            if (group->assetTypeId == "uav" && group->commonAltitudeMslMeters.has_value()) {
-              summary += QString("\nCommon altitude: %1 m MSL\n\n"
-                                 "The GCS will automatically arm and take off members as needed.")
-                             .arg(*group->commonAltitudeMslMeters, 0, 'f', 1);
-            } else {
-              summary += "\n\nThe GCS will automatically arm members as needed.";
-            }
-            if (QMessageBox::question(this, "Confirm Swarm Start", summary,
-                                      QMessageBox::Yes | QMessageBox::Cancel,
-                                      QMessageBox::Cancel) != QMessageBox::Yes) {
-              return;
-            }
-            if (!swarmController_->start(groupId, &error)) {
-              QMessageBox::warning(this, "Start Swarm", error);
-            }
-          });
+  connect(
+      panel, &panels::SwarmPanel::startRequested, this,
+      [this](const QString& groupId, double separationMeters, double maximumSpeed,
+             std::optional<double> altitudeMslMeters) {
+        QString error;
+        auto group = swarmController_->group(groupId);
+        if (!group.has_value() || !group->destination.has_value()) {
+          QMessageBox::warning(this, "Start Swarm",
+                               "Set a map destination before starting the swarm.");
+          return;
+        }
+        QStringList memberNames;
+        for (const auto& assetId : group->memberAssetIds) {
+          const QString assetIdString = QString::fromStdString(assetId);
+          const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
+                                               [&assetIdString](const AssetConnection& value) {
+                                                 return value.asset.id == assetIdString;
+                                               });
+          memberNames.append(connection != assetConnections_.cend() ? connection->asset.callsign
+                                                                    : assetIdString);
+        }
+        QString summary = QString("Start %1 with %2?\n\nMembers: %3\nDestination: %4, %5\n"
+                                  "Separation: %6 m\nMaximum speed: %7 m/s")
+                              .arg(QString::fromStdString(group->name))
+                              .arg(group->memberAssetIds.size())
+                              .arg(memberNames.join(", "))
+                              .arg(group->destination->latitude, 0, 'f', 5)
+                              .arg(group->destination->longitude, 0, 'f', 5)
+                              .arg(separationMeters, 0, 'f', 1)
+                              .arg(maximumSpeed, 0, 'f', 1);
+        if (group->assetTypeId == "uav" && altitudeMslMeters.has_value()) {
+          summary += QString("\nCommon altitude: %1 m MSL\n\n"
+                             "The GCS will automatically arm and take off members as needed.")
+                         .arg(*altitudeMslMeters, 0, 'f', 1);
+        } else {
+          summary += "\n\nThe GCS will automatically arm members as needed.";
+        }
+        if (QMessageBox::question(this, "Confirm Swarm Start", summary,
+                                  QMessageBox::Yes | QMessageBox::Cancel,
+                                  QMessageBox::Cancel) != QMessageBox::Yes) {
+          return;
+        }
+        if (!swarmController_->configureAndStart(groupId, separationMeters, maximumSpeed,
+                                                 *group->destination, altitudeMslMeters, &error)) {
+          QMessageBox::warning(this, "Start Swarm", error);
+        }
+      });
   connect(panel, &panels::SwarmPanel::stopRequested, this, [this](const QString& groupId) {
     swarmController_->stop(groupId, "Stopped by operator.");
   });
@@ -735,18 +699,23 @@ void MainWindow::showCreateSwarmDialog() {
   if (definition.assetTypeId == "uav") {
     double minimumMsl = -std::numeric_limits<double>::infinity();
     for (const auto& assetId : definition.memberAssetIds) {
-      const auto connection = std::find_if(
-          assetConnections_.cbegin(), assetConnections_.cend(),
-          [&assetId](const AssetConnection& value) { return value.asset.id == assetId; });
+      const QString assetIdString = QString::fromStdString(assetId);
+      const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
+                                           [&assetIdString](const AssetConnection& value) {
+                                             return value.asset.id == assetIdString;
+                                           });
       if (connection == assetConnections_.cend() || connection->api == nullptr) {
         continue;
       }
       if (const auto telemetry = connection->api->latestTelemetry(); telemetry.has_value()) {
-        if (telemetry->homeAltitudeMeters.has_value()) {
-          minimumMsl = std::max(minimumMsl, *telemetry->homeAltitudeMeters + 10.0);
+        if (const auto homeAltitude = application::vehicle::homeMslAltitudeMeters(*telemetry);
+            homeAltitude.has_value()) {
+          minimumMsl = std::max(minimumMsl,
+                                *homeAltitude + domain::swarm::kMinimumUavRelativeAltitudeMeters);
         }
-        if (telemetry->absoluteAltitudeMeters.has_value()) {
-          minimumMsl = std::max(minimumMsl, *telemetry->absoluteAltitudeMeters);
+        if (const auto currentMsl = application::vehicle::mslAltitudeMeters(*telemetry);
+            currentMsl.has_value()) {
+          minimumMsl = std::max(minimumMsl, *currentMsl);
         }
       }
     }
@@ -769,16 +738,19 @@ void MainWindow::refreshSwarmPanel() {
   for (const auto& group : swarmController_->groups()) {
     panels::SwarmGroupView view;
     view.definition = group;
-    view.state = swarmController_->state(group.id);
-    view.error = swarmController_->lastError(group.id);
+    const QString groupId = QString::fromStdString(group.id);
+    view.state = swarmController_->state(groupId);
+    view.error = swarmController_->lastError(groupId);
     for (const auto& assetId : group.memberAssetIds) {
-      const auto connection = std::find_if(
-          assetConnections_.cbegin(), assetConnections_.cend(),
-          [&assetId](const AssetConnection& value) { return value.asset.id == assetId; });
+      const QString assetIdString = QString::fromStdString(assetId);
+      const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
+                                           [&assetIdString](const AssetConnection& value) {
+                                             return value.asset.id == assetIdString;
+                                           });
       const bool connected = connection != assetConnections_.cend() && connection->api != nullptr &&
                              connection->api->isConnected();
       view.memberLabels.append(QString("%1 — %2").arg(
-          connection != assetConnections_.cend() ? connection->asset.callsign : assetId,
+          connection != assetConnections_.cend() ? connection->asset.callsign : assetIdString,
           connected ? "connected" : "offline"));
     }
     views.push_back(std::move(view));
@@ -795,7 +767,8 @@ bool MainWindow::confirmStopSwarmForAsset(const models::AssetLink& asset) {
   if (QMessageBox::question(
           this, "Stop Swarm Group",
           QString("%1 is controlled by swarm %2. Stop and hold the swarm before continuing?")
-              .arg(asset.callsign, group.has_value() ? group->name : groupId),
+              .arg(asset.callsign,
+                   group.has_value() ? QString::fromStdString(group->name) : groupId),
           QMessageBox::Yes | QMessageBox::Cancel, QMessageBox::Cancel) != QMessageBox::Yes) {
     return false;
   }
@@ -816,16 +789,15 @@ bool MainWindow::waitForSwarmToStop(const QString& groupId, int timeoutMilliseco
   const auto isStopped = [this, &groupId]() {
     const auto groupIsActive = [this](const QString& id) {
       const auto state = swarmController_->state(id);
-      return state == domain::swarm::SwarmRunState::Preparing ||
-             state == domain::swarm::SwarmRunState::Running ||
-             state == domain::swarm::SwarmRunState::Holding;
+      return domain::swarm::isActiveSwarmState(state);
     };
     if (!groupId.isEmpty()) {
       return !groupIsActive(groupId);
     }
     const auto groups = swarmController_->groups();
-    return std::none_of(groups.cbegin(), groups.cend(),
-                        [&groupIsActive](const auto& group) { return groupIsActive(group.id); });
+    return std::none_of(groups.cbegin(), groups.cend(), [&groupIsActive](const auto& group) {
+      return groupIsActive(QString::fromStdString(group.id));
+    });
   };
   if (isStopped()) {
     return true;
@@ -848,7 +820,7 @@ bool MainWindow::waitForSwarmToStop(const QString& groupId, int timeoutMilliseco
             }
           });
   timeout.start(timeoutMilliseconds);
-  loop.exec();
+  loop.exec(QEventLoop::ExcludeUserInputEvents);
   return isStopped();
 }
 
@@ -989,8 +961,7 @@ QWidget* MainWindow::buildWorkspace() {
   }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, this,
           [this](const models::AssetLink&) {
-            pendingHomePointSelectionAsset_.reset();
-            pendingGotoLocationSelectionAsset_.reset();
+            clearPendingMapSelection();
             syncMapInteractionState();
             refreshMissionDraftOverlay();
             refreshMissionQueuePanel();
@@ -1002,8 +973,7 @@ QWidget* MainWindow::buildWorkspace() {
     manualMapPlotModeEnabled_ = false;
     refreshMissionQueuePanel();
     if (mapWorkspacePanel_ != nullptr) {
-      pendingHomePointSelectionAsset_.reset();
-      pendingGotoLocationSelectionAsset_.reset();
+      clearPendingMapSelection();
       syncMapInteractionState();
       refreshMissionDraftOverlay();
     }
@@ -1022,8 +992,12 @@ QWidget* MainWindow::buildWorkspace() {
       refreshMissionDraftOverlay();
       syncMapInteractionState();
     });
-    connect(missionSidebar_, &panels::MissionSidebar::plotModeChanged, this,
-            [this](bool) { syncMapInteractionState(); });
+    connect(missionSidebar_, &panels::MissionSidebar::plotModeChanged, this, [this](bool enabled) {
+      if (enabled && pendingMapSelection_.kind != MapSelectionKind::None) {
+        clearPendingMapSelection(false);
+      }
+      syncMapInteractionState();
+    });
     connect(missionSidebar_, &panels::MissionSidebar::uploadRequested, this,
             &MainWindow::handleMissionUploadRequested);
   }
@@ -1048,8 +1022,7 @@ QWidget* MainWindow::buildWorkspace() {
     }
     refreshMissionQueuePanel();
   } else {
-    pendingHomePointSelectionAsset_.reset();
-    pendingGotoLocationSelectionAsset_.reset();
+    clearPendingMapSelection();
     rightSidebar_->clearSelectedAsset();
     refreshMissionQueuePanel();
     if (mapWorkspacePanel_ != nullptr) {
@@ -1277,19 +1250,25 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
   if (!confirmStopSwarmForAsset(asset)) {
     return;
   }
+
+  if (!assetPanel_->removeAsset(asset)) {
+    return;
+  }
+
   if (swarmController_ != nullptr) {
     swarmController_->removeAsset(asset.id);
-    if (!swarmGroupId.isEmpty() && !swarmController_->group(swarmGroupId).has_value() &&
-        mapWorkspacePanel_ != nullptr) {
-      mapWorkspacePanel_->clearSwarmDestination(swarmGroupId);
+    if (!swarmGroupId.isEmpty() && !swarmController_->group(swarmGroupId).has_value()) {
+      if (pendingMapSelection_.kind == MapSelectionKind::SwarmDestination &&
+          pendingMapSelection_.swarmGroupId == swarmGroupId) {
+        clearPendingMapSelection();
+      }
+      if (mapWorkspacePanel_ != nullptr) {
+        mapWorkspacePanel_->clearSwarmDestination(swarmGroupId);
+      }
       QMessageBox::information(
           this, "Swarm Group Removed",
           "The swarm group was deleted because fewer than three members remain.");
     }
-  }
-
-  if (!assetPanel_->removeAsset(asset)) {
-    return;
   }
 
   std::optional<application::vehicle::CommandResult> disconnectResult;
@@ -1304,13 +1283,9 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
                           assetConnections_.end());
   uploadedMissionStatesByAssetId_.remove(asset.id);
 
-  if (pendingHomePointSelectionAsset_.has_value() &&
-      assetLinksMatch(*pendingHomePointSelectionAsset_, asset)) {
-    pendingHomePointSelectionAsset_.reset();
-  }
-  if (pendingGotoLocationSelectionAsset_.has_value() &&
-      assetLinksMatch(*pendingGotoLocationSelectionAsset_, asset)) {
-    pendingGotoLocationSelectionAsset_.reset();
+  if (pendingMapSelection_.asset.has_value() &&
+      assetLinksMatch(*pendingMapSelection_.asset, asset)) {
+    clearPendingMapSelection();
   }
 
   if (mapWorkspacePanel_ != nullptr) {
@@ -1359,9 +1334,11 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
       return;
     }
 
-    pendingHomePointSelectionAsset_ = asset;
-    pendingGotoLocationSelectionAsset_.reset();
-    mapWorkspacePanel_->setPlotModeEnabled(true);
+    PendingMapSelection selection;
+    selection.kind = MapSelectionKind::Home;
+    selection.asset = asset;
+    armMapSelection(std::move(selection));
+    syncMapInteractionState();
     QMessageBox::information(
         this, "Select Home Point",
         QString("Click a point on the map to set the RTL home point for %1.").arg(asset.callsign));
@@ -1377,8 +1354,7 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 
     if (const auto targetPoint = mapWorkspacePanel_->assetGotoTarget(asset);
         targetPoint.has_value()) {
-      pendingHomePointSelectionAsset_.reset();
-      pendingGotoLocationSelectionAsset_.reset();
+      clearPendingMapSelection();
       manualMapPlotModeEnabled_ = false;
       mapWorkspacePanel_->setPlotModeEnabled(false);
       syncMapInteractionState();
@@ -1386,9 +1362,11 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
       return;
     }
 
-    pendingGotoLocationSelectionAsset_ = asset;
-    pendingHomePointSelectionAsset_.reset();
-    mapWorkspacePanel_->setPlotModeEnabled(true);
+    PendingMapSelection selection;
+    selection.kind = MapSelectionKind::Goto;
+    selection.asset = asset;
+    armMapSelection(std::move(selection));
+    syncMapInteractionState();
     QMessageBox::information(
         this, "Select Goto Target",
         QString("Click a point on the map to choose a goto target for %1.").arg(asset.callsign));
@@ -1804,14 +1782,34 @@ void MainWindow::handleModeChange(const QString& mode, const models::AssetLink& 
   finishModeChange(unsupportedCommandResult(mode));
 }
 
+void MainWindow::armMapSelection(PendingMapSelection selection) {
+  clearPendingMapSelection();
+  selection.restoreMissionPlotMode = missionSidebar_ != nullptr &&
+                                     missionSidebar_->isEditingMission() &&
+                                     missionSidebar_->isPlotModeEnabled();
+  pendingMapSelection_ = std::move(selection);
+  if (pendingMapSelection_.restoreMissionPlotMode) {
+    missionSidebar_->setPlotModeEnabled(false);
+  }
+}
+
+void MainWindow::clearPendingMapSelection(bool restoreMissionPlotMode) {
+  const bool shouldRestore = pendingMapSelection_.restoreMissionPlotMode;
+  pendingMapSelection_ = {};
+  if (restoreMissionPlotMode && shouldRestore && missionSidebar_ != nullptr &&
+      missionSidebar_->isEditingMission()) {
+    missionSidebar_->setPlotModeEnabled(true);
+  }
+}
+
 void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
-  if (!pendingSwarmDestinationGroupId_.isEmpty() && swarmController_ != nullptr) {
-    const QString groupId = pendingSwarmDestinationGroupId_;
+  if (pendingMapSelection_.kind == MapSelectionKind::SwarmDestination &&
+      swarmController_ != nullptr) {
+    const QString groupId = pendingMapSelection_.swarmGroupId;
     const auto group = swarmController_->group(groupId);
     QString error;
-    pendingSwarmDestinationGroupId_.clear();
-    const auto altitudeMsl = pendingSwarmAltitudeMslMeters_;
-    pendingSwarmAltitudeMslMeters_.reset();
+    const auto altitudeMsl = pendingMapSelection_.swarmAltitudeMslMeters;
+    clearPendingMapSelection();
     manualMapPlotModeEnabled_ = false;
     syncMapInteractionState();
     if (!group.has_value() || !swarmController_->setDestination(groupId, {latitude, longitude, 0.0},
@@ -1821,7 +1819,8 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
       return;
     }
     if (mapWorkspacePanel_ != nullptr) {
-      mapWorkspacePanel_->setSwarmDestination(groupId, group->name, latitude, longitude);
+      mapWorkspacePanel_->setSwarmDestination(groupId, QString::fromStdString(group->name),
+                                              latitude, longitude);
     }
     refreshSwarmPanel();
     return;
@@ -1834,8 +1833,8 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
     return;
   }
 
-  if (!pendingHomePointSelectionAsset_.has_value() &&
-      !pendingGotoLocationSelectionAsset_.has_value()) {
+  if (pendingMapSelection_.kind != MapSelectionKind::Home &&
+      pendingMapSelection_.kind != MapSelectionKind::Goto) {
     if (mapWorkspacePanel_ != nullptr && assetPanel_ != nullptr) {
       if (const auto selectedAsset = assetPanel_->selectedAsset(); selectedAsset.has_value()) {
         mapWorkspacePanel_->setAssetGotoTarget(*selectedAsset, latitude, longitude);
@@ -1844,11 +1843,9 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
     return;
   }
 
-  const bool isHomeSelection = pendingHomePointSelectionAsset_.has_value();
-  const auto asset =
-      isHomeSelection ? *pendingHomePointSelectionAsset_ : *pendingGotoLocationSelectionAsset_;
-  pendingHomePointSelectionAsset_.reset();
-  pendingGotoLocationSelectionAsset_.reset();
+  const bool isHomeSelection = pendingMapSelection_.kind == MapSelectionKind::Home;
+  const auto asset = *pendingMapSelection_.asset;
+  clearPendingMapSelection();
 
   if (mapWorkspacePanel_ != nullptr) {
     manualMapPlotModeEnabled_ = false;
@@ -1875,7 +1872,7 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
       return;
     }
 
-    const auto altitudeMeters = commandAltitudeFromTelemetry(*telemetry);
+    const auto altitudeMeters = application::vehicle::mslAltitudeMeters(*telemetry);
     if (!altitudeMeters.has_value()) {
       showCommandResult(
           "Set Home", asset,
@@ -1906,27 +1903,24 @@ void MainWindow::handleMapWaypointPlotted(double latitude, double longitude) {
 
 void MainWindow::handleMapPlotModeChanged(bool enabled) {
   if (!enabled) {
-    if (missionSidebar_ != nullptr && missionSidebar_->isEditingMission()) {
+    if (pendingMapSelection_.kind != MapSelectionKind::None) {
+      clearPendingMapSelection();
+    } else if (missionSidebar_ != nullptr && missionSidebar_->isEditingMission()) {
       missionSidebar_->setPlotModeEnabled(false);
     }
     manualMapPlotModeEnabled_ = false;
-    pendingHomePointSelectionAsset_.reset();
-    pendingGotoLocationSelectionAsset_.reset();
-    pendingSwarmDestinationGroupId_.clear();
-    pendingSwarmAltitudeMslMeters_.reset();
     syncMapInteractionState();
     return;
   }
 
   if (currentWorkspaceId_ == QString::fromLatin1(shell::view_ids::kMissionPlanningView) &&
       missionSidebar_ != nullptr && missionSidebar_->isEditingMission()) {
+    clearPendingMapSelection(false);
     missionSidebar_->setPlotModeEnabled(true);
     return;
   }
 
-  if (pendingHomePointSelectionAsset_.has_value() ||
-      pendingGotoLocationSelectionAsset_.has_value() ||
-      !pendingSwarmDestinationGroupId_.isEmpty()) {
+  if (pendingMapSelection_.kind != MapSelectionKind::None) {
     syncMapInteractionState();
     return;
   }
@@ -2111,9 +2105,7 @@ void MainWindow::syncMapInteractionState() {
     return;
   }
 
-  bool plotModeEnabled = pendingHomePointSelectionAsset_.has_value() ||
-                         pendingGotoLocationSelectionAsset_.has_value() ||
-                         !pendingSwarmDestinationGroupId_.isEmpty();
+  bool plotModeEnabled = pendingMapSelection_.kind != MapSelectionKind::None;
 
   if (!plotModeEnabled &&
       currentWorkspaceId_ == QString::fromLatin1(shell::view_ids::kMissionPlanningView) &&
@@ -2208,7 +2200,7 @@ void MainWindow::sendGotoLocation(const models::AssetLink& asset, double latitud
 
   std::optional<double> suggestedAltitudeMeters;
   if (const auto telemetry = connection->api->latestTelemetry(); telemetry.has_value()) {
-    suggestedAltitudeMeters = gotoAltitudeFromTelemetry(*telemetry);
+    suggestedAltitudeMeters = application::vehicle::relativeAltitudeMeters(*telemetry);
   }
 
   const double minAltitudeMeters = minimumGotoAltitudeMeters(asset);

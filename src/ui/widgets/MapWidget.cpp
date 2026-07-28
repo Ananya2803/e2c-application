@@ -769,6 +769,24 @@ QString buildMapHtml(double latitude, double longitude) {
         map.removeLayer(swarmDestinations.get(groupId));
         swarmDestinations.delete(groupId);
       };
+      window.upsertReferenceMarker = ({ kind, id, label, latitude, longitude }) => {
+        if (kind === 'home') {
+          window.upsertHomeLocation({ id, callsign: label, latitude, longitude });
+        } else if (kind === 'goto') {
+          window.upsertGotoTarget({ id, callsign: label, latitude, longitude });
+        } else if (kind === 'swarm') {
+          window.upsertSwarmDestination({ id, label, latitude, longitude });
+        }
+      };
+      window.clearReferenceMarker = ({ kind, id }) => {
+        if (kind === 'home') {
+          window.clearHomeLocation(id);
+        } else if (kind === 'goto') {
+          window.clearGotoTarget(id, false);
+        } else if (kind === 'swarm') {
+          window.clearSwarmDestination(id);
+        }
+      };
       window.removeAsset = (assetId) => {
         if (!assetId) {
           return;
@@ -931,9 +949,7 @@ MapWidget::MapWidget(QWidget* parent)
     if (ok) {
       syncActiveAsset();
       syncAllAssetLocations();
-      syncAllAssetHomeLocations();
-      syncAllAssetGotoTargets();
-      syncAllSwarmDestinations();
+      syncAllReferenceMarkers();
       syncMissionDraftWaypoints();
       syncActiveMissionWaypoints();
       syncPlotModeEnabled();
@@ -975,8 +991,8 @@ void MapWidget::removeAsset(const QString& assetId) {
   }
 
   assetMarkerStates_.remove(assetId);
-  homeMarkerStates_.remove(assetId);
-  gotoTargetStates_.remove(assetId);
+  referenceMarkerStates_.remove(QStringLiteral("home:") + assetId);
+  referenceMarkerStates_.remove(QStringLiteral("goto:") + assetId);
   if (activeAssetId_ == assetId) {
     activeAssetId_.clear();
     hasActiveAsset_ = false;
@@ -993,10 +1009,7 @@ void MapWidget::setAssetHomeLocation(const QString& assetId, const QString& call
     return;
   }
 
-  homeMarkerStates_[assetId] = HomeMarkerState{callsign, latitude, longitude};
-  if (mapReady_) {
-    syncAssetHomeLocation(assetId);
-  }
+  upsertReferenceMarker("home", assetId, callsign, latitude, longitude);
 }
 
 void MapWidget::clearAssetHomeLocation(const QString& assetId) {
@@ -1004,10 +1017,7 @@ void MapWidget::clearAssetHomeLocation(const QString& assetId) {
     return;
   }
 
-  homeMarkerStates_.remove(assetId);
-  if (mapReady_) {
-    runMapScript(QStringLiteral("window.clearHomeLocation(%1);").arg(toJsStringLiteral(assetId)));
-  }
+  clearReferenceMarker("home", assetId);
 }
 
 void MapWidget::setAssetGotoTarget(const QString& assetId, const QString& callsign, double latitude,
@@ -1016,10 +1026,7 @@ void MapWidget::setAssetGotoTarget(const QString& assetId, const QString& callsi
     return;
   }
 
-  gotoTargetStates_[assetId] = GotoTargetState{callsign, latitude, longitude};
-  if (mapReady_) {
-    syncAssetGotoTarget(assetId);
-  }
+  upsertReferenceMarker("goto", assetId, callsign, latitude, longitude);
 }
 
 void MapWidget::clearAssetGotoTarget(const QString& assetId) {
@@ -1027,11 +1034,7 @@ void MapWidget::clearAssetGotoTarget(const QString& assetId) {
     return;
   }
 
-  gotoTargetStates_.remove(assetId);
-  if (mapReady_) {
-    runMapScript(
-        QStringLiteral("window.clearGotoTarget(%1, false);").arg(toJsStringLiteral(assetId)));
-  }
+  clearReferenceMarker("goto", assetId);
 }
 
 void MapWidget::setSwarmDestination(const QString& groupId, const QString& label, double latitude,
@@ -1039,18 +1042,11 @@ void MapWidget::setSwarmDestination(const QString& groupId, const QString& label
   if (groupId.isEmpty()) {
     return;
   }
-  swarmDestinationStates_[groupId] = {label, latitude, longitude};
-  if (mapReady_) {
-    syncSwarmDestination(groupId);
-  }
+  upsertReferenceMarker("swarm", groupId, label, latitude, longitude);
 }
 
 void MapWidget::clearSwarmDestination(const QString& groupId) {
-  swarmDestinationStates_.remove(groupId);
-  if (mapReady_) {
-    runMapScript(
-        QStringLiteral("window.clearSwarmDestination(%1);").arg(toJsStringLiteral(groupId)));
-  }
+  clearReferenceMarker("swarm", groupId);
 }
 
 void MapWidget::setMissionDraftWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints) {
@@ -1112,25 +1108,46 @@ void MapWidget::clearActiveAsset() {
   }
 }
 
-void MapWidget::syncAssetHomeLocation(const QString& assetId) {
-  if (!homeMarkerStates_.contains(assetId)) {
+void MapWidget::upsertReferenceMarker(const QString& kind, const QString& id, const QString& label,
+                                      double latitude, double longitude) {
+  if (kind.isEmpty() || id.isEmpty()) {
     return;
   }
-
-  const auto& markerState = homeMarkerStates_[assetId];
-  const QString scriptPayload =
-      QString::fromUtf8(QJsonDocument(QJsonObject{{"id", assetId},
-                                                  {"callsign", markerState.callsign},
-                                                  {"latitude", markerState.latitude},
-                                                  {"longitude", markerState.longitude}})
-                            .toJson(QJsonDocument::Compact));
-  runMapScript(QStringLiteral("window.upsertHomeLocation(%1);").arg(scriptPayload));
+  const QString key = kind + ":" + id;
+  referenceMarkerStates_[key] = {kind, id, label, latitude, longitude};
+  if (mapReady_) {
+    syncReferenceMarker(key);
+  }
 }
 
-void MapWidget::syncAllAssetHomeLocations() {
-  for (auto markerStateIt = homeMarkerStates_.cbegin(); markerStateIt != homeMarkerStates_.cend();
-       ++markerStateIt) {
-    syncAssetHomeLocation(markerStateIt.key());
+void MapWidget::clearReferenceMarker(const QString& kind, const QString& id) {
+  const QString key = kind + ":" + id;
+  referenceMarkerStates_.remove(key);
+  if (mapReady_) {
+    const QString payload = QString::fromUtf8(
+        QJsonDocument(QJsonObject{{"kind", kind}, {"id", id}}).toJson(QJsonDocument::Compact));
+    runMapScript(QStringLiteral("window.clearReferenceMarker(%1);").arg(payload));
+  }
+}
+
+void MapWidget::syncReferenceMarker(const QString& key) {
+  if (!referenceMarkerStates_.contains(key)) {
+    return;
+  }
+  const auto& state = referenceMarkerStates_[key];
+  const QString payload =
+      QString::fromUtf8(QJsonDocument(QJsonObject{{"kind", state.kind},
+                                                  {"id", state.id},
+                                                  {"label", state.label},
+                                                  {"latitude", state.latitude},
+                                                  {"longitude", state.longitude}})
+                            .toJson(QJsonDocument::Compact));
+  runMapScript(QStringLiteral("window.upsertReferenceMarker(%1);").arg(payload));
+}
+
+void MapWidget::syncAllReferenceMarkers() {
+  for (auto it = referenceMarkerStates_.cbegin(); it != referenceMarkerStates_.cend(); ++it) {
+    syncReferenceMarker(it.key());
   }
 }
 
@@ -1176,48 +1193,6 @@ void MapWidget::syncAllAssetLocations() {
   for (auto markerStateIt = assetMarkerStates_.cbegin(); markerStateIt != assetMarkerStates_.cend();
        ++markerStateIt) {
     syncAssetLocation(markerStateIt.key());
-  }
-}
-
-void MapWidget::syncAssetGotoTarget(const QString& assetId) {
-  if (!gotoTargetStates_.contains(assetId)) {
-    return;
-  }
-
-  const auto& markerState = gotoTargetStates_[assetId];
-  const QString scriptPayload =
-      QString::fromUtf8(QJsonDocument(QJsonObject{{"id", assetId},
-                                                  {"callsign", markerState.callsign},
-                                                  {"latitude", markerState.latitude},
-                                                  {"longitude", markerState.longitude}})
-                            .toJson(QJsonDocument::Compact));
-  runMapScript(QStringLiteral("window.upsertGotoTarget(%1);").arg(scriptPayload));
-}
-
-void MapWidget::syncAllAssetGotoTargets() {
-  for (auto markerStateIt = gotoTargetStates_.cbegin(); markerStateIt != gotoTargetStates_.cend();
-       ++markerStateIt) {
-    syncAssetGotoTarget(markerStateIt.key());
-  }
-}
-
-void MapWidget::syncSwarmDestination(const QString& groupId) {
-  if (!swarmDestinationStates_.contains(groupId)) {
-    return;
-  }
-  const auto& state = swarmDestinationStates_[groupId];
-  const QString payload =
-      QString::fromUtf8(QJsonDocument(QJsonObject{{"id", groupId},
-                                                  {"label", state.label},
-                                                  {"latitude", state.latitude},
-                                                  {"longitude", state.longitude}})
-                            .toJson(QJsonDocument::Compact));
-  runMapScript(QStringLiteral("window.upsertSwarmDestination(%1);").arg(payload));
-}
-
-void MapWidget::syncAllSwarmDestinations() {
-  for (auto it = swarmDestinationStates_.cbegin(); it != swarmDestinationStates_.cend(); ++it) {
-    syncSwarmDestination(it.key());
   }
 }
 
@@ -1283,9 +1258,10 @@ void MapWidget::onGotoTargetMoved(const QString& assetId, double latitude, doubl
     return;
   }
 
+  const QString key = QStringLiteral("goto:") + assetId;
   const QString callsign =
-      gotoTargetStates_.contains(assetId) ? gotoTargetStates_.value(assetId).callsign : assetId;
-  gotoTargetStates_[assetId] = GotoTargetState{callsign, latitude, longitude};
+      referenceMarkerStates_.contains(key) ? referenceMarkerStates_.value(key).label : assetId;
+  referenceMarkerStates_[key] = {"goto", assetId, callsign, latitude, longitude};
   emit gotoTargetMoved(assetId, latitude, longitude);
 }
 
@@ -1294,7 +1270,7 @@ void MapWidget::onGotoTargetCleared(const QString& assetId) {
     return;
   }
 
-  gotoTargetStates_.remove(assetId);
+  referenceMarkerStates_.remove(QStringLiteral("goto:") + assetId);
   emit gotoTargetCleared(assetId);
 }
 

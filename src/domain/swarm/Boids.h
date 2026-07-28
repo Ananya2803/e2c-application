@@ -2,10 +2,9 @@
 
 #include "domain/navigation/GeoPoint.h"
 
-#include <QString>
-
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace e2c::domain::swarm {
@@ -31,6 +30,8 @@ struct BoidsConfig {
   }
 };
 
+inline constexpr double kMinimumUavRelativeAltitudeMeters = 10.0;
+
 enum class SwarmRunState {
   Ready,
   Preparing,
@@ -40,11 +41,14 @@ enum class SwarmRunState {
   Faulted,
 };
 
+bool isActiveSwarmState(SwarmRunState state);
+std::string_view swarmRunStateName(SwarmRunState state);
+
 struct SwarmDefinition {
-  QString id;
-  QString name;
-  QString assetTypeId;
-  std::vector<QString> memberAssetIds;
+  std::string id;
+  std::string name;
+  std::string assetTypeId;
+  std::vector<std::string> memberAssetIds;
   BoidsConfig config;
   std::optional<navigation::GeoPoint> destination;
   std::optional<double> commonAltitudeMslMeters;
@@ -59,7 +63,6 @@ struct BoidState {
 struct BoidTarget {
   std::string id;
   navigation::GeoPoint location;
-  Vector2 desiredVelocityMetersPerSecond;
 };
 
 BoidsConfig defaultUavBoidsConfig();
@@ -71,7 +74,6 @@ navigation::GeoPoint unprojectFromLocalMeters(const Vector2& local,
                                               const navigation::GeoPoint& reference,
                                               double altitudeMeters);
 
-double distanceMeters(const navigation::GeoPoint& lhs, const navigation::GeoPoint& rhs);
 double swarmCentroidDistanceMeters(const std::vector<BoidState>& states,
                                    const navigation::GeoPoint& destination);
 

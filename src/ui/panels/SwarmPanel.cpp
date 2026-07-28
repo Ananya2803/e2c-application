@@ -3,6 +3,7 @@
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/theme/UiTokens.h"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QDoubleSpinBox>
 #include <QFormLayout>
@@ -14,35 +15,9 @@
 #include <QSignalBlocker>
 #include <QVBoxLayout>
 
+#include <cmath>
+
 namespace e2c::ui::panels {
-
-namespace {
-
-QString runStateText(domain::swarm::SwarmRunState state) {
-  switch (state) {
-  case domain::swarm::SwarmRunState::Ready:
-    return "Ready";
-  case domain::swarm::SwarmRunState::Preparing:
-    return "Preparing";
-  case domain::swarm::SwarmRunState::Running:
-    return "Running";
-  case domain::swarm::SwarmRunState::Holding:
-    return "Holding";
-  case domain::swarm::SwarmRunState::Completed:
-    return "Completed";
-  case domain::swarm::SwarmRunState::Faulted:
-    return "Faulted";
-  }
-  return "Unknown";
-}
-
-bool activeState(domain::swarm::SwarmRunState state) {
-  return state == domain::swarm::SwarmRunState::Preparing ||
-         state == domain::swarm::SwarmRunState::Running ||
-         state == domain::swarm::SwarmRunState::Holding;
-}
-
-} // namespace
 
 SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   auto* layout = new QVBoxLayout(this);
@@ -148,13 +123,22 @@ void SwarmPanel::setGroups(const std::vector<SwarmGroupView>& groups) {
   const QString previousId = selectedGroupId();
   groups_ = groups;
   const QSignalBlocker blocker(groupCombo_);
-  groupCombo_->clear();
   int selectedIndex = -1;
   for (int index = 0; index < static_cast<int>(groups_.size()); ++index) {
-    groupCombo_->addItem(groups_[index].definition.name, groups_[index].definition.id);
-    if (groups_[index].definition.id == previousId) {
+    const QString name = QString::fromStdString(groups_[index].definition.name);
+    const QString id = QString::fromStdString(groups_[index].definition.id);
+    if (index < groupCombo_->count()) {
+      groupCombo_->setItemText(index, name);
+      groupCombo_->setItemData(index, id);
+    } else {
+      groupCombo_->addItem(name, id);
+    }
+    if (id == previousId) {
       selectedIndex = index;
     }
+  }
+  while (groupCombo_->count() > static_cast<int>(groups_.size())) {
+    groupCombo_->removeItem(groupCombo_->count() - 1);
   }
   if (!groups_.empty()) {
     groupCombo_->setCurrentIndex(selectedIndex >= 0 ? selectedIndex : 0);
@@ -184,12 +168,19 @@ void SwarmPanel::refreshSelectedGroup() {
     errorLabel_->clear();
     memberList_->clear();
     altitudeRow_->setVisible(false);
+    loadedGroupId_.clear();
+    loadedSeparationMeters_.reset();
+    loadedMaximumSpeedMetersPerSecond_.reset();
+    loadedAltitudeMslMeters_.reset();
     updateButtons();
     return;
   }
 
   const auto& view = groups_[index];
-  stateLabel_->setText(QString("State: %1").arg(runStateText(view.state)));
+  const QString groupId = QString::fromStdString(view.definition.id);
+  const bool selectedGroupChanged = loadedGroupId_ != groupId;
+  stateLabel_->setText(
+      QString("State: %1").arg(QString::fromUtf8(domain::swarm::swarmRunStateName(view.state))));
   if (view.definition.destination.has_value()) {
     destinationLabel_->setText(QString("Destination: %1, %2")
                                    .arg(view.definition.destination->latitude, 0, 'f', 5)
@@ -198,17 +189,40 @@ void SwarmPanel::refreshSelectedGroup() {
     destinationLabel_->setText("Destination: not set");
   }
   errorLabel_->setText(view.error);
-  memberList_->clear();
-  memberList_->addItems(view.memberLabels);
-  separationSpin_->setValue(view.definition.config.separationDistanceMeters);
-  maximumSpeedSpin_->setValue(view.definition.config.maximumSpeedMetersPerSecond);
+  for (int row = 0; row < view.memberLabels.size(); ++row) {
+    if (row < memberList_->count()) {
+      memberList_->item(row)->setText(view.memberLabels.at(row));
+    } else {
+      memberList_->addItem(view.memberLabels.at(row));
+    }
+  }
+  while (memberList_->count() > view.memberLabels.size()) {
+    delete memberList_->takeItem(memberList_->count() - 1);
+  }
+  const auto loadSpinValue = [selectedGroupChanged](QDoubleSpinBox* spin, double storedValue,
+                                                    std::optional<double>& loadedValue) {
+    const bool storedValueChanged =
+        !loadedValue.has_value() || std::abs(*loadedValue - storedValue) > 1e-9;
+    QWidget* focusWidget = QApplication::focusWidget();
+    const bool isBeingEdited =
+        spin->hasFocus() || (focusWidget != nullptr && spin->isAncestorOf(focusWidget));
+    if (selectedGroupChanged || (storedValueChanged && !isBeingEdited)) {
+      const QSignalBlocker blocker(spin);
+      spin->setValue(storedValue);
+      loadedValue = storedValue;
+    }
+  };
+  loadSpinValue(separationSpin_, view.definition.config.separationDistanceMeters,
+                loadedSeparationMeters_);
+  loadSpinValue(maximumSpeedSpin_, view.definition.config.maximumSpeedMetersPerSecond,
+                loadedMaximumSpeedMetersPerSecond_);
   const bool isUav = view.definition.assetTypeId == "uav";
   altitudeRow_->setVisible(isUav);
-  if (isUav && view.definition.commonAltitudeMslMeters.has_value()) {
-    altitudeMslSpin_->setValue(*view.definition.commonAltitudeMslMeters);
-  } else if (isUav) {
-    altitudeMslSpin_->setValue(0.0);
+  if (isUav) {
+    loadSpinValue(altitudeMslSpin_, view.definition.commonAltitudeMslMeters.value_or(0.0),
+                  loadedAltitudeMslMeters_);
   }
+  loadedGroupId_ = groupId;
   updateButtons();
 }
 
@@ -216,7 +230,7 @@ void SwarmPanel::updateButtons() {
   const int index = groupCombo_->currentIndex();
   const bool hasGroup = index >= 0 && index < static_cast<int>(groups_.size());
   const auto state = hasGroup ? groups_[index].state : domain::swarm::SwarmRunState::Faulted;
-  const bool active = hasGroup && activeState(state);
+  const bool active = hasGroup && domain::swarm::isActiveSwarmState(state);
   deleteButton_->setEnabled(hasGroup && !active);
   destinationButton_->setEnabled(hasGroup && !active);
   separationSpin_->setEnabled(hasGroup && !active);
@@ -225,7 +239,7 @@ void SwarmPanel::updateButtons() {
   startButton_->setEnabled(hasGroup && !active &&
                            groups_[index].definition.destination.has_value());
   stopButton_->setEnabled(active);
-  retryHoldButton_->setVisible(hasGroup && state == domain::swarm::SwarmRunState::Faulted);
+  retryHoldButton_->setVisible(hasGroup && !groups_[index].error.isEmpty());
 }
 
 } // namespace e2c::ui::panels

@@ -15,6 +15,7 @@ private slots:
   void separationPushesCoincidentMembersApart();
   void destinationPullsIsolatedMember();
   void outputRespectsSpeedLimit();
+  void inactiveSeparationDoesNotBrakeMovingMembers();
   void centroidDistanceUsesWrappedLongitude();
 };
 
@@ -55,7 +56,8 @@ void BoidsTests::destinationPullsIsolatedMember() {
                                                  swarm::defaultUsvBoidsConfig(), 0.5);
 
   QCOMPARE(targets.size(), std::size_t{1});
-  QVERIFY(targets.front().desiredVelocityMetersPerSecond.north > 0.0);
+  const auto offset = swarm::projectToLocalMeters(targets.front().location, position);
+  QVERIFY(offset.north > 0.0);
 }
 
 void BoidsTests::outputRespectsSpeedLimit() {
@@ -64,8 +66,27 @@ void BoidsTests::outputRespectsSpeedLimit() {
   const auto targets =
       swarm::computeBoidTargets({{"fast", position, {100.0, 100.0}}}, {1.0, 1.0, 0.0}, config, 0.5);
 
-  const auto velocity = targets.front().desiredVelocityMetersPerSecond;
-  QVERIFY(std::hypot(velocity.east, velocity.north) <= config.maximumSpeedMetersPerSecond + 1e-9);
+  const auto offset = swarm::projectToLocalMeters(targets.front().location, position);
+  const double targetSpeed = std::hypot(offset.east, offset.north) / config.lookAheadSeconds;
+  QVERIFY(targetSpeed <= config.maximumSpeedMetersPerSecond + 1e-9);
+}
+
+void BoidsTests::inactiveSeparationDoesNotBrakeMovingMembers() {
+  auto config = swarm::defaultUavBoidsConfig();
+  config.alignmentWeight = 0.0;
+  config.cohesionWeight = 0.0;
+  config.destinationWeight = 0.0;
+  const navigation::GeoPoint origin{0.0, 0.0, 0.0};
+  const auto neighbor = swarm::unprojectFromLocalMeters({20.0, 0.0}, origin, 0.0);
+  const std::vector<swarm::BoidState> states = {
+      {"a", origin, {8.0, 0.0}},
+      {"b", neighbor, {8.0, 0.0}},
+  };
+
+  const auto targets = swarm::computeBoidTargets(states, {0.0, 1.0, 0.0}, config, 0.5);
+  const auto offset = swarm::projectToLocalMeters(targets.front().location, origin);
+  const double speed = std::hypot(offset.east, offset.north) / config.lookAheadSeconds;
+  QVERIFY(std::abs(speed - config.maximumSpeedMetersPerSecond) < 1e-6);
 }
 
 void BoidsTests::centroidDistanceUsesWrappedLongitude() {

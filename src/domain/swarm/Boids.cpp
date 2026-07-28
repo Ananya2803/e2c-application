@@ -1,4 +1,5 @@
 #include "domain/swarm/Boids.h"
+#include "domain/navigation/GeoMath.h"
 
 #include <algorithm>
 #include <cmath>
@@ -11,25 +12,7 @@ namespace e2c::domain::swarm {
 
 namespace {
 
-constexpr double kEarthRadiusMeters = 6378137.0;
-constexpr double kPi = 3.14159265358979323846;
 constexpr double kTiny = 1e-9;
-
-double radians(double degrees) {
-  return degrees * kPi / 180.0;
-}
-
-double degrees(double radiansValue) {
-  return radiansValue * 180.0 / kPi;
-}
-
-double wrappedLongitudeDeltaDeg(double longitude, double referenceLongitude) {
-  double delta = std::fmod(longitude - referenceLongitude + 540.0, 360.0) - 180.0;
-  if (delta == -180.0 && longitude - referenceLongitude > 0.0) {
-    delta = 180.0;
-  }
-  return delta;
-}
 
 Vector2 add(const Vector2& lhs, const Vector2& rhs) {
   return {lhs.east + rhs.east, lhs.north + rhs.north};
@@ -70,7 +53,7 @@ Vector2 steeringToward(const Vector2& direction, const Vector2& currentVelocity,
 
 Vector2 deterministicCoincidentDirection(const std::string& lhs, const std::string& rhs) {
   const auto hashValue = std::hash<std::string>{}(lhs < rhs ? lhs + "|" + rhs : rhs + "|" + lhs);
-  const double angle = static_cast<double>(hashValue % 3600U) * kPi / 1800.0;
+  const double angle = static_cast<double>(hashValue % 3600U) * navigation::kPi / 1800.0;
   const double sign = lhs < rhs ? 1.0 : -1.0;
   return {std::cos(angle) * sign, std::sin(angle) * sign};
 }
@@ -81,12 +64,12 @@ navigation::GeoPoint referenceForStates(const std::vector<BoidState>& states) {
   double longitudeCosSum = 0.0;
   for (const auto& state : states) {
     latitudeSum += state.position.latitude;
-    longitudeSinSum += std::sin(radians(state.position.longitude));
-    longitudeCosSum += std::cos(radians(state.position.longitude));
+    longitudeSinSum += std::sin(navigation::degreesToRadians(state.position.longitude));
+    longitudeCosSum += std::cos(navigation::degreesToRadians(state.position.longitude));
   }
 
   return {latitudeSum / static_cast<double>(states.size()),
-          degrees(std::atan2(longitudeSinSum, longitudeCosSum)), 0.0};
+          navigation::radiansToDegrees(std::atan2(longitudeSinSum, longitudeCosSum)), 0.0};
 }
 
 bool validConfig(const BoidsConfig& config, double deltaSeconds) {
@@ -100,6 +83,29 @@ bool validConfig(const BoidsConfig& config, double deltaSeconds) {
 }
 
 } // namespace
+
+bool isActiveSwarmState(SwarmRunState state) {
+  return state == SwarmRunState::Preparing || state == SwarmRunState::Running ||
+         state == SwarmRunState::Holding;
+}
+
+std::string_view swarmRunStateName(SwarmRunState state) {
+  switch (state) {
+  case SwarmRunState::Ready:
+    return "Ready";
+  case SwarmRunState::Preparing:
+    return "Preparing";
+  case SwarmRunState::Running:
+    return "Running";
+  case SwarmRunState::Holding:
+    return "Holding";
+  case SwarmRunState::Completed:
+    return "Completed";
+  case SwarmRunState::Faulted:
+    return "Faulted";
+  }
+  return "Unknown";
+}
 
 BoidsConfig defaultUavBoidsConfig() {
   return {};
@@ -116,34 +122,27 @@ BoidsConfig defaultUsvBoidsConfig() {
 
 Vector2 projectToLocalMeters(const navigation::GeoPoint& point,
                              const navigation::GeoPoint& reference) {
-  const double referenceLatitudeRadians = radians(reference.latitude);
-  return {radians(wrappedLongitudeDeltaDeg(point.longitude, reference.longitude)) *
-              kEarthRadiusMeters * std::cos(referenceLatitudeRadians),
-          radians(point.latitude - reference.latitude) * kEarthRadiusMeters};
+  const double referenceLatitudeRadians = navigation::degreesToRadians(reference.latitude);
+  return {navigation::degreesToRadians(
+              navigation::wrappedLongitudeDeltaDegrees(point.longitude, reference.longitude)) *
+              navigation::kEarthRadiusMeters * std::cos(referenceLatitudeRadians),
+          navigation::degreesToRadians(point.latitude - reference.latitude) *
+              navigation::kEarthRadiusMeters};
 }
 
 navigation::GeoPoint unprojectFromLocalMeters(const Vector2& local,
                                               const navigation::GeoPoint& reference,
                                               double altitudeMeters) {
-  const double latitude = reference.latitude + degrees(local.north / kEarthRadiusMeters);
-  const double longitudeScale = std::cos(radians(reference.latitude));
+  const double latitude = reference.latitude + navigation::radiansToDegrees(
+                                                   local.north / navigation::kEarthRadiusMeters);
+  const double longitudeScale = std::cos(navigation::degreesToRadians(reference.latitude));
   double longitude = reference.longitude;
   if (std::abs(longitudeScale) > kTiny) {
-    longitude += degrees(local.east / (kEarthRadiusMeters * longitudeScale));
+    longitude += navigation::radiansToDegrees(local.east /
+                                              (navigation::kEarthRadiusMeters * longitudeScale));
   }
   longitude = std::fmod(longitude + 540.0, 360.0) - 180.0;
   return {latitude, longitude, altitudeMeters};
-}
-
-double distanceMeters(const navigation::GeoPoint& lhs, const navigation::GeoPoint& rhs) {
-  const double latitude1 = radians(lhs.latitude);
-  const double latitude2 = radians(rhs.latitude);
-  const double latitudeDelta = latitude2 - latitude1;
-  const double longitudeDelta = radians(wrappedLongitudeDeltaDeg(rhs.longitude, lhs.longitude));
-  const double a = std::sin(latitudeDelta / 2.0) * std::sin(latitudeDelta / 2.0) +
-                   std::cos(latitude1) * std::cos(latitude2) * std::sin(longitudeDelta / 2.0) *
-                       std::sin(longitudeDelta / 2.0);
-  return 2.0 * kEarthRadiusMeters * std::asin(std::min(1.0, std::sqrt(a)));
 }
 
 double swarmCentroidDistanceMeters(const std::vector<BoidState>& states,
@@ -210,9 +209,12 @@ std::vector<BoidTarget> computeBoidTargets(const std::vector<BoidState>& states,
 
     const Vector2 currentVelocity =
         clampMagnitude(states[index].velocityMetersPerSecond, config.maximumSpeedMetersPerSecond);
-    Vector2 acceleration =
-        multiply(steeringToward(separationDirection, currentVelocity, effectiveMaxSpeed),
-                 config.separationWeight);
+    Vector2 acceleration;
+    if (magnitude(separationDirection) > kTiny) {
+      acceleration =
+          multiply(steeringToward(separationDirection, currentVelocity, effectiveMaxSpeed),
+                   config.separationWeight);
+    }
 
     if (neighborCount > 0) {
       const double inverseCount = 1.0 / static_cast<double>(neighborCount);
@@ -238,8 +240,7 @@ std::vector<BoidTarget> computeBoidTargets(const std::vector<BoidState>& states,
 
     targets.push_back(
         {states[index].id,
-         unprojectFromLocalMeters(targetLocal, reference, states[index].position.altitudeMeters),
-         desiredVelocity});
+         unprojectFromLocalMeters(targetLocal, reference, states[index].position.altitudeMeters)});
   }
   return targets;
 }

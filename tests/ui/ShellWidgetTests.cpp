@@ -92,6 +92,7 @@ private slots:
   void telemetryPanelDisplaysLiveTelemetryValues();
   void rightSidebarShowsControlAndTelemetryTabs();
   void swarmPanelDisplaysGroupAndSafeControls();
+  void swarmPanelPreservesFocusedConfigurationEdits();
 };
 
 void ShellWidgetTests::topBarShowsViewsAndClock() {
@@ -899,6 +900,37 @@ void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
   QCOMPARE(separation->value(), 15.0);
   QCOMPARE(altitude->value(), 125.0);
   QVERIFY(start->isEnabled());
+}
+
+void ShellWidgetTests::swarmPanelPreservesFocusedConfigurationEdits() {
+  e2c::ui::panels::SwarmPanel panel;
+  e2c::ui::panels::SwarmGroupView view;
+  view.definition.id = "alpha";
+  view.definition.name = "Alpha";
+  view.definition.assetTypeId = "usv";
+  view.definition.memberAssetIds = {"a", "b", "c"};
+  view.definition.config = e2c::domain::swarm::defaultUsvBoidsConfig();
+  panel.setGroups({view});
+  panel.show();
+
+  auto* separation = panel.findChild<QDoubleSpinBox*>("swarmSeparationSpin");
+  QVERIFY(separation != nullptr);
+  auto* separationEditor = separation->findChild<QLineEdit*>();
+  QVERIFY(separationEditor != nullptr);
+  panel.activateWindow();
+  separationEditor->setFocus();
+  QTRY_VERIFY(separationEditor->hasFocus());
+  separation->setValue(22.0);
+  view.error = "Unrelated status update";
+  panel.setGroups({view});
+  QCOMPARE(separation->value(), 22.0);
+
+  view.definition.config.separationDistanceMeters = 18.0;
+  panel.setGroups({view});
+  QCOMPARE(separation->value(), 22.0);
+  separationEditor->clearFocus();
+  panel.setGroups({view});
+  QCOMPARE(separation->value(), 18.0);
 }
 
 QTEST_MAIN(ShellWidgetTests)
