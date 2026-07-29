@@ -98,6 +98,11 @@ QString buildMapHtml(double latitude, double longitude) {
         outline-offset: 1px;
       }
 
+      .map-controls button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+
       .map-coordinate-display {
         position: absolute;
         left: 8px;
@@ -224,7 +229,7 @@ QString buildMapHtml(double latitude, double longitude) {
         <button type="button" id="zoomOutButton" title="Zoom out" aria-label="Zoom out">−</button>
       </div>
       <div class="map-controls-group">
-        <button type="button" id="centerButton" data-icon="target" title="Center asset" aria-label="Center asset">⌖</button>
+        <button type="button" id="centerButton" data-icon="target" title="Fit all assets" aria-label="Fit all assets" disabled>⌖</button>
         <button type="button" id="plotPointButton" data-icon="plot" title="Plot route point" aria-label="Plot route point" aria-pressed="false">◎</button>
         <button type="button" id="homeButton" data-icon="home" title="Go home" aria-label="Go home">⌂</button>
       </div>
@@ -325,9 +330,11 @@ QString buildMapHtml(double latitude, double longitude) {
       const missionDraftMarkers = [];
       const activeMissionMarkers = [];
       const plotPointButton = document.getElementById('plotPointButton');
+      const centerButton = document.getElementById('centerButton');
       const assetTransitionDurationMs = 650;
       let activeAssetId = null;
       let hasActiveAsset = false;
+      let hasCenteredInitialAsset = false;
       let plotModeEnabled = false;
       let mapWidgetBridge = null;
       const assetAnimationFrameIds = new Map();
@@ -457,7 +464,6 @@ QString buildMapHtml(double latitude, double longitude) {
       };
       const interpolate = (start, end, progress) => start + ((end - start) * progress);
       const easeOutCubic = (progress) => 1 - Math.pow(1 - progress, 3);
-      const shouldAutoPanTo = (latLng) => !map.getBounds().pad(-0.35).contains(latLng);
       const animateAssetMarkerTo = (assetId, markerEntry, targetLatLng) => {
         const startLatLng = markerEntry.marker.getLatLng();
         if (assetAnimationFrameIds.has(assetId)) {
@@ -804,14 +810,13 @@ QString buildMapHtml(double latitude, double longitude) {
         const markerEntry =
             ensureAssetMarker(id, callsign || id, latitude, longitude, heading);
         animateAssetMarkerTo(id, markerEntry, targetLatLng);
+        centerButton.disabled = false;
 
-        if (activeAssetId === id && shouldAutoPanTo(targetLatLng)) {
-          map.panTo(targetLatLng, {
-            animate: true,
-            duration: 0.6,
-            easeLinearity: 0.2,
-            noMoveStart: true
-          });
+        // Establish a useful initial view, then leave the camera entirely under
+        // operator control. Telemetry updates must never undo a manual pan or zoom.
+        if (!hasCenteredInitialAsset) {
+          hasCenteredInitialAsset = true;
+          map.panTo(targetLatLng, { animate: false });
         }
       };
       window.upsertHomeLocation = ({ id, callsign, latitude, longitude }) => {
@@ -944,17 +949,29 @@ QString buildMapHtml(double latitude, double longitude) {
           refreshGotoTargetInteractivity();
           updateRoutePath();
         }
+
+        centerButton.disabled = assetMarkers.size === 0;
       };
 
       window.zoomMapIn = () => map.zoomIn();
       window.zoomMapOut = () => map.zoomOut();
-      window.centerAsset = () => {
-        const activeMarkerEntry = getActiveMarkerEntry();
-        if (!activeMarkerEntry) {
+      window.centerAssets = () => {
+        const assetPositions =
+            Array.from(assetMarkers.values(), (entry) => entry.marker.getLatLng());
+        if (assetPositions.length === 0) {
           return;
         }
 
-        map.panTo(activeMarkerEntry.marker.getLatLng(), { animate: true });
+        if (assetPositions.length === 1) {
+          map.panTo(assetPositions[0], { animate: true });
+          return;
+        }
+
+        map.fitBounds(L.latLngBounds(assetPositions), {
+          animate: true,
+          padding: [48, 48],
+          maxZoom: 16
+        });
       };
       window.setActiveAsset = (assetId) => {
         activeAssetId = assetId || null;
@@ -1013,15 +1030,14 @@ QString buildMapHtml(double latitude, double longitude) {
           return;
         }
 
-        map.setView(activeHomeMarkerEntry.marker.getLatLng(), %3, { animate: true });
+        map.panTo(activeHomeMarkerEntry.marker.getLatLng(), { animate: true });
       };
 
       document.getElementById('zoomInButton').addEventListener('click',
                                                                window.zoomMapIn);
       document.getElementById('zoomOutButton').addEventListener('click',
                                                                 window.zoomMapOut);
-      document.getElementById('centerButton').addEventListener('click',
-                                                               window.centerAsset);
+      centerButton.addEventListener('click', window.centerAssets);
       document.getElementById('plotPointButton').addEventListener('click',
                                                                   window.togglePlotMode);
       document.getElementById('homeButton').addEventListener('click',
