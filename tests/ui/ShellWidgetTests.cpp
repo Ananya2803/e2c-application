@@ -82,6 +82,7 @@ private slots:
   void addAssetDialogRejectsPortsAssignedToOtherAssets();
   void addAssetDialogAssignsNextAvailableSysId();
   void addAssetDialogOffersManagedPlatformsByAssetType();
+  void addAssetDialogAllocatesUniqueManagedUdpPort();
   void addAssetDialogRequiresSerialDeviceForManagedServer();
   void createSwarmDialogEnforcesHomogeneousSelection();
   void controlPanelUpdatesCommandsByVehicleType();
@@ -577,6 +578,35 @@ void ShellWidgetTests::addAssetDialogOffersManagedPlatformsByAssetType() {
   QVERIFY(availability != nullptr);
   QVERIFY(!availability->isHidden());
   QVERIFY(availability->text().contains("No local SDK"));
+}
+
+void ShellWidgetTests::addAssetDialogAllocatesUniqueManagedUdpPort() {
+  using e2c::application::platform::PlatformDefinition;
+  const QVector<PlatformDefinition> platforms{{"ardupilot-uav", "ArduPilot UAV", "uav", "ardupilot",
+                                               "platforms/ardupilot", "image-a", 50051, 14550, true,
+                                               true}};
+  e2c::ui::dialogs::AddAssetDialog dialog(nullptr, nullptr, platforms);
+  dialog.setUnavailableMavlinkPorts({14550, 14551, 14553});
+
+  auto* callsign = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* mavlinkPort = dialog.findChild<QSpinBox*>("mavlinkPortSpinBox");
+  auto* availability = dialog.findChild<QLabel*>("managedAvailabilityLabel");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+  QVERIFY(callsign != nullptr);
+  QVERIFY(mavlinkPort != nullptr);
+  QVERIFY(availability != nullptr);
+  QVERIFY(buttonBox != nullptr);
+
+  QCOMPARE(mavlinkPort->value(), 14552);
+  callsign->setText("UAV-UNIQUE-PORT");
+  QVERIFY(buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+
+  mavlinkPort->setValue(14551);
+  QVERIFY(!buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+  QVERIFY(availability->text().contains("already assigned"));
+
+  mavlinkPort->setValue(14554);
+  QVERIFY(buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
 }
 
 void ShellWidgetTests::addAssetDialogRequiresSerialDeviceForManagedServer() {

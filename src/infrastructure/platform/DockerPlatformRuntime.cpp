@@ -411,12 +411,17 @@ void DockerPlatformRuntime::startAfterPreflight(const PlatformStartRequest& requ
                                                 QObject* context, ProgressCallback progress,
                                                 ResultCallback callback) {
   const int grpcPort = findFreeTcpPort();
-  const int mavlinkPort = request.mavlinkHostPort > 0 ? request.mavlinkHostPort : findFreeUdpPort();
-  if (grpcPort == 0 || (request.transport == VehicleTransport::UdpListener && mavlinkPort == 0)) {
+  bool requiresUdpPort = request.transport == VehicleTransport::UdpListener;
+#ifdef Q_OS_MAC
+  requiresUdpPort |= request.transport == VehicleTransport::Serial;
+#endif
+  const int mavlinkPort = request.mavlinkHostPort > 0 ? request.mavlinkHostPort
+                                                      : (requiresUdpPort ? findFreeUdpPort() : 0);
+  if (grpcPort == 0 || (requiresUdpPort && mavlinkPort == 0)) {
     callback(rejected("No free local port is available for the managed platform server."));
     return;
   }
-  if (request.transport == VehicleTransport::UdpListener && request.mavlinkHostPort > 0) {
+  if (requiresUdpPort && request.mavlinkHostPort > 0) {
     QUdpSocket probe;
     if (!probe.bind(QHostAddress::AnyIPv4, static_cast<quint16>(request.mavlinkHostPort))) {
       callback(rejected(QString("UDP port %1 is already in use.").arg(request.mavlinkHostPort)));

@@ -1311,6 +1311,7 @@ void MainWindow::showAddAssetDialog() {
                                     : QVector<application::platform::PlatformDefinition>{};
   dialogs::AddAssetDialog dialog(nullptr, this, managedPlatforms);
   QSet<QString> unavailableNetworkEndpoints;
+  QSet<int> unavailableMavlinkPorts;
   QSet<int> unavailableSysIds;
   if (assetPanel_ != nullptr) {
     for (const auto& asset : assetPanel_->assets()) {
@@ -1320,7 +1321,13 @@ void MainWindow::showAddAssetDialog() {
       }
     }
   }
+  for (const auto& connection : assetConnections_) {
+    if (connection.platformRuntime.has_value() && connection.platformRuntime->mavlinkHostPort > 0) {
+      unavailableMavlinkPorts.insert(connection.platformRuntime->mavlinkHostPort);
+    }
+  }
   dialog.setUnavailableNetworkEndpoints(unavailableNetworkEndpoints);
+  dialog.setUnavailableMavlinkPorts(unavailableMavlinkPorts);
   dialog.setUnavailableSysIds(unavailableSysIds);
   if (dialog.exec() != QDialog::Accepted || assetPanel_ == nullptr) {
     return;

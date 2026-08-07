@@ -34,6 +34,7 @@ public:
   QString serialDevice() const;
   int serialBaudRate() const;
   void setUnavailableNetworkEndpoints(const QSet<QString>& endpoints);
+  void setUnavailableMavlinkPorts(const QSet<int>& ports);
   void setUnavailableSysIds(const QSet<int>& sysIds);
 
 protected:
@@ -65,6 +66,7 @@ private:
   QPushButton* connectButton_ = nullptr;
   application::vehicle::VehicleCommandApi* vehicleCommandApi_ = nullptr;
   QSet<QString> unavailableNetworkEndpoints_;
+  QSet<int> unavailableMavlinkPorts_;
   QSet<int> unavailableSysIds_;
   QVector<application::platform::PlatformDefinition> managedPlatforms_;
 };

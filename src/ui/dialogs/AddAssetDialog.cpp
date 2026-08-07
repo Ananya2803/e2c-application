@@ -314,8 +314,10 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
     updateConnectionModeUi();
     updateAcceptButtonState();
   });
-  connect(mavlinkPortSpinBox_, &QSpinBox::valueChanged, this,
-          &AddAssetDialog::updateAcceptButtonState);
+  connect(mavlinkPortSpinBox_, &QSpinBox::valueChanged, this, [this]() {
+    updateConnectionModeUi();
+    updateAcceptButtonState();
+  });
   connect(serialDeviceEdit_, &QLineEdit::textChanged, this,
           &AddAssetDialog::updateAcceptButtonState);
   connect(serialBaudSpinBox_, &QSpinBox::valueChanged, this,
@@ -424,6 +426,10 @@ void AddAssetDialog::updateConnectionModeUi() {
     if (!managedAvailable) {
       managedAvailabilityLabel_->setText(
           "No local SDK is installed for this asset type. Connect to an existing gRPC server.");
+    } else if (unavailableMavlinkPorts_.contains(mavlinkPort())) {
+      managedAvailabilityLabel_->setText(
+          QString("MAVLink UDP port %1 is already assigned to another managed asset.")
+              .arg(mavlinkPort()));
     } else if (serial) {
 #ifdef Q_OS_MAC
       managedAvailabilityLabel_->setText(
@@ -444,6 +450,20 @@ void AddAssetDialog::updateConnectionModeUi() {
 
 void AddAssetDialog::setUnavailableNetworkEndpoints(const QSet<QString>& endpoints) {
   unavailableNetworkEndpoints_ = endpoints;
+  updateAcceptButtonState();
+}
+
+void AddAssetDialog::setUnavailableMavlinkPorts(const QSet<int>& ports) {
+  unavailableMavlinkPorts_ = ports;
+  if (mavlinkPortSpinBox_ != nullptr) {
+    for (int candidate = 14550; candidate <= mavlinkPortSpinBox_->maximum(); ++candidate) {
+      if (!unavailableMavlinkPorts_.contains(candidate)) {
+        mavlinkPortSpinBox_->setValue(candidate);
+        break;
+      }
+    }
+  }
+  updateConnectionModeUi();
   updateAcceptButtonState();
 }
 
@@ -538,6 +558,13 @@ void AddAssetDialog::accept() {
     QMessageBox::warning(this, "Platform Required", "Select a platform SDK to start.");
     return;
   }
+  if (managed && unavailableMavlinkPorts_.contains(mavlinkPort())) {
+    QMessageBox::warning(
+        this, "MAVLink Port Already in Use",
+        QString("MAVLink UDP port %1 is already assigned to another managed asset.")
+            .arg(mavlinkPort()));
+    return;
+  }
   if (managed && selectedVehicleTransport() == application::platform::VehicleTransport::Serial &&
       serialDevice().isEmpty()) {
     QMessageBox::warning(this, "Serial Device Required", "Enter the serial device path.");
@@ -587,7 +614,8 @@ void AddAssetDialog::updateAcceptButtonState() {
   const bool managedConfigurationIsValid =
       !managed || (!selectedPlatformId().isEmpty() &&
                    (selectedVehicleTransport() != application::platform::VehicleTransport::Serial ||
-                    !serialDevice().isEmpty()));
+                    !serialDevice().isEmpty()) &&
+                   !unavailableMavlinkPorts_.contains(mavlinkPort()));
 
   if (portAvailabilityLabel_ != nullptr) {
     portAvailabilityLabel_->setText(
