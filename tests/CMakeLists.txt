@@ -4,6 +4,7 @@ set(E2C_TEST_SOURCES
     unit/SwarmControllerTests.cpp
     unit/RawTelemetryDecoderTests.cpp
     unit/MicrophoneCaptureTests.cpp
+    unit/PlatformRuntimeTests.cpp
     unit/OllamaMessageCodecTests.cpp
     unit/TelemetryUtilsTests.cpp
     unit/VoiceCommandDispatcherTests.cpp

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/platform/PlatformRuntimeApi.h"
 #include "application/vehicle/VehicleCommandApi.h"
 #include "domain/navigation/GeoPoint.h"
 #include "ui/models/AssetLink.h"
@@ -75,6 +76,7 @@ private:
   struct AssetConnection {
     models::AssetLink asset;
     std::unique_ptr<application::vehicle::VehicleCommandApi> api;
+    std::optional<application::platform::PlatformRuntimeHandle> platformRuntime;
   };
 
   enum class MapSelectionKind {
@@ -98,6 +100,9 @@ private:
   QWidget* buildWorkspace();
   void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
+  bool ensurePlatformRuntime();
+  QString resolveOrchestratorRoot(bool allowPrompt);
+  bool stopManagedPlatforms(int timeoutMilliseconds);
   void showAddExternalCameraDialog();
   void showConfigureVideoStreamDialog(const models::AssetLink& asset);
   void handleControlAction(const QString& actionId, const models::AssetLink& asset);
@@ -146,6 +151,7 @@ private:
   PendingMapSelection pendingMapSelection_;
   bool manualMapPlotModeEnabled_ = false;
   std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
+  std::unique_ptr<application::platform::PlatformRuntimeApi> platformRuntime_;
   std::unique_ptr<application::swarm::SwarmController> swarmController_;
 
   panels::VoiceAssistantPanel* voicePanel_ = nullptr;

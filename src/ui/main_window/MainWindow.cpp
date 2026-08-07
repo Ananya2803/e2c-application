@@ -8,6 +8,7 @@
 #include "application/voice/VoiceToolRegistry.h"
 #include "application/swarm/SwarmController.h"
 #include "application/vehicle/TelemetryNavigation.h"
+#include "infrastructure/platform/DockerPlatformRuntime.h"
 #include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
 #include "infrastructure/voice/MicrophoneCapture.h"
 #include "infrastructure/voice/OllamaChatClient.h"
@@ -36,6 +37,8 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QEventLoop>
+#include <QFileDialog>
+#include <QFileInfo>
 #include <QFont>
 #include <QSoundEffect>
 #include <QStandardPaths>
@@ -43,6 +46,7 @@
 #include <QLabel>
 #include <QMessageBox>
 #include <QSet>
+#include <QSettings>
 #include <QProgressDialog>
 #include <QUuid>
 #include <QPointer>
@@ -390,6 +394,15 @@ void MainWindow::closeEvent(QCloseEvent* event) {
       event->ignore();
       return;
     }
+  }
+  if (!stopManagedPlatforms(5000) &&
+      QMessageBox::warning(this, "Managed Platform Cleanup",
+                           "One or more UI-managed platform servers could not be stopped. "
+                           "Exit anyway?",
+                           QMessageBox::Yes | QMessageBox::Cancel,
+                           QMessageBox::Cancel) != QMessageBox::Yes) {
+    event->ignore();
+    return;
   }
   QMainWindow::closeEvent(event);
 }
@@ -1208,6 +1221,83 @@ void MainWindow::setCurrentWorkspaceView(const QString& workspaceId) {
   syncMapInteractionState();
 }
 
+QString MainWindow::resolveOrchestratorRoot(bool allowPrompt) {
+  const QString environmentRoot = qEnvironmentVariable("E2C_ORCHESTRATOR_DIR").trimmed();
+  QSettings settings;
+  const QString savedRoot = settings.value("platform/orchestratorRoot").toString();
+  QString developmentRoot;
+#ifdef E2C_ORCHESTRATOR_SOURCE_DIR
+  developmentRoot = QString::fromUtf8(E2C_ORCHESTRATOR_SOURCE_DIR);
+#endif
+  const QString resolvedRoot =
+      infrastructure::platform::DockerPlatformRuntime::resolveOrchestratorRoot(
+          {environmentRoot, savedRoot, developmentRoot});
+  if (!resolvedRoot.isEmpty()) {
+    return resolvedRoot;
+  }
+
+  if (!allowPrompt) {
+    return {};
+  }
+  const QString selectedRoot = QFileDialog::getExistingDirectory(
+      this, "Select E2C Platform Orchestrator", savedRoot.isEmpty() ? QDir::homePath() : savedRoot);
+  if (selectedRoot.isEmpty()) {
+    return {};
+  }
+  const QString validatedSelection =
+      infrastructure::platform::DockerPlatformRuntime::resolveOrchestratorRoot({selectedRoot});
+  if (validatedSelection.isEmpty()) {
+    QMessageBox::warning(this, "Invalid Orchestrator Folder",
+                         "The selected folder does not contain managed-platforms.json and "
+                         "docker-compose.managed.yaml.");
+    return {};
+  }
+  settings.setValue("platform/orchestratorRoot", validatedSelection);
+  return validatedSelection;
+}
+
+bool MainWindow::ensurePlatformRuntime() {
+  if (platformRuntime_ != nullptr) {
+    return platformRuntime_->configurationError().isEmpty();
+  }
+  QString root = resolveOrchestratorRoot(false);
+  if (root.isEmpty()) {
+    root = resolveOrchestratorRoot(true);
+  }
+  if (root.isEmpty()) {
+    return false;
+  }
+  auto runtime = std::make_unique<infrastructure::platform::DockerPlatformRuntime>(root, this);
+  if (!runtime->configurationError().isEmpty()) {
+    QMessageBox::warning(this, "Managed Platforms Unavailable", runtime->configurationError());
+    return false;
+  }
+  QSettings().setValue("platform/orchestratorRoot", root);
+  platformRuntime_ = std::move(runtime);
+  return true;
+}
+
+bool MainWindow::stopManagedPlatforms(int timeoutMilliseconds) {
+  if (platformRuntime_ == nullptr) {
+    return true;
+  }
+  bool completed = false;
+  bool accepted = false;
+  QEventLoop loop;
+  QTimer timeout;
+  timeout.setSingleShot(true);
+  connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+  platformRuntime_->stopAll(
+      &loop, [&completed, &accepted, &loop](application::platform::PlatformOperationResult result) {
+        completed = true;
+        accepted = result.accepted;
+        loop.quit();
+      });
+  timeout.start(timeoutMilliseconds);
+  loop.exec(QEventLoop::ExcludeUserInputEvents);
+  return completed && accepted;
+}
+
 void MainWindow::showAddAssetDialog() {
   if (pendingConnectionApi_ != nullptr) {
     QMessageBox::information(this, "Connection In Progress",
@@ -1215,7 +1305,11 @@ void MainWindow::showAddAssetDialog() {
     return;
   }
 
-  dialogs::AddAssetDialog dialog(nullptr, this);
+  const bool hasManagedRuntime = ensurePlatformRuntime();
+  const auto managedPlatforms = hasManagedRuntime
+                                    ? platformRuntime_->listPlatforms()
+                                    : QVector<application::platform::PlatformDefinition>{};
+  dialogs::AddAssetDialog dialog(nullptr, this, managedPlatforms);
   QSet<QString> unavailableNetworkEndpoints;
   QSet<int> unavailableSysIds;
   if (assetPanel_ != nullptr) {
@@ -1233,6 +1327,15 @@ void MainWindow::showAddAssetDialog() {
   }
 
   auto asset = dialog.assetLink();
+  const bool provisionManaged = dialog.usesManagedPlatform();
+  application::platform::PlatformStartRequest platformRequest;
+  if (provisionManaged) {
+    platformRequest.platformId = dialog.selectedPlatformId();
+    platformRequest.transport = dialog.selectedVehicleTransport();
+    platformRequest.mavlinkHostPort = dialog.mavlinkPort();
+    platformRequest.serialDevice = dialog.serialDevice();
+    platformRequest.serialBaudRate = dialog.serialBaudRate();
+  }
   if (const auto* existingAsset = assetUsingSysId(assetPanel_->assets(), asset.sysId);
       existingAsset != nullptr) {
     QMessageBox::warning(
@@ -1242,7 +1345,7 @@ void MainWindow::showAddAssetDialog() {
             .arg(existingAsset->callsign));
     return;
   }
-  if (models::requiresTargetEndpoint(asset.linkType)) {
+  if (!provisionManaged && models::requiresTargetEndpoint(asset.linkType)) {
     if (const auto* existingAsset = assetUsingNetworkEndpoint(assetPanel_->assets(), asset);
         existingAsset != nullptr) {
       QMessageBox::warning(this, "Endpoint Already in Use",
@@ -1255,6 +1358,107 @@ void MainWindow::showAddAssetDialog() {
   }
   if (asset.id.isEmpty()) {
     asset.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
+  }
+  platformRequest.assetId = asset.id;
+
+  if (provisionManaged) {
+    if (platformRuntime_ == nullptr) {
+      QMessageBox::warning(this, "Managed Platforms Unavailable",
+                           "The platform runtime is not configured.");
+      return;
+    }
+    auto* progressDialog = new QProgressDialog("Checking Docker...", "Cancel", 0, 0, this);
+    progressDialog->setWindowTitle("Starting Platform Server");
+    progressDialog->setWindowModality(Qt::WindowModal);
+    progressDialog->setMinimumDuration(0);
+    progressDialog->setAutoClose(false);
+    progressDialog->setAutoReset(false);
+    progressDialog->show();
+    auto* operationContext = new QObject(progressDialog);
+    QPointer<QProgressDialog> progressGuard(progressDialog);
+    connect(progressDialog, &QProgressDialog::canceled, operationContext,
+            [operationContext, progressGuard]() {
+              operationContext->deleteLater();
+              if (progressGuard != nullptr) {
+                progressGuard->close();
+                progressGuard->deleteLater();
+              }
+            });
+
+    platformRuntime_->start(
+        platformRequest, operationContext,
+        [progressGuard](const QString& stage, const QString& detail) {
+          if (progressGuard != nullptr) {
+            if (stage == "Starting server" || stage == "Waiting for server") {
+              progressGuard->setCancelButton(nullptr);
+            }
+            const QString conciseDetail = detail.size() > 500 ? detail.right(500) : detail;
+            progressGuard->setLabelText(QString("%1\n%2").arg(stage, conciseDetail));
+          }
+        },
+        [this, asset, operationContext,
+         progressGuard](application::platform::PlatformOperationResult runtimeResult) mutable {
+          operationContext->deleteLater();
+          if (!runtimeResult.accepted) {
+            if (progressGuard != nullptr) {
+              progressGuard->close();
+              progressGuard->deleteLater();
+            }
+            QMessageBox::warning(this, "Platform Server Failed",
+                                 runtimeResult.message +
+                                     (runtimeResult.details.isEmpty()
+                                          ? QString()
+                                          : QString("\n\n%1").arg(runtimeResult.details)));
+            return;
+          }
+
+          asset.targetIp = "127.0.0.1";
+          asset.port = runtimeResult.handle.grpcHostPort;
+          asset.linkType = "TCP";
+          asset.managedPlatform = true;
+          asset.platformId = runtimeResult.handle.platformId;
+          if (progressGuard != nullptr) {
+            progressGuard->setCancelButton(nullptr);
+            progressGuard->setLabelText(QString("Connecting to %1...").arg(asset.callsign));
+          }
+
+          auto* grpcVehicleCommandApi =
+              new infrastructure::vehicle::QGrpcVehicleCommandApi(asset.assetTypeId);
+          pendingConnectionApi_.reset(grpcVehicleCommandApi);
+          grpcVehicleCommandApi->connectAsync(
+              runtimeResult.handle.grpcEndpoint.toStdString(), this,
+              [this, asset, runtimeHandle = runtimeResult.handle,
+               progressGuard](application::vehicle::CommandResult connectionResult) mutable {
+                if (progressGuard != nullptr) {
+                  progressGuard->close();
+                  progressGuard->deleteLater();
+                }
+                auto vehicleCommandApi = std::move(pendingConnectionApi_);
+                if (!connectionResult.accepted) {
+                  if (platformRuntime_ != nullptr) {
+                    platformRuntime_->stop(runtimeHandle, this, [](auto) {});
+                  }
+                  QMessageBox::warning(this, "Connection Failed",
+                                       QString::fromStdString(connectionResult.message));
+                  updateLinkStatus();
+                  return;
+                }
+                if (assetPanel_ == nullptr) {
+                  return;
+                }
+                assetPanel_->addAsset(asset);
+                if (missionSidebar_ != nullptr) {
+                  missionSidebar_->setAvailableAssets(assetPanel_->assets());
+                }
+                if (videoWorkspacePanel_ != nullptr) {
+                  videoWorkspacePanel_->setAssets(assetPanel_->assets());
+                }
+                assetConnections_.push_back({asset, std::move(vehicleCommandApi), runtimeHandle});
+                updateLinkStatus();
+                refreshTelemetryPanel();
+              });
+        });
+    return;
   }
 
   if (asset.linkType == "TCP") {
@@ -1401,6 +1605,7 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
 
   AssetConnection* connection = findConnection(asset);
   const bool hadCommandLink = connection != nullptr && connection->api != nullptr;
+  const auto managedRuntime = connection != nullptr ? connection->platformRuntime : std::nullopt;
   const QString assetLabel = asset.callsign.trimmed().isEmpty() ? asset.id : asset.callsign;
   const QString prompt =
       hadCommandLink ? QString("Disconnect %1 and remove it from the asset roster?").arg(assetLabel)
@@ -1443,6 +1648,18 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
   std::optional<application::vehicle::CommandResult> disconnectResult;
   if (connection != nullptr && connection->api != nullptr) {
     disconnectResult = connection->api->disconnect();
+  }
+
+  if (managedRuntime.has_value() && platformRuntime_ != nullptr) {
+    platformRuntime_->stop(
+        *managedRuntime, this, [this](application::platform::PlatformOperationResult result) {
+          if (!result.accepted) {
+            QMessageBox::warning(this, "Managed Platform Cleanup",
+                                 result.message + (result.details.isEmpty()
+                                                       ? QString()
+                                                       : QString("\n%1").arg(result.details)));
+          }
+        });
   }
 
   assetConnections_.erase(std::remove_if(assetConnections_.begin(), assetConnections_.end(),

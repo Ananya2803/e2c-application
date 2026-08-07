@@ -29,6 +29,8 @@ struct AssetLink {
   int port = 50051;
   QString id;
   QString videoStreamUrl;
+  bool managedPlatform = false;
+  QString platformId;
 };
 
 inline bool requiresTargetEndpoint(const QString& linkType) {

@@ -7,12 +7,28 @@
 - A C++17 compiler
 - Git
 
-The protobuf schemas now come from the root `proto/` git submodule.
-After cloning the repo, fetch it with:
+The protobuf schemas and platform orchestrator come from root git submodules. After cloning the
+repo, fetch them and the orchestrator's nested SDKs with:
 
 ```bash
 git submodule update --init --recursive
 ```
+
+## UI-managed platform servers
+
+The Add Asset dialog can build and start the pinned ArduPilot or PX4 UAV SDK directly from the
+`orchestrator/` submodule. This requires Docker Desktop, OrbStack, or Docker Engine to be running
+and accessible to the signed-in user without `sudo`. Existing remote gRPC endpoints remain
+available through **Connect to existing server**, including for USV and UUV assets.
+
+Managed UDP assets expose the selected MAVLink port and allocate a local gRPC port automatically.
+Linux serial assets map the selected device into the SDK container. On macOS, E2C creates an
+isolated application-data Python environment and installs MAVProxy 1.8.74 when serial forwarding
+is first requested; Python 3 and network access are required for that one-time setup.
+
+Set `E2C_ORCHESTRATOR_DIR` to use another compatible orchestrator checkout. Otherwise E2C uses a
+saved path or the pinned development submodule. Containers started by the UI are labeled and
+managed separately from the orchestrator's existing `docker compose up` stack.
 
 ## Local gRPC Toolchain
 

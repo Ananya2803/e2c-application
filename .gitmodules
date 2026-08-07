@@ -1,3 +1,6 @@
 [submodule "proto"]
 	path = proto
 	url = https://github.com/ProjectRohini/e2c-proto.git
+[submodule "orchestrator"]
+	path = orchestrator
+	url = https://github.com/ProjectRohini/e2c-platform-orchestrator.git

@@ -81,6 +81,8 @@ private slots:
   void addAssetDialogRequiresTargetForNetworkLinks();
   void addAssetDialogRejectsPortsAssignedToOtherAssets();
   void addAssetDialogAssignsNextAvailableSysId();
+  void addAssetDialogOffersManagedPlatformsByAssetType();
+  void addAssetDialogRequiresSerialDeviceForManagedServer();
   void createSwarmDialogEnforcesHomogeneousSelection();
   void controlPanelUpdatesCommandsByVehicleType();
   void controlPanelLocksIndividualCommandsForActiveSwarm();
@@ -549,6 +551,56 @@ void ShellWidgetTests::addAssetDialogAssignsNextAvailableSysId() {
   sysIdSpinBox->setValue(5);
   QVERIFY(connectButton->isEnabled());
   QVERIFY(sysIdAvailabilityLabel->isHidden());
+}
+
+void ShellWidgetTests::addAssetDialogOffersManagedPlatformsByAssetType() {
+  using e2c::application::platform::PlatformDefinition;
+  const QVector<PlatformDefinition> platforms{
+      {"ardupilot-uav", "ArduPilot UAV", "uav", "ardupilot", "platforms/ardupilot", "image-a",
+       50051, 14550, true, true},
+      {"px4-uav", "PX4 UAV", "uav", "px4", "platforms/px4", "image-b", 50052, 14552, true, true}};
+  e2c::ui::dialogs::AddAssetDialog dialog(nullptr, nullptr, platforms);
+
+  auto* mode = dialog.findChild<QComboBox*>("connectionModeCombo");
+  auto* platform = dialog.findChild<QComboBox*>("managedPlatformCombo");
+  auto* assetType = dialog.findChild<QComboBox*>("assetTypeCombo");
+  QVERIFY(mode != nullptr);
+  QVERIFY(platform != nullptr);
+  QVERIFY(assetType != nullptr);
+  QCOMPARE(mode->currentData().toBool(), true);
+  QCOMPARE(platform->count(), 2);
+
+  assetType->setCurrentIndex(assetType->findData("usv"));
+  QCOMPARE(platform->count(), 0);
+  QCOMPARE(mode->currentData().toBool(), false);
+  const auto* availability = dialog.findChild<QLabel*>("managedAvailabilityLabel");
+  QVERIFY(availability != nullptr);
+  QVERIFY(!availability->isHidden());
+  QVERIFY(availability->text().contains("No local SDK"));
+}
+
+void ShellWidgetTests::addAssetDialogRequiresSerialDeviceForManagedServer() {
+  using e2c::application::platform::PlatformDefinition;
+  const QVector<PlatformDefinition> platforms{{"ardupilot-uav", "ArduPilot UAV", "uav", "ardupilot",
+                                               "platforms/ardupilot", "image-a", 50051, 14550, true,
+                                               true}};
+  e2c::ui::dialogs::AddAssetDialog dialog(nullptr, nullptr, platforms);
+  auto* callsign = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* transport = dialog.findChild<QComboBox*>("vehicleTransportCombo");
+  auto* serialDevice = dialog.findChild<QLineEdit*>("serialDeviceEdit");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+  QVERIFY(callsign != nullptr);
+  QVERIFY(transport != nullptr);
+  QVERIFY(serialDevice != nullptr);
+  QVERIFY(buttonBox != nullptr);
+
+  callsign->setText("UAV-SERIAL-01");
+  transport->setCurrentIndex(transport->findData("serial"));
+  QVERIFY(!buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+  serialDevice->setText("/dev/tty.T10_000");
+  QVERIFY(buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+  QCOMPARE(dialog.selectedPlatformId(), QString("ardupilot-uav"));
+  QCOMPARE(dialog.serialBaudRate(), 57600);
 }
 
 void ShellWidgetTests::createSwarmDialogEnforcesHomogeneousSelection() {

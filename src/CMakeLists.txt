@@ -9,6 +9,7 @@ set(E2C_BUNDLE_RESOURCES
 )
 
 set(E2C_LIBRARY_SOURCES
+    infrastructure/platform/DockerPlatformRuntime.cpp
     application/swarm/SwarmController.cpp
     application/vehicle/TelemetryNavigation.cpp
     application/voice/VoiceCommandController.cpp
@@ -50,6 +51,7 @@ set(E2C_LIBRARY_SOURCES
 )
 
 set(E2C_LIBRARY_HEADERS
+    application/platform/PlatformRuntimeApi.h
     application/swarm/SwarmController.h
     application/vehicle/VehicleCommandApi.h
     application/vehicle/TelemetryNavigation.h
@@ -68,6 +70,7 @@ set(E2C_LIBRARY_HEADERS
     domain/navigation/GeoMath.h
     domain/swarm/Boids.h
     infrastructure/vehicle/QGrpcVehicleCommandApi.h
+    infrastructure/platform/DockerPlatformRuntime.h
     infrastructure/vehicle/RawTelemetryDecoder.h
     infrastructure/vehicle/TelemetryUtils.h
     infrastructure/voice/MicrophoneCapture.h
@@ -372,6 +375,11 @@ qt_add_resources(e2c_ui e2c_app_resources
 target_include_directories(e2c_ui
     PUBLIC
         ${CMAKE_CURRENT_SOURCE_DIR}
+)
+
+target_compile_definitions(e2c_ui
+    PRIVATE
+        E2C_ORCHESTRATOR_SOURCE_DIR="${PROJECT_SOURCE_DIR}/orchestrator"
 )
 
 target_link_libraries(e2c_ui
