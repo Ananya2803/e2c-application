@@ -3,10 +3,8 @@
 
 #include <algorithm>
 #include <cmath>
-#include <cstdint>
 #include <functional>
 #include <limits>
-#include <numeric>
 
 namespace e2c::domain::swarm {
 

@@ -187,6 +187,14 @@ remote URL to host the LLM on a beefier box), the push-to-talk key, the
 microphone, and the whisper model. Settings persist via QSettings under
 `voice/*` keys.
 
+## Swarm control
+
+E2C includes a centralized, GCS-side Boids controller for homogeneous groups of at least three UAVs
+or USVs. It supports map-selected centroid destinations, automatic UAV preparation, rolling
+formation guidance, group lifecycle commands, RTL monitoring, and Hold-on-fault behavior. See
+[the swarm implementation guide](docs/swarm.md) for the complete current behavior, safety checks,
+defaults, tests, and known limitations.
+
 ## Linting
 
 Format all tracked C/C++ files with:
