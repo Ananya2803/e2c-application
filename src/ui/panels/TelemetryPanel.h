@@ -9,6 +9,10 @@
 class QLabel;
 class QPushButton;
 
+namespace e2c::ui::widgets {
+class AttitudeIndicator;
+} // namespace e2c::ui::widgets
+
 namespace e2c::ui::panels {
 
 class TelemetryPanel : public QWidget {
@@ -26,7 +30,9 @@ signals:
   void configureVideoStreamRequested(const models::AssetLink& asset);
 
 private:
+  void clearTelemetryLabels();
   void refreshCameraFeedCard();
+  void refreshAttitudeIndicator(const application::vehicle::TelemetrySnapshot& telemetry);
 
   QLabel* speedValueLabel_ = nullptr;
   QLabel* altitudeValueLabel_ = nullptr;
@@ -60,6 +66,8 @@ private:
   QLabel* armedValueLabel_ = nullptr;
   QLabel* modeValueLabel_ = nullptr;
   QLabel* timestampValueLabel_ = nullptr;
+  QLabel* pfdStatusLabel_ = nullptr;
+  widgets::AttitudeIndicator* attitudeIndicator_ = nullptr;
   QLabel* cameraTitleLabel_ = nullptr;
   QLabel* cameraStatusLabel_ = nullptr;
   QLabel* cameraSourceLabel_ = nullptr;

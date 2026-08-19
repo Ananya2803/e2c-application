@@ -11,6 +11,7 @@ set(E2C_TEST_SOURCES
     unit/VoiceControllerTests.cpp
     unit/VoiceToolRegistryTests.cpp
     unit/WhisperTranscriberSmokeTests.cpp
+    ui/AttitudeIndicatorTests.cpp
     ui/ShellWidgetTests.cpp
     ui/VoiceAssistantPanelTests.cpp
 )

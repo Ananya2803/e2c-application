@@ -964,9 +964,10 @@ void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
   QVERIFY(texts.contains("PITCH"));
   QVERIFY(texts.contains("ROLL"));
   QVERIFY(texts.contains("CAMERA FEED"));
-  QVERIFY(texts.contains("ATTITUDE / PFD"));
+  QVERIFY(texts.contains("PRIMARY FLIGHT DISPLAY"));
   QVERIFY(widget.findChild<QWidget*>("telemetryCameraPlaceholder") != nullptr);
-  QVERIFY(widget.findChild<QWidget*>("telemetryPfdPlaceholder") != nullptr);
+  QVERIFY(widget.findChild<QWidget*>("telemetryPfdCard") != nullptr);
+  QVERIFY(widget.findChild<QWidget*>("telemetryAttitudeIndicator") != nullptr);
 }
 
 void ShellWidgetTests::telemetryPanelShowsSelectedAssetVideoFeedControls() {

@@ -46,6 +46,7 @@ set(E2C_LIBRARY_SOURCES
     ui/shell/TopBarWidget.cpp
     ui/voice/VoicePttFilter.cpp
     ui/widgets/ActionButtonGroup.cpp
+    ui/widgets/AttitudeIndicator.cpp
     ui/widgets/MapWidget.cpp
     ui/widgets/VideoFeedSurface.cpp
 )
@@ -100,6 +101,7 @@ set(E2C_LIBRARY_HEADERS
     ui/voice/MainWindowAssetDirectory.h
     ui/voice/VoicePttFilter.h
     ui/widgets/ActionButtonGroup.h
+    ui/widgets/AttitudeIndicator.h
     ui/widgets/MapWidget.h
     ui/widgets/VideoFeedSurface.h
 )
