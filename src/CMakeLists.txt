@@ -1,6 +1,3 @@
-include(E2CGrpc)
-e2c_configure_grpc()
-
 include(E2CWhisper)
 e2c_configure_whisper()
 

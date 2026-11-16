@@ -58,8 +58,18 @@ Rebuild it from scratch with:
 ./scripts/setup-grpc.sh --clean
 ```
 
-The repo is set up to use the repo-local `protoc` and `grpc_cpp_plugin` from
-`.deps/grpc` when you add real `.proto` files and generated targets.
+The local toolchain builds gRPC together with its pinned protobuf, abseil, re2,
+c-ares, BoringSSL and zlib, all as static libraries. The app therefore links none
+of those from the system, so Homebrew (or distro) upgrades of gRPC, protobuf,
+abseil or OpenSSL cannot break an existing build. `./scripts/build.sh` runs
+`setup-grpc.sh` automatically when the toolchain is missing (pass
+`--no-grpc-setup` to skip it; it is also skipped when `CI` is set, where the
+distro packages are used). Without `.deps/grpc`, CMake falls back to the system
+packages and prints a warning.
+
+`build.sh` and `release.sh` also discard a CMake cache that references paths
+that no longer exist (a removed macOS SDK after an Xcode update, or a deleted
+Homebrew keg) and reconfigure from scratch.
 
 ## Build on macOS
 

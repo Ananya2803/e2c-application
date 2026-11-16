@@ -9,6 +9,7 @@ PREFIX_PATH="${CMAKE_PREFIX_PATH:-}"
 JOBS=""
 RUN_APP=1
 RUN_TESTS=1
+SETUP_GRPC=1
 
 # usage prints the help message describing supported command-line options for ./scripts/build.sh.
 usage() {
@@ -23,6 +24,8 @@ Options:
   --jobs <count>       Build with a specific parallel job count
   --no-tests           Build without running the test suite
   --no-run             Build without launching the app
+  --no-grpc-setup      Don't bootstrap the pinned repo-local gRPC toolchain (.deps/grpc);
+                       use whatever gRPC CMake finds. Implied when CI is set.
   --help               Show this help text
 EOF
 }
@@ -116,6 +119,10 @@ while [[ $# -gt 0 ]]; do
     RUN_APP=0
     shift
     ;;
+  --no-grpc-setup)
+    SETUP_GRPC=0
+    shift
+    ;;
   --help | -h)
     usage
     exit 0
@@ -157,6 +164,15 @@ CONFIGURE_ARGS=(
 if [[ -n "$PREFIX_PATH" ]]; then
   CONFIGURE_ARGS+=("-DCMAKE_PREFIX_PATH=$PREFIX_PATH")
 fi
+
+# The pinned, statically linked gRPC toolchain keeps the app independent of system gRPC /
+# protobuf / abseil / OpenSSL upgrades. setup-grpc.sh is a no-op once it is installed. CI builds
+# against the distro packages instead, so skip the (long) bootstrap there.
+if [[ "$SETUP_GRPC" -eq 1 && -z "${CI:-}" ]]; then
+  "$ROOT_DIR/scripts/setup-grpc.sh" --jobs "$JOBS"
+fi
+
+e2c_reset_stale_cmake_cache "$BUILD_DIR"
 
 echo "Configuring $BUILD_TYPE build in $BUILD_DIR"
 "${CONFIGURE_CMD[@]}" "${CONFIGURE_ARGS[@]}"

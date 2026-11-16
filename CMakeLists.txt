@@ -12,6 +12,11 @@ set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 
+# Resolve gRPC/protobuf before Qt: Qt's protobuf tooling looks up protoc on its own, and it must
+# land on the same (repo-local, when present) protobuf as the rest of the build.
+include(E2CGrpc)
+e2c_configure_grpc()
+
 find_package(Qt6 REQUIRED COMPONENTS Widgets WebChannel WebEngineWidgets Test Protobuf Grpc
                                    Multimedia MultimediaWidgets Network)
 

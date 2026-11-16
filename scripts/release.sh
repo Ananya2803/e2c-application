@@ -112,6 +112,8 @@ if [[ -n "$PREFIX_PATH" ]]; then
   CONFIGURE_ARGS+=("-DCMAKE_PREFIX_PATH=$PREFIX_PATH")
 fi
 
+e2c_reset_stale_cmake_cache "$BUILD_DIR"
+
 echo "Configuring Release build in $BUILD_DIR"
 "${CONFIGURE_CMD[@]}" "${CONFIGURE_ARGS[@]}"
 

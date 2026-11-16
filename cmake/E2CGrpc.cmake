@@ -8,34 +8,62 @@ macro(e2c_configure_grpc)
 
   get_filename_component(E2C_GRPC_ROOT_ABS "${E2C_GRPC_ROOT}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
 
-  if(EXISTS "${E2C_GRPC_ROOT_ABS}")
-    list(PREPEND CMAKE_PREFIX_PATH "${E2C_GRPC_ROOT_ABS}")
+  if(EXISTS "${E2C_GRPC_ROOT_ABS}/lib/cmake/grpc/gRPCConfig.cmake")
+    set(E2C_USING_LOCAL_GRPC ON)
     set(E2C_GRPC_ROOT "${E2C_GRPC_ROOT_ABS}" CACHE PATH
         "Repo-local gRPC installation prefix used by the build scripts." FORCE)
     message(STATUS "Using repo-local gRPC from ${E2C_GRPC_ROOT_ABS}")
+
+    # The local toolchain is self-contained (static protobuf/abseil/re2/c-ares/BoringSSL), so
+    # resolve every package of that stack from it alone. Searching the system here could mix
+    # e.g. a Homebrew protobuf with the local gRPC. Drop package dirs cached from an earlier
+    # configure that used the system packages, since find_package() reuses a cached <Pkg>_DIR.
+    foreach(_e2c_pkg absl utf8_range Protobuf protobuf re2 c-ares gRPC)
+      if(DEFINED ${_e2c_pkg}_DIR)
+        string(FIND "${${_e2c_pkg}_DIR}" "${E2C_GRPC_ROOT_ABS}/" _e2c_pkg_pos)
+        if(NOT _e2c_pkg_pos EQUAL 0)
+          unset(${_e2c_pkg}_DIR CACHE)
+          unset(${_e2c_pkg}_DIR)
+        endif()
+      endif()
+    endforeach()
+    set(_e2c_grpc_hint PATHS "${E2C_GRPC_ROOT_ABS}" NO_DEFAULT_PATH)
+    find_package(absl REQUIRED CONFIG ${_e2c_grpc_hint})
+    find_package(utf8_range QUIET CONFIG ${_e2c_grpc_hint})
+    # Qt's FindWrapProtoc looks protobuf up as `protobuf` (cached in protobuf_DIR, distinct from
+    # Protobuf_DIR); pin both spellings here or Qt loads a second, system protobuf on top.
+    find_package(protobuf REQUIRED CONFIG NAMES protobuf Protobuf ${_e2c_grpc_hint})
+    find_package(Protobuf REQUIRED CONFIG ${_e2c_grpc_hint})
+    find_package(re2 QUIET CONFIG ${_e2c_grpc_hint})
+    find_package(c-ares QUIET CONFIG ${_e2c_grpc_hint})
+    list(PREPEND CMAKE_PREFIX_PATH "${E2C_GRPC_ROOT_ABS}")
+    find_package(gRPC REQUIRED CONFIG ${_e2c_grpc_hint})
   else()
-    message(STATUS
-            "Repo-local gRPC was not found at ${E2C_GRPC_ROOT_ABS}; "
-            "falling back to system-installed gRPC/protobuf packages.")
-  endif()
+    set(E2C_USING_LOCAL_GRPC OFF)
+    message(WARNING
+            "Repo-local gRPC was not found at ${E2C_GRPC_ROOT_ABS}; falling back to "
+            "system-installed gRPC/protobuf packages. The resulting binary links those shared "
+            "libraries and will stop launching when the system package manager upgrades them. "
+            "Run ./scripts/setup-grpc.sh for a pinned, self-contained toolchain.")
 
-  find_package(Protobuf QUIET CONFIG)
-  if(NOT Protobuf_FOUND)
-    find_package(Protobuf REQUIRED MODULE)
-  endif()
-
-  find_package(PkgConfig QUIET)
-  if(PkgConfig_FOUND AND NOT OPENSSL_ROOT_DIR)
-    pkg_get_variable(E2C_OPENSSL_ROOT openssl prefix)
-    if(E2C_OPENSSL_ROOT)
-      set(OPENSSL_ROOT_DIR "${E2C_OPENSSL_ROOT}")
+    find_package(Protobuf QUIET CONFIG)
+    if(NOT Protobuf_FOUND)
+      find_package(Protobuf REQUIRED MODULE)
     endif()
-  endif()
 
-  find_package(OpenSSL REQUIRED COMPONENTS SSL Crypto)
-  find_package(gRPC QUIET CONFIG)
-  if(NOT gRPC_FOUND)
-    find_package(gRPC REQUIRED MODULE)
+    find_package(PkgConfig QUIET)
+    if(PkgConfig_FOUND AND NOT OPENSSL_ROOT_DIR)
+      pkg_get_variable(E2C_OPENSSL_ROOT openssl prefix)
+      if(E2C_OPENSSL_ROOT)
+        set(OPENSSL_ROOT_DIR "${E2C_OPENSSL_ROOT}")
+      endif()
+    endif()
+
+    find_package(OpenSSL REQUIRED COMPONENTS SSL Crypto)
+    find_package(gRPC QUIET CONFIG)
+    if(NOT gRPC_FOUND)
+      find_package(gRPC REQUIRED MODULE)
+    endif()
   endif()
 endmacro()
 

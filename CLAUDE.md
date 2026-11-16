@@ -6,6 +6,10 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 E2C is a Qt 6 / C++17 desktop **Ground Control Station (GCS)** for controlling unmanned vehicles (UAVs and USVs) over gRPC. The UI is Qt Widgets; the app talks to vehicles via generated protobuf/gRPC clients. Built with CMake (3.21+).
 
+## Commits and pull requests
+
+Never mention AI, Claude, Anthropic, or any model in commit messages or PR titles/descriptions: no `Co-Authored-By` trailers, no "Generated with ..." footers, no AI attribution of any kind.
+
 ## First-time setup
 
 ```bash
@@ -13,7 +17,7 @@ git submodule update --init --recursive   # proto schemas live in the `proto/` s
 ./scripts/setup-grpc.sh                    # bootstrap repo-local gRPC + protobuf toolchain
 ```
 
-The gRPC/protobuf toolchain installs to `.deps/grpc` (source in `.deps/src/grpc`, pinned to tag `v1.76.0`). `cmake/E2CGrpc.cmake` prepends `.deps/grpc` to `CMAKE_PREFIX_PATH`, and **falls back to system-installed gRPC/protobuf** if `.deps/grpc` is absent. Re-bootstrap with `./scripts/setup-grpc.sh --clean`; remove with `--remove`.
+The gRPC/protobuf toolchain installs to `.deps/grpc` (source in `.deps/src/grpc`, pinned to tag `v1.76.0`) with every dependency (protobuf, abseil, re2, c-ares, BoringSSL, zlib) built from gRPC's submodules as **static** libs, so the app links no system/Homebrew dylibs from that stack and survives package upgrades. `build.sh` bootstraps it automatically when missing (skipped with `--no-grpc-setup` or when `CI` is set). `e2c_configure_grpc()` runs in the top-level `CMakeLists.txt` **before** `find_package(Qt6)` so Qt's `WrapProtoc` lookup resolves to the same protobuf; it resolves the whole stack from `.deps/grpc` only (`NO_DEFAULT_PATH`, clearing cached `*_DIR`s pointing elsewhere), and **falls back to system-installed gRPC/protobuf** (with a warning) if `.deps/grpc` is absent — that is what CI does. `build.sh`/`release.sh` drop a CMake cache referencing paths that no longer exist (`e2c_reset_stale_cmake_cache` in `scripts/lib/common.sh`). Re-bootstrap with `./scripts/setup-grpc.sh --clean`; remove with `--remove`.
 
 If the proto submodule is missing, the CMake configure step fails with a `FATAL_ERROR` telling you to run the submodule update.
 
