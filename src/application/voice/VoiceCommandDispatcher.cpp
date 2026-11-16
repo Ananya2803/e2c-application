@@ -137,10 +137,10 @@ void VoiceCommandDispatcher::dispatch(const ToolCall& call, QObject* context,
   const auto asset = resolveAsset(call);
   if (!asset.has_value()) {
     const QString requested = call.arguments.value("callsign").toString();
-    onResult(errorResult(call.id, requested.isEmpty()
-                                      ? QString("No vehicle is selected; name a callsign.")
-                                      : QString("No connected vehicle matches callsign '%1'.")
-                                            .arg(requested)));
+    onResult(errorResult(
+        call.id, requested.isEmpty()
+                     ? QString("No vehicle is selected; name a callsign.")
+                     : QString("No connected vehicle matches callsign '%1'.").arg(requested)));
     return;
   }
 

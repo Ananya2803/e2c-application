@@ -58,8 +58,7 @@ void OllamaMessageCodecTests::buildRequestSerializesAssistantToolCalls() {
 }
 
 void OllamaMessageCodecTests::buildRequestSerializesToolResultMessages() {
-  const auto request =
-      buildChatRequest("m", {{"tool", "Success: armed", {}, "arm_vehicle"}}, {});
+  const auto request = buildChatRequest("m", {{"tool", "Success: armed", {}, "arm_vehicle"}}, {});
 
   const auto messageJson = request.value("messages").toArray().at(0).toObject();
   QCOMPARE(messageJson.value("role").toString(), QString("tool"));
@@ -92,11 +91,11 @@ void OllamaMessageCodecTests::parseResponseExtractsToolCallsWithObjectArguments(
 }
 
 void OllamaMessageCodecTests::parseResponseGeneratesFallbackCallIds() {
-  const auto response = parseChatResponse(
-      R"({"message":{"role":"assistant","content":"","tool_calls":[)"
-      R"({"function":{"name":"arm_vehicle","arguments":{}}},)"
-      R"({"function":{"name":"takeoff","arguments":{"altitude_meters":10}}})"
-      R"(]}})");
+  const auto response =
+      parseChatResponse(R"({"message":{"role":"assistant","content":"","tool_calls":[)"
+                        R"({"function":{"name":"arm_vehicle","arguments":{}}},)"
+                        R"({"function":{"name":"takeoff","arguments":{"altitude_meters":10}}})"
+                        R"(]}})");
 
   QVERIFY(response.ok);
   QCOMPARE(response.message.toolCalls.size(), 2);

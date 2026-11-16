@@ -8,12 +8,12 @@
 
 #include <optional>
 
+using e2c::application::voice::registerVehicleTools;
 using e2c::application::voice::ToolCall;
 using e2c::application::voice::ToolCriticality;
 using e2c::application::voice::ToolResult;
 using e2c::application::voice::VoiceCommandDispatcher;
 using e2c::application::voice::VoiceToolRegistry;
-using e2c::application::voice::registerVehicleTools;
 using e2c::testhelpers::FakeAssetDirectory;
 using e2c::testhelpers::FakeVehicleCommandApi;
 using e2c::testhelpers::makeUavAsset;
@@ -76,8 +76,7 @@ private slots:
 
 void VoiceCommandDispatcherTests::takeoffDispatchesWithAltitude() {
   DispatcherFixture fixture;
-  const auto result =
-      fixture.dispatchAndWait(makeCall("takeoff", {{"altitude_meters", 25.0}}));
+  const auto result = fixture.dispatchAndWait(makeCall("takeoff", {{"altitude_meters", 25.0}}));
 
   QVERIFY(result.ok);
   QCOMPARE(fixture.uavApi.lastCommand, QString("takeoff"));
@@ -95,8 +94,7 @@ void VoiceCommandDispatcherTests::missingRequiredArgumentIsRejected() {
 
 void VoiceCommandDispatcherTests::outOfRangeArgumentIsRejected() {
   DispatcherFixture fixture;
-  const auto result =
-      fixture.dispatchAndWait(makeCall("takeoff", {{"altitude_meters", 5000.0}}));
+  const auto result = fixture.dispatchAndWait(makeCall("takeoff", {{"altitude_meters", 5000.0}}));
 
   QVERIFY(!result.ok);
   QVERIFY(result.text.contains("at most"));
@@ -105,8 +103,7 @@ void VoiceCommandDispatcherTests::outOfRangeArgumentIsRejected() {
 
 void VoiceCommandDispatcherTests::wrongArgumentTypeIsRejected() {
   DispatcherFixture fixture;
-  const auto result =
-      fixture.dispatchAndWait(makeCall("takeoff", {{"altitude_meters", "high"}}));
+  const auto result = fixture.dispatchAndWait(makeCall("takeoff", {{"altitude_meters", "high"}}));
 
   QVERIFY(!result.ok);
   QVERIFY(result.text.contains("number"));
@@ -137,8 +134,7 @@ void VoiceCommandDispatcherTests::defaultCallsignResolvesToSelectedAsset() {
 
 void VoiceCommandDispatcherTests::callsignMatchingIgnoresCaseAndPunctuation() {
   DispatcherFixture fixture;
-  const auto result =
-      fixture.dispatchAndWait(makeCall("arm_vehicle", {{"callsign", "falcon 1"}}));
+  const auto result = fixture.dispatchAndWait(makeCall("arm_vehicle", {{"callsign", "falcon 1"}}));
 
   QVERIFY(result.ok);
   QCOMPARE(fixture.uavApi.lastCommand, QString("arm"));
@@ -147,8 +143,7 @@ void VoiceCommandDispatcherTests::callsignMatchingIgnoresCaseAndPunctuation() {
 
 void VoiceCommandDispatcherTests::unknownCallsignIsRejected() {
   DispatcherFixture fixture;
-  const auto result =
-      fixture.dispatchAndWait(makeCall("arm_vehicle", {{"callsign", "GHOST-9"}}));
+  const auto result = fixture.dispatchAndWait(makeCall("arm_vehicle", {{"callsign", "GHOST-9"}}));
 
   QVERIFY(!result.ok);
   QVERIFY(result.text.contains("GHOST-9"));
@@ -183,8 +178,7 @@ void VoiceCommandDispatcherTests::disconnectedVehicleIsRejected() {
 void VoiceCommandDispatcherTests::gotoLocationBuildsGeoPoint() {
   DispatcherFixture fixture;
   const auto result = fixture.dispatchAndWait(makeCall(
-      "goto_location",
-      {{"latitude", 18.5204}, {"longitude", 73.8567}, {"altitude_meters", 50.0}}));
+      "goto_location", {{"latitude", 18.5204}, {"longitude", 73.8567}, {"altitude_meters", 50.0}}));
 
   QVERIFY(result.ok);
   QCOMPARE(fixture.uavApi.lastCommand, QString("gotoLocation"));
@@ -205,8 +199,7 @@ void VoiceCommandDispatcherTests::commandRejectionSurfacesMessage() {
 
 void VoiceCommandDispatcherTests::unknownToolIsClassifiedSafetyCritical() {
   DispatcherFixture fixture;
-  QVERIFY(fixture.dispatcher->criticalityOf("self_destruct") ==
-          ToolCriticality::SafetyCritical);
+  QVERIFY(fixture.dispatcher->criticalityOf("self_destruct") == ToolCriticality::SafetyCritical);
   QVERIFY(fixture.dispatcher->criticalityOf("get_vehicle_status") == ToolCriticality::Benign);
 }
 

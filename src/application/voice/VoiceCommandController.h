@@ -30,7 +30,9 @@ public:
                          VoiceCommandDispatcher& dispatcher, AssetDirectory& assets,
                          const VoiceToolRegistry& registry, QObject* parent = nullptr);
 
-  VoiceSessionState state() const { return state_; }
+  VoiceSessionState state() const {
+    return state_;
+  }
   bool isBusy() const;
   // An unattended confirmation auto-rejects after this delay (a forgotten pending "ARM" card
   // is itself a hazard). Zero or negative disables the timeout.

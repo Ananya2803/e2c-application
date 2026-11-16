@@ -57,9 +57,8 @@ void WhisperTranscriber::setInitialPrompt(const QString& prompt) {
   initialPrompt_ = prompt.toStdString();
 }
 
-void WhisperTranscriber::transcribeAsync(
-    std::vector<float> pcm16kMono, QObject* context,
-    std::function<void(TranscriptionResult)> callback) {
+void WhisperTranscriber::transcribeAsync(std::vector<float> pcm16kMono, QObject* context,
+                                         std::function<void(TranscriptionResult)> callback) {
   cancelRequested_.store(false);
   {
     std::lock_guard<std::mutex> lock(jobMutex_);
@@ -103,14 +102,15 @@ TranscriptionResult WhisperTranscriber::runTranscription(const std::vector<float
   if (whisperContext_ == nullptr) {
     if (modelPath_.isEmpty() || !QFileInfo::exists(modelPath_)) {
       modelLoadFailed_.store(true);
-      return {false, {},
+      return {false,
+              {},
               QString("Whisper model not found%1. Run ./scripts/setup-whisper.sh "
                       "--model large-v3-turbo-q5_0.")
                   .arg(modelPath_.isEmpty() ? QString() : QString(" at %1").arg(modelPath_))};
     }
     whisper_context_params contextParams = whisper_context_default_params();
-    whisperContext_ = whisper_init_from_file_with_params(modelPath_.toStdString().c_str(),
-                                                         contextParams);
+    whisperContext_ =
+        whisper_init_from_file_with_params(modelPath_.toStdString().c_str(), contextParams);
     if (whisperContext_ == nullptr) {
       modelLoadFailed_.store(true);
       return {false, {}, QString("Failed to load whisper model from %1.").arg(modelPath_)};
@@ -123,8 +123,7 @@ TranscriptionResult WhisperTranscriber::runTranscription(const std::vector<float
   for (const float sample : pcm) {
     sumSquares += static_cast<double>(sample) * sample;
   }
-  const double rms =
-      pcm.empty() ? 0.0 : std::sqrt(sumSquares / static_cast<double>(pcm.size()));
+  const double rms = pcm.empty() ? 0.0 : std::sqrt(sumSquares / static_cast<double>(pcm.size()));
   if (rms < 0.0015) {
     return {true, {}, {}};
   }
@@ -156,13 +155,12 @@ TranscriptionResult WhisperTranscriber::runTranscription(const std::vector<float
   if (!initialPrompt.empty()) {
     params.initial_prompt = initialPrompt.c_str();
   }
-  params.n_threads = static_cast<int>(
-      std::clamp(std::thread::hardware_concurrency() / 2U, 2U, 8U));
+  params.n_threads = static_cast<int>(std::clamp(std::thread::hardware_concurrency() / 2U, 2U, 8U));
   params.abort_callback = shouldAbort;
   params.abort_callback_user_data = &cancelRequested_;
 
-  const int status = whisper_full(whisperContext_, params, paddedPcm.data(),
-                                  static_cast<int>(paddedPcm.size()));
+  const int status =
+      whisper_full(whisperContext_, params, paddedPcm.data(), static_cast<int>(paddedPcm.size()));
   if (cancelRequested_.load()) {
     return {false, {}, "Transcription cancelled."};
   }
@@ -179,8 +177,7 @@ TranscriptionResult WhisperTranscriber::runTranscription(const std::vector<float
     const QString segment =
         QString::fromUtf8(whisper_full_get_segment_text(whisperContext_, i)).trimmed();
     // Whisper reports non-speech events as bracketed/parenthesised annotations.
-    if (segment.isEmpty() ||
-        (segment.startsWith('[') && segment.endsWith(']')) ||
+    if (segment.isEmpty() || (segment.startsWith('[') && segment.endsWith(']')) ||
         (segment.startsWith('(') && segment.endsWith(')'))) {
       continue;
     }

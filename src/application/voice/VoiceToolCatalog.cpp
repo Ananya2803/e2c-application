@@ -97,7 +97,9 @@ void registerVehicleTools(VoiceToolRegistry& registry) {
         {"arm_vehicle",
          "Arm the vehicle's propulsion system so it is ready to move. The vehicle must be armed "
          "before takeoff or mission start.",
-         objectSchema(std::move(properties), {}), ToolCriticality::SafetyCritical, {"armSystem"},
+         objectSchema(std::move(properties), {}),
+         ToolCriticality::SafetyCritical,
+         {"armSystem"},
          [](const QJsonObject& args, vehicle::VehicleCommandApi& api, QObject* context,
             vehicle::CommandCallback callback) {
            api.armAsync(args.value("force").toBool(false), context, std::move(callback));
@@ -114,13 +116,15 @@ void registerVehicleTools(VoiceToolRegistry& registry) {
   {
     QJsonObject properties;
     properties.insert("callsign", callsignProperty());
-    properties.insert("force", booleanProperty(
-                                   "Force disarming even while the vehicle is in motion or "
-                                   "airborne. Default false."));
+    properties.insert("force",
+                      booleanProperty("Force disarming even while the vehicle is in motion or "
+                                      "airborne. Default false."));
     registry.registerTool(
         {"disarm_vehicle",
          "Disarm the vehicle's propulsion system. Refuses while airborne unless forced.",
-         objectSchema(std::move(properties), {}), ToolCriticality::SafetyCritical, {"safe"},
+         objectSchema(std::move(properties), {}),
+         ToolCriticality::SafetyCritical,
+         {"safe"},
          [](const QJsonObject& args, vehicle::VehicleCommandApi& api, QObject* context,
             vehicle::CommandCallback callback) {
            api.disarmAsync(args.value("force").toBool(false), context, std::move(callback));
@@ -137,39 +141,46 @@ void registerVehicleTools(VoiceToolRegistry& registry) {
   {
     QJsonObject properties;
     properties.insert("callsign", callsignProperty());
-    properties.insert("altitude_meters",
-                      numberProperty("Target takeoff altitude above ground, in meters.", 1.0,
-                                     1000.0));
-    registry.registerTool(
-        {"takeoff", "Command the vehicle to take off and climb to the given altitude.",
-         objectSchema(std::move(properties), {"altitude_meters"}),
-         ToolCriticality::SafetyCritical, {"takeoff"},
-         [](const QJsonObject& args, vehicle::VehicleCommandApi& api, QObject* context,
-            vehicle::CommandCallback callback) {
-           api.takeoffAsync(args.value("altitude_meters").toDouble(), context,
-                            std::move(callback));
-         },
-         [](const QJsonObject& args, const QString& callsign) {
-           return QString("TAKEOFF %1 to %2 m")
-               .arg(callsign)
-               .arg(args.value("altitude_meters").toDouble());
-         }});
+    properties.insert(
+        "altitude_meters",
+        numberProperty("Target takeoff altitude above ground, in meters.", 1.0, 1000.0));
+    registry.registerTool({"takeoff",
+                           "Command the vehicle to take off and climb to the given altitude.",
+                           objectSchema(std::move(properties), {"altitude_meters"}),
+                           ToolCriticality::SafetyCritical,
+                           {"takeoff"},
+                           [](const QJsonObject& args, vehicle::VehicleCommandApi& api,
+                              QObject* context, vehicle::CommandCallback callback) {
+                             api.takeoffAsync(args.value("altitude_meters").toDouble(), context,
+                                              std::move(callback));
+                           },
+                           [](const QJsonObject& args, const QString& callsign) {
+                             return QString("TAKEOFF %1 to %2 m")
+                                 .arg(callsign)
+                                 .arg(args.value("altitude_meters").toDouble());
+                           }});
   }
 
-  registry.registerTool(
-      {"land", "Command the vehicle to land at its current position.", callsignOnlySchema(),
-       ToolCriticality::SafetyCritical, {"land"},
-       [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
-          vehicle::CommandCallback callback) { api.setLandModeAsync(context, std::move(callback)); },
-       [](const QJsonObject&, const QString& callsign) {
-         return QString("LAND %1").arg(callsign);
-       }});
+  registry.registerTool({"land",
+                         "Command the vehicle to land at its current position.",
+                         callsignOnlySchema(),
+                         ToolCriticality::SafetyCritical,
+                         {"land"},
+                         [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
+                            vehicle::CommandCallback callback) {
+                           api.setLandModeAsync(context, std::move(callback));
+                         },
+                         [](const QJsonObject&, const QString& callsign) {
+                           return QString("LAND %1").arg(callsign);
+                         }});
 
   registry.registerTool(
       {"return_home",
        "Command the vehicle to return to its home/launch position (RTL for aircraft, RTB for "
        "boats).",
-       callsignOnlySchema(), ToolCriticality::SafetyCritical, {"rtl", "homeRtl", "rtb"},
+       callsignOnlySchema(),
+       ToolCriticality::SafetyCritical,
+       {"rtl", "homeRtl", "rtb"},
        [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
           vehicle::CommandCallback callback) {
          api.setReturnModeAsync(context, std::move(callback));
@@ -182,9 +193,13 @@ void registerVehicleTools(VoiceToolRegistry& registry) {
       {"hold_position",
        "Command the vehicle to hold its current position (loiter for aircraft, station-keep for "
        "boats).",
-       callsignOnlySchema(), ToolCriticality::Benign, {"loiter", "holdStation"},
+       callsignOnlySchema(),
+       ToolCriticality::Benign,
+       {"loiter", "holdStation"},
        [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
-          vehicle::CommandCallback callback) { api.setHoldModeAsync(context, std::move(callback)); },
+          vehicle::CommandCallback callback) {
+         api.setHoldModeAsync(context, std::move(callback));
+       },
        [](const QJsonObject&, const QString& callsign) {
          return QString("HOLD POSITION %1").arg(callsign);
        }});
@@ -192,10 +207,10 @@ void registerVehicleTools(VoiceToolRegistry& registry) {
   {
     QJsonObject properties;
     properties.insert("callsign", callsignProperty());
-    properties.insert("latitude", numberProperty("Target latitude in decimal degrees (WGS84).",
-                                                 -90.0, 90.0));
-    properties.insert("longitude", numberProperty("Target longitude in decimal degrees (WGS84).",
-                                                  -180.0, 180.0));
+    properties.insert("latitude",
+                      numberProperty("Target latitude in decimal degrees (WGS84).", -90.0, 90.0));
+    properties.insert(
+        "longitude", numberProperty("Target longitude in decimal degrees (WGS84).", -180.0, 180.0));
     properties.insert("altitude_meters",
                       numberProperty("Target altitude above home, in meters. Use 0 for surface "
                                      "vehicles.",
@@ -205,7 +220,8 @@ void registerVehicleTools(VoiceToolRegistry& registry) {
          "Command the vehicle to fly or navigate to the given coordinates. Only use coordinates "
          "the operator explicitly stated; never invent them.",
          objectSchema(std::move(properties), {"latitude", "longitude", "altitude_meters"}),
-         ToolCriticality::SafetyCritical, {"gotoLocation"},
+         ToolCriticality::SafetyCritical,
+         {"gotoLocation"},
          [](const QJsonObject& args, vehicle::VehicleCommandApi& api, QObject* context,
             vehicle::CommandCallback callback) {
            const domain::navigation::GeoPoint target{args.value("latitude").toDouble(),
@@ -222,40 +238,52 @@ void registerVehicleTools(VoiceToolRegistry& registry) {
          }});
   }
 
-  registry.registerTool(
-      {"start_mission", "Start the mission currently uploaded to the vehicle.",
-       callsignOnlySchema(), ToolCriticality::SafetyCritical, {"startMission", "startPatrol"},
-       [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
-          vehicle::CommandCallback callback) { api.startMissionAsync(context, std::move(callback)); },
-       [](const QJsonObject&, const QString& callsign) {
-         return QString("START MISSION on %1").arg(callsign);
-       }});
+  registry.registerTool({"start_mission",
+                         "Start the mission currently uploaded to the vehicle.",
+                         callsignOnlySchema(),
+                         ToolCriticality::SafetyCritical,
+                         {"startMission", "startPatrol"},
+                         [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
+                            vehicle::CommandCallback callback) {
+                           api.startMissionAsync(context, std::move(callback));
+                         },
+                         [](const QJsonObject&, const QString& callsign) {
+                           return QString("START MISSION on %1").arg(callsign);
+                         }});
 
-  registry.registerTool(
-      {"pause_mission", "Pause the mission the vehicle is currently executing.",
-       callsignOnlySchema(), ToolCriticality::Benign, {"pauseMission"},
-       [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
-          vehicle::CommandCallback callback) { api.pauseMissionAsync(context, std::move(callback)); },
-       [](const QJsonObject&, const QString& callsign) {
-         return QString("PAUSE MISSION on %1").arg(callsign);
-       }});
+  registry.registerTool({"pause_mission",
+                         "Pause the mission the vehicle is currently executing.",
+                         callsignOnlySchema(),
+                         ToolCriticality::Benign,
+                         {"pauseMission"},
+                         [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
+                            vehicle::CommandCallback callback) {
+                           api.pauseMissionAsync(context, std::move(callback));
+                         },
+                         [](const QJsonObject&, const QString& callsign) {
+                           return QString("PAUSE MISSION on %1").arg(callsign);
+                         }});
 
-  registry.registerTool(
-      {"resume_mission", "Resume the vehicle's paused mission.", callsignOnlySchema(),
-       ToolCriticality::Benign, {"resumeMission"},
-       [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
-          vehicle::CommandCallback callback) {
-         api.resumeMissionAsync(context, std::move(callback));
-       },
-       [](const QJsonObject&, const QString& callsign) {
-         return QString("RESUME MISSION on %1").arg(callsign);
-       }});
+  registry.registerTool({"resume_mission",
+                         "Resume the vehicle's paused mission.",
+                         callsignOnlySchema(),
+                         ToolCriticality::Benign,
+                         {"resumeMission"},
+                         [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject* context,
+                            vehicle::CommandCallback callback) {
+                           api.resumeMissionAsync(context, std::move(callback));
+                         },
+                         [](const QJsonObject&, const QString& callsign) {
+                           return QString("RESUME MISSION on %1").arg(callsign);
+                         }});
 
   registry.registerTool(
       {"get_vehicle_status",
        "Report the vehicle's current status (armed state, mode, altitude, speed, battery, "
        "position). Read-only; never sends anything to the vehicle.",
-       callsignOnlySchema(), ToolCriticality::Benign, {},
+       callsignOnlySchema(),
+       ToolCriticality::Benign,
+       {},
        [](const QJsonObject&, vehicle::VehicleCommandApi& api, QObject*,
           vehicle::CommandCallback callback) {
          const auto telemetry = api.latestTelemetry();

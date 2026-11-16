@@ -31,8 +31,8 @@ class LlmToolClient {
 public:
   virtual ~LlmToolClient() = default;
 
-  virtual void chat(const QVector<ChatMessage>& messages, const QJsonArray& tools,
-                    QObject* context, std::function<void(ChatResponse)> callback) = 0;
+  virtual void chat(const QVector<ChatMessage>& messages, const QJsonArray& tools, QObject* context,
+                    std::function<void(ChatResponse)> callback) = 0;
 };
 
 } // namespace e2c::application::voice

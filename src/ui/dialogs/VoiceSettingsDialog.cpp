@@ -79,8 +79,7 @@ VoiceSettingsDialog::VoiceSettingsDialog(application::voice::VoiceSettings& sett
       "./scripts/setup-whisper.sh --model <name> (e.g. large-v3-turbo-q5_0, base.en).");
   layout->addRow("Whisper model", whisperModelCombo_);
 
-  auto* buttons =
-      new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
+  auto* buttons = new QDialogButtonBox(QDialogButtonBox::Ok | QDialogButtonBox::Cancel, this);
   connect(buttons, &QDialogButtonBox::accepted, this, &VoiceSettingsDialog::applyAndAccept);
   connect(buttons, &QDialogButtonBox::rejected, this, &QDialog::reject);
   layout->addRow(buttons);
@@ -95,22 +94,20 @@ void VoiceSettingsDialog::refreshModelList() {
     return;
   }
   modelListStatusLabel_->setText("Loading models…");
-  fetchModels_(ollamaUrlEdit_->text(), this,
-               [this](bool ok, QStringList models, QString error) {
-                 if (!ok) {
-                   modelListStatusLabel_->setText(
-                       QString("Couldn't list models: %1").arg(error));
-                   return;
-                 }
-                 const QString selected = ollamaModelCombo_->currentText();
-                 ollamaModelCombo_->clear();
-                 ollamaModelCombo_->addItems(models);
-                 ollamaModelCombo_->setCurrentText(selected);
-                 modelListStatusLabel_->setText(
-                     models.isEmpty() ? QString("No models installed on this server; "
-                                                "run `ollama pull <model>` there.")
-                                      : QString("%1 model(s) available.").arg(models.size()));
-               });
+  fetchModels_(ollamaUrlEdit_->text(), this, [this](bool ok, QStringList models, QString error) {
+    if (!ok) {
+      modelListStatusLabel_->setText(QString("Couldn't list models: %1").arg(error));
+      return;
+    }
+    const QString selected = ollamaModelCombo_->currentText();
+    ollamaModelCombo_->clear();
+    ollamaModelCombo_->addItems(models);
+    ollamaModelCombo_->setCurrentText(selected);
+    modelListStatusLabel_->setText(models.isEmpty()
+                                       ? QString("No models installed on this server; "
+                                                 "run `ollama pull <model>` there.")
+                                       : QString("%1 model(s) available.").arg(models.size()));
+  });
 }
 
 void VoiceSettingsDialog::applyAndAccept() {

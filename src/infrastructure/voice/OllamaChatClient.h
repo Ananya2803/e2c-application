@@ -19,8 +19,8 @@ public:
                             QObject* parent = nullptr);
 
   void chat(const QVector<application::voice::ChatMessage>& messages, const QJsonArray& tools,
-            QObject* context, std::function<void(application::voice::ChatResponse)> callback)
-      override;
+            QObject* context,
+            std::function<void(application::voice::ChatResponse)> callback) override;
 
   // Fetches the model names available on `baseUrl` (GET /api/tags). Takes the URL explicitly
   // so the settings dialog can probe an address before it is saved.

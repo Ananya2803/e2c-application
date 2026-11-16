@@ -11,6 +11,7 @@
 using e2c::application::voice::ChatMessage;
 using e2c::application::voice::ChatResponse;
 using e2c::application::voice::LlmToolClient;
+using e2c::application::voice::registerVehicleTools;
 using e2c::application::voice::SpeechTranscriber;
 using e2c::application::voice::ToolCall;
 using e2c::application::voice::TranscriptionResult;
@@ -18,7 +19,6 @@ using e2c::application::voice::VoiceCommandController;
 using e2c::application::voice::VoiceCommandDispatcher;
 using e2c::application::voice::VoiceSessionState;
 using e2c::application::voice::VoiceToolRegistry;
-using e2c::application::voice::registerVehicleTools;
 using e2c::testhelpers::FakeAssetDirectory;
 using e2c::testhelpers::FakeVehicleCommandApi;
 using e2c::testhelpers::makeUavAsset;
@@ -54,8 +54,12 @@ public:
                        std::function<void(TranscriptionResult)> callback) override {
     callback(nextResult);
   }
-  void cancel() override { cancelled = true; }
-  bool isReady() const override { return true; }
+  void cancel() override {
+    cancelled = true;
+  }
+  bool isReady() const override {
+    return true;
+  }
 };
 
 ChatResponse toolCallResponse(QVector<ToolCall> calls) {
@@ -125,11 +129,9 @@ void VoiceControllerTests::plainTextResponseGoesStraightToIdle() {
 
 void VoiceControllerTests::benignToolExecutesWithoutConfirmation() {
   ControllerFixture fixture;
-  fixture.llm.scriptedResponses = {
-      toolCallResponse({{"call-1", "hold_position", QJsonObject{}}}),
-      textResponse("Holding position.")};
-  QSignalSpy confirmationSpy(&*fixture.controller,
-                             &VoiceCommandController::confirmationRequired);
+  fixture.llm.scriptedResponses = {toolCallResponse({{"call-1", "hold_position", QJsonObject{}}}),
+                                   textResponse("Holding position.")};
+  QSignalSpy confirmationSpy(&*fixture.controller, &VoiceCommandController::confirmationRequired);
   QSignalSpy executedSpy(&*fixture.controller, &VoiceCommandController::toolExecuted);
 
   fixture.controller->submitTextCommand("hold position");
@@ -142,10 +144,9 @@ void VoiceControllerTests::benignToolExecutesWithoutConfirmation() {
 
 void VoiceControllerTests::criticalToolWaitsForConfirmation() {
   ControllerFixture fixture;
-  fixture.llm.scriptedResponses = {
-      toolCallResponse({{"call-1", "arm_vehicle", QJsonObject{}}}), textResponse("Armed.")};
-  QSignalSpy confirmationSpy(&*fixture.controller,
-                             &VoiceCommandController::confirmationRequired);
+  fixture.llm.scriptedResponses = {toolCallResponse({{"call-1", "arm_vehicle", QJsonObject{}}}),
+                                   textResponse("Armed.")};
+  QSignalSpy confirmationSpy(&*fixture.controller, &VoiceCommandController::confirmationRequired);
 
   fixture.controller->submitTextCommand("arm the drone");
 
@@ -161,9 +162,8 @@ void VoiceControllerTests::criticalToolWaitsForConfirmation() {
 
 void VoiceControllerTests::rejectedToolIsNotExecutedAndReportedToModel() {
   ControllerFixture fixture;
-  fixture.llm.scriptedResponses = {
-      toolCallResponse({{"call-1", "arm_vehicle", QJsonObject{}}}),
-      textResponse("Understood, not arming.")};
+  fixture.llm.scriptedResponses = {toolCallResponse({{"call-1", "arm_vehicle", QJsonObject{}}}),
+                                   textResponse("Understood, not arming.")};
 
   fixture.controller->submitTextCommand("arm the drone");
   fixture.controller->rejectToolCall("call-1");
@@ -189,8 +189,7 @@ void VoiceControllerTests::failedCriticalToolShortCircuitsQueue() {
       toolCallResponse({{"call-1", "arm_vehicle", QJsonObject{}},
                         {"call-2", "takeoff", QJsonObject{{"altitude_meters", 20.0}}}}),
       textResponse("Arming failed, takeoff skipped.")};
-  QSignalSpy confirmationSpy(&*fixture.controller,
-                             &VoiceCommandController::confirmationRequired);
+  QSignalSpy confirmationSpy(&*fixture.controller, &VoiceCommandController::confirmationRequired);
 
   fixture.controller->submitTextCommand("arm and take off to twenty meters");
   QCOMPARE(confirmationSpy.count(), 1);
@@ -209,8 +208,7 @@ void VoiceControllerTests::confirmedSequenceExecutesInOrder() {
       toolCallResponse({{"call-1", "arm_vehicle", QJsonObject{}},
                         {"call-2", "takeoff", QJsonObject{{"altitude_meters", 20.0}}}}),
       textResponse("Armed and climbing.")};
-  QSignalSpy confirmationSpy(&*fixture.controller,
-                             &VoiceCommandController::confirmationRequired);
+  QSignalSpy confirmationSpy(&*fixture.controller, &VoiceCommandController::confirmationRequired);
 
   fixture.controller->submitTextCommand("arm and take off to twenty meters");
   QCOMPARE(confirmationSpy.count(), 1);
@@ -270,8 +268,8 @@ void VoiceControllerTests::llmErrorFailsSession() {
 void VoiceControllerTests::pttFlowTranscribesThenRunsSession() {
   ControllerFixture fixture;
   fixture.transcriber.nextResult = {true, "hold position", {}};
-  fixture.llm.scriptedResponses = {
-      toolCallResponse({{"call-1", "hold_position", QJsonObject{}}}), textResponse("Holding.")};
+  fixture.llm.scriptedResponses = {toolCallResponse({{"call-1", "hold_position", QJsonObject{}}}),
+                                   textResponse("Holding.")};
   QSignalSpy transcriptSpy(&*fixture.controller, &VoiceCommandController::transcriptReady);
 
   fixture.controller->beginPttSession();
@@ -286,9 +284,8 @@ void VoiceControllerTests::pttFlowTranscribesThenRunsSession() {
 
 void VoiceControllerTests::unattendedConfirmationTimesOut() {
   ControllerFixture fixture;
-  fixture.llm.scriptedResponses = {
-      toolCallResponse({{"call-1", "arm_vehicle", QJsonObject{}}}),
-      textResponse("Timed out, not armed.")};
+  fixture.llm.scriptedResponses = {toolCallResponse({{"call-1", "arm_vehicle", QJsonObject{}}}),
+                                   textResponse("Timed out, not armed.")};
   QSignalSpy closedSpy(&*fixture.controller, &VoiceCommandController::confirmationClosed);
 
   // A sub-second timeout keeps the test fast; production default is 30 s.
@@ -303,9 +300,8 @@ void VoiceControllerTests::unattendedConfirmationTimesOut() {
   // Re-arm with a 1-second timeout via a fresh session.
   fixture.controller->cancelSession();
   QCOMPARE(closedSpy.count(), 1); // cancel closes the pending card
-  fixture.llm.scriptedResponses = {
-      toolCallResponse({{"call-2", "arm_vehicle", QJsonObject{}}}),
-      textResponse("Timed out, not armed.")};
+  fixture.llm.scriptedResponses = {toolCallResponse({{"call-2", "arm_vehicle", QJsonObject{}}}),
+                                   textResponse("Timed out, not armed.")};
   fixture.controller->setConfirmationTimeoutSeconds(1);
   fixture.controller->submitTextCommand("arm the drone");
   QVERIFY(fixture.controller->state() == VoiceSessionState::AwaitingConfirmation);

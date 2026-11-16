@@ -29,7 +29,6 @@ jobs:
           sudo apt-get install --yes \
             autoconf \
             build-essential \
-            clang-format \
             cmake \
             git \
             libgrpc++-dev \
@@ -39,6 +38,9 @@ jobs:
             pkg-config \
             protobuf-compiler \
             protobuf-compiler-grpc
+
+      - name: Install clang-format (pinned; must match scripts/lint.sh)
+        run: pipx install clang-format==21.1.6
 
       - name: Install Qt SDK
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # pinned to install-qt-action v4 major for immutable CI

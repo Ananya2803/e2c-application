@@ -29,8 +29,12 @@ public:
   domain::navigation::GeoPoint lastTarget;
   int commandCount = 0;
 
-  CommandResult connect(const std::string&) override { return record("connect"); }
-  CommandResult disconnect() override { return record("disconnect"); }
+  CommandResult connect(const std::string&) override {
+    return record("connect");
+  }
+  CommandResult disconnect() override {
+    return record("disconnect");
+  }
 
   CommandResult arm(bool force) override {
     lastForce = force;
@@ -53,19 +57,33 @@ public:
   void takeoffAsync(double altitudeMeters, QObject*, CommandCallback callback) override {
     callback(takeoff(altitudeMeters));
   }
-  CommandResult setLandMode() override { return record("setLandMode"); }
-  void setLandModeAsync(QObject*, CommandCallback callback) override { callback(setLandMode()); }
-  CommandResult setReturnMode() override { return record("setReturnMode"); }
+  CommandResult setLandMode() override {
+    return record("setLandMode");
+  }
+  void setLandModeAsync(QObject*, CommandCallback callback) override {
+    callback(setLandMode());
+  }
+  CommandResult setReturnMode() override {
+    return record("setReturnMode");
+  }
   void setReturnModeAsync(QObject*, CommandCallback callback) override {
     callback(setReturnMode());
   }
-  CommandResult setHoldMode() override { return record("setHoldMode"); }
-  void setHoldModeAsync(QObject*, CommandCallback callback) override { callback(setHoldMode()); }
-  CommandResult setMissionMode() override { return record("setMissionMode"); }
+  CommandResult setHoldMode() override {
+    return record("setHoldMode");
+  }
+  void setHoldModeAsync(QObject*, CommandCallback callback) override {
+    callback(setHoldMode());
+  }
+  CommandResult setMissionMode() override {
+    return record("setMissionMode");
+  }
   void setMissionModeAsync(QObject*, CommandCallback callback) override {
     callback(setMissionMode());
   }
-  CommandResult setGuidedMode() override { return record("setGuidedMode"); }
+  CommandResult setGuidedMode() override {
+    return record("setGuidedMode");
+  }
 
   CommandResult setHome(const domain::navigation::GeoPoint& homePosition) override {
     lastTarget = homePosition;
@@ -91,25 +109,37 @@ public:
                           CommandCallback callback) override {
     callback(uploadMission(missionItems));
   }
-  CommandResult startMission() override { return record("startMission"); }
+  CommandResult startMission() override {
+    return record("startMission");
+  }
   void startMissionAsync(QObject*, CommandCallback callback) override {
     callback(startMission());
   }
-  CommandResult pauseMission() override { return record("pauseMission"); }
+  CommandResult pauseMission() override {
+    return record("pauseMission");
+  }
   void pauseMissionAsync(QObject*, CommandCallback callback) override {
     callback(pauseMission());
   }
-  CommandResult resumeMission() override { return record("resumeMission"); }
+  CommandResult resumeMission() override {
+    return record("resumeMission");
+  }
   void resumeMissionAsync(QObject*, CommandCallback callback) override {
     callback(resumeMission());
   }
-  CommandResult deleteMission() override { return record("deleteMission"); }
+  CommandResult deleteMission() override {
+    return record("deleteMission");
+  }
   void deleteMissionAsync(QObject*, CommandCallback callback) override {
     callback(deleteMission());
   }
 
-  bool isConnected() const override { return connected; }
-  std::optional<TelemetrySnapshot> latestTelemetry() const override { return telemetry; }
+  bool isConnected() const override {
+    return connected;
+  }
+  std::optional<TelemetrySnapshot> latestTelemetry() const override {
+    return telemetry;
+  }
 
 private:
   CommandResult record(const char* command) {
@@ -124,7 +154,9 @@ public:
   std::vector<application::voice::VoiceAssetInfo> assets;
   std::map<QString, application::vehicle::VehicleCommandApi*> apis;
 
-  std::vector<application::voice::VoiceAssetInfo> listAssets() const override { return assets; }
+  std::vector<application::voice::VoiceAssetInfo> listAssets() const override {
+    return assets;
+  }
 
   application::vehicle::VehicleCommandApi* apiForCallsign(const QString& callsign) override {
     const auto it = apis.find(callsign);
@@ -140,10 +172,10 @@ inline application::voice::VoiceAssetInfo makeUavAsset(const QString& callsign,
   info.assetTypeId = "uav";
   info.isSelected = selected;
   info.isConnected = true;
-  info.supportedActionIds = {"armSystem", "safe",    "startMission", "pauseMission",
-                             "resumeMission", "clearQueue", "setHere", "onMap",
-                             "homeRtl", "takeoff", "land",    "loiter",
-                             "gotoLocation", "rtl"};
+  info.supportedActionIds = {"armSystem",     "safe",       "startMission", "pauseMission",
+                             "resumeMission", "clearQueue", "setHere",      "onMap",
+                             "homeRtl",       "takeoff",    "land",         "loiter",
+                             "gotoLocation",  "rtl"};
   return info;
 }
 
@@ -155,10 +187,10 @@ inline application::voice::VoiceAssetInfo makeUsvAsset(const QString& callsign,
   info.assetTypeId = "usv";
   info.isSelected = selected;
   info.isConnected = true;
-  info.supportedActionIds = {"armSystem", "safe",       "startMission", "pauseMission",
-                             "resumeMission", "clearQueue", "setHere",  "onMap",
-                             "homeRtl", "startPatrol", "holdStation",  "gotoLocation",
-                             "rtb"};
+  info.supportedActionIds = {
+      "armSystem",   "safe",         "startMission", "pauseMission", "resumeMission",
+      "clearQueue",  "setHere",      "onMap",        "homeRtl",      "startPatrol",
+      "holdStation", "gotoLocation", "rtb"};
   return info;
 }
 

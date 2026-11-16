@@ -18,7 +18,9 @@ public:
 
   // Accepts a single-key sequence string, e.g. "F9". Falls back to F9 when unparsable.
   void setHotkey(const QString& keySequence);
-  Qt::Key hotkey() const { return key_; }
+  Qt::Key hotkey() const {
+    return key_;
+  }
 
   bool eventFilter(QObject* watched, QEvent* event) override;
 

@@ -25,9 +25,9 @@ class VoiceSettingsDialog : public QDialog {
 public:
   // Queries the models available on an Ollama URL; the composition root backs this with
   // OllamaChatClient::listModels so the dialog stays free of infrastructure types.
-  using ModelListFetcher = std::function<void(
-      const QString& baseUrl, QObject* context,
-      std::function<void(bool ok, QStringList models, QString error)> callback)>;
+  using ModelListFetcher =
+      std::function<void(const QString& baseUrl, QObject* context,
+                         std::function<void(bool ok, QStringList models, QString error)> callback)>;
 
   explicit VoiceSettingsDialog(application::voice::VoiceSettings& settings,
                                ModelListFetcher fetchModels, QWidget* parent = nullptr);

@@ -15,9 +15,9 @@ class QObject;
 
 namespace e2c::application::voice {
 
-using ToolHandler = std::function<void(const QJsonObject& arguments,
-                                       vehicle::VehicleCommandApi& api, QObject* context,
-                                       vehicle::CommandCallback callback)>;
+using ToolHandler =
+    std::function<void(const QJsonObject& arguments, vehicle::VehicleCommandApi& api,
+                       QObject* context, vehicle::CommandCallback callback)>;
 using ToolSummarizer =
     std::function<QString(const QJsonObject& arguments, const QString& callsign)>;
 
@@ -37,7 +37,9 @@ class VoiceToolRegistry {
 public:
   void registerTool(ToolDefinition definition);
   const ToolDefinition* find(const QString& name) const;
-  const std::vector<ToolDefinition>& tools() const { return tools_; }
+  const std::vector<ToolDefinition>& tools() const {
+    return tools_;
+  }
 
   bool isToolAvailable(const ToolDefinition& definition,
                        const QSet<QString>& availableActionIds) const;

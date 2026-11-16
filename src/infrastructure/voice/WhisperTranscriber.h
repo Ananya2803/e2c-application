@@ -25,9 +25,9 @@ public:
   explicit WhisperTranscriber(QString modelPath);
   ~WhisperTranscriber() override;
 
-  void transcribeAsync(std::vector<float> pcm16kMono, QObject* context,
-                       std::function<void(application::voice::TranscriptionResult)> callback)
-      override;
+  void
+  transcribeAsync(std::vector<float> pcm16kMono, QObject* context,
+                  std::function<void(application::voice::TranscriptionResult)> callback) override;
   void cancel() override;
   bool isReady() const override;
   void setInitialPrompt(const QString& prompt) override;

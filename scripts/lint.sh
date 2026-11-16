@@ -37,19 +37,41 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Pinned to match CI (.github/workflows/build-checks.yml). clang-format output differs between
+# releases (even Apple's 21.0 vs LLVM 21.1), so any other version can produce a tree that passes
+# locally but fails the CI formatting check.
+CLANG_FORMAT_VERSION="21.1.6"
+CLANG_FORMAT_CMD=()
+
 resolve_clang_format() {
+  local candidate
+
+  for candidate in clang-format "clang-format-${CLANG_FORMAT_VERSION%%.*}"; do
+    if command -v "$candidate" >/dev/null 2>&1 &&
+      "$candidate" --version | grep -qF "version ${CLANG_FORMAT_VERSION}"; then
+      CLANG_FORMAT_CMD=("$(command -v "$candidate")")
+      return
+    fi
+  done
+
+  if command -v uvx >/dev/null 2>&1; then
+    CLANG_FORMAT_CMD=(uvx --quiet --from "clang-format==${CLANG_FORMAT_VERSION}" clang-format)
+    return
+  fi
+
   if command -v clang-format >/dev/null 2>&1; then
-    command -v clang-format
-    return
+    CLANG_FORMAT_CMD=("$(command -v clang-format)")
+  elif command -v xcrun >/dev/null 2>&1 && xcrun --find clang-format >/dev/null 2>&1; then
+    CLANG_FORMAT_CMD=("$(xcrun --find clang-format)")
+  else
+    echo "Unable to find clang-format ${CLANG_FORMAT_VERSION}. Install it with" \
+      "'pipx install clang-format==${CLANG_FORMAT_VERSION}' (or install uv)." >&2
+    exit 1
   fi
 
-  if command -v xcrun >/dev/null 2>&1; then
-    xcrun --find clang-format
-    return
-  fi
-
-  echo "Unable to find clang-format. Install it or make it available via xcrun." >&2
-  exit 1
+  echo "warning: using $("${CLANG_FORMAT_CMD[@]}" --version | head -n 1); CI uses" \
+    "clang-format ${CLANG_FORMAT_VERSION}, so formatting may not match. Install it with" \
+    "'pipx install clang-format==${CLANG_FORMAT_VERSION}' or install uv." >&2
 }
 
 collect_files() {
@@ -61,7 +83,7 @@ collect_files() {
   git -C "$ROOT_DIR" ls-files
 }
 
-CLANG_FORMAT="$(resolve_clang_format)"
+resolve_clang_format
 
 FILES=()
 while IFS= read -r file_path; do
@@ -84,7 +106,7 @@ for relative_path in "${FILES[@]}"; do
     continue
   fi
 
-  "$CLANG_FORMAT" -i "$absolute_path"
+  "${CLANG_FORMAT_CMD[@]}" -i "$absolute_path"
   FORMATTED_FILES+=("$relative_path")
 done
 
@@ -93,4 +115,4 @@ if [[ "$MODE" == "staged" && "${#FORMATTED_FILES[@]}" -gt 0 ]]; then
   git -C "$ROOT_DIR" diff --cached --check
 fi
 
-echo "Linted ${#FORMATTED_FILES[@]} file(s) with $CLANG_FORMAT."
+echo "Linted ${#FORMATTED_FILES[@]} file(s) with ${CLANG_FORMAT_CMD[*]}."

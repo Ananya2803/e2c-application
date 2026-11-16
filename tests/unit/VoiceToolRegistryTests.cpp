@@ -6,21 +6,21 @@
 #include <QSet>
 #include <QtTest/QtTest>
 
+using e2c::application::voice::registerVehicleTools;
 using e2c::application::voice::ToolCriticality;
 using e2c::application::voice::VoiceToolRegistry;
-using e2c::application::voice::registerVehicleTools;
 
 namespace {
 
 QSet<QString> uavActionIds() {
-  return {"armSystem", "safe",  "startMission", "pauseMission", "resumeMission",
-          "clearQueue", "setHere", "onMap",     "homeRtl",      "takeoff",
+  return {"armSystem",  "safe",    "startMission", "pauseMission", "resumeMission",
+          "clearQueue", "setHere", "onMap",        "homeRtl",      "takeoff",
           "land",       "loiter",  "gotoLocation", "rtl"};
 }
 
 QSet<QString> usvActionIds() {
-  return {"armSystem", "safe",  "startMission", "pauseMission", "resumeMission",
-          "clearQueue", "setHere", "onMap",     "homeRtl",      "startPatrol",
+  return {"armSystem",   "safe",         "startMission", "pauseMission", "resumeMission",
+          "clearQueue",  "setHere",      "onMap",        "homeRtl",      "startPatrol",
           "holdStation", "gotoLocation", "rtb"};
 }
 
@@ -69,9 +69,8 @@ void VoiceToolRegistryTests::criticalityMatchesSafetyClassification() {
   VoiceToolRegistry registry;
   registerVehicleTools(registry);
 
-  const QSet<QString> expectedCritical = {"arm_vehicle", "disarm_vehicle", "takeoff",
-                                          "land",        "return_home",    "goto_location",
-                                          "start_mission"};
+  const QSet<QString> expectedCritical = {"arm_vehicle", "disarm_vehicle", "takeoff",      "land",
+                                          "return_home", "goto_location",  "start_mission"};
   const QSet<QString> expectedBenign = {"hold_position", "pause_mission", "resume_mission",
                                         "get_vehicle_status"};
 

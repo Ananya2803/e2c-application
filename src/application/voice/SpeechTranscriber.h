@@ -30,7 +30,9 @@ public:
 
   // Domain vocabulary hint (command words, connected callsigns) used to bias recognition.
   // Greatly improves accuracy for accented speech over a fixed command set; optional.
-  virtual void setInitialPrompt(const QString& prompt) { Q_UNUSED(prompt); }
+  virtual void setInitialPrompt(const QString& prompt) {
+    Q_UNUSED(prompt);
+  }
 };
 
 } // namespace e2c::application::voice

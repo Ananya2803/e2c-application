@@ -78,8 +78,7 @@ ChatResponse parseChatResponse(const QByteArray& body) {
     const QJsonObject toolCallJson = toolCallValue.toObject();
     const QJsonObject function = toolCallJson.value("function").toObject();
     ToolCall toolCall;
-    toolCall.id = toolCallJson.value("id").toString(
-        QString("call-%1").arg(++fallbackCallIndex));
+    toolCall.id = toolCallJson.value("id").toString(QString("call-%1").arg(++fallbackCallIndex));
     toolCall.name = function.value("name").toString();
     toolCall.arguments = function.value("arguments").toObject();
     response.message.toolCalls.append(toolCall);

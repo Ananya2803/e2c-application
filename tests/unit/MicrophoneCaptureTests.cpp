@@ -37,12 +37,12 @@ void MicrophoneCaptureTests::writeWavFileProducesValidPcmWav() {
   const auto sampleRate = quint32(header[24]) | quint32(header[25]) << 8 |
                           quint32(header[26]) << 16 | quint32(header[27]) << 24;
   QCOMPARE(sampleRate, quint32(16000));
-  QCOMPARE(quint16(header[22]) | quint16(header[23]) << 8, 1); // mono
+  QCOMPARE(quint16(header[22]) | quint16(header[23]) << 8, 1);  // mono
   QCOMPARE(quint16(header[34]) | quint16(header[35]) << 8, 16); // bits per sample
 
   const auto* samples = reinterpret_cast<const std::int16_t*>(bytes.constData() + 44);
   QCOMPARE(samples[0], std::int16_t(0));
-  QCOMPARE(samples[1], std::int16_t(16383));  // 0.5 * 32767 truncated
+  QCOMPARE(samples[1], std::int16_t(16383)); // 0.5 * 32767 truncated
   QCOMPARE(samples[2], std::int16_t(-16383));
   QCOMPARE(samples[3], std::int16_t(32767));
   QCOMPARE(samples[4], std::int16_t(-32767));

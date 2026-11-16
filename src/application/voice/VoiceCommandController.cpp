@@ -144,9 +144,8 @@ void VoiceCommandController::sendChat() {
   ++chatRounds_;
   const int sessionId = sessionId_;
   const QJsonArray tools = registry_.ollamaToolsJson(connectedActionIds());
-  llm_.chat(conversation_, tools, this, [this, sessionId](ChatResponse response) {
-    handleChatResponse(sessionId, response);
-  });
+  llm_.chat(conversation_, tools, this,
+            [this, sessionId](ChatResponse response) { handleChatResponse(sessionId, response); });
 }
 
 void VoiceCommandController::handleChatResponse(int sessionId, const ChatResponse& response) {

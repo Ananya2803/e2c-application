@@ -42,14 +42,12 @@ QAudioFormat pickCaptureFormat(const QAudioDevice& device) {
   return device.preferredFormat();
 }
 
-std::vector<float> resampleLinear(const std::vector<float>& input, int inputRate,
-                                  int outputRate) {
+std::vector<float> resampleLinear(const std::vector<float>& input, int inputRate, int outputRate) {
   if (input.empty() || inputRate == outputRate) {
     return input;
   }
   const double ratio = static_cast<double>(inputRate) / outputRate;
-  const auto outputSize =
-      static_cast<std::size_t>(static_cast<double>(input.size()) / ratio);
+  const auto outputSize = static_cast<std::size_t>(static_cast<double>(input.size()) / ratio);
   std::vector<float> output;
   output.reserve(outputSize);
   for (std::size_t i = 0; i < outputSize; ++i) {
@@ -60,8 +58,8 @@ std::vector<float> resampleLinear(const std::vector<float>& input, int inputRate
       break;
     }
     const double fraction = sourcePosition - static_cast<double>(index);
-    output.push_back(static_cast<float>((1.0 - fraction) * input[index] +
-                                        fraction * input[index + 1]));
+    output.push_back(
+        static_cast<float>((1.0 - fraction) * input[index] + fraction * input[index + 1]));
   }
   return output;
 }
@@ -86,9 +84,8 @@ void MicrophoneCapture::start(const QString& preferredDeviceId) {
       captureFormat_.sampleFormat() != QAudioFormat::Int16) {
     captureFormat_.setSampleFormat(QAudioFormat::Float);
     if (!device.isFormatSupported(captureFormat_)) {
-      emit captureFailed(
-          QString("Audio device '%1' offers no supported sample format.")
-              .arg(device.description()));
+      emit captureFailed(QString("Audio device '%1' offers no supported sample format.")
+                             .arg(device.description()));
       return;
     }
   }
@@ -144,8 +141,7 @@ std::vector<float> MicrophoneCapture::stop() {
   return samples;
 }
 
-bool MicrophoneCapture::writeWavFile(const QString& path,
-                                     const std::vector<float>& pcm16kMono) {
+bool MicrophoneCapture::writeWavFile(const QString& path, const std::vector<float>& pcm16kMono) {
   QFile file(path);
   if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
     return false;

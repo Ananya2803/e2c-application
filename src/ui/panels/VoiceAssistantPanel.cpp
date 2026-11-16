@@ -37,16 +37,14 @@ VoiceAssistantPanel::VoiceAssistantPanel(QWidget* parent) : QWidget(parent) {
   playbackButton_->setAutoRaise(true);
   playbackButton_->setEnabled(false);
   playbackButton_->setToolTip("Play the last recording (hear what the mic captured)");
-  connect(playbackButton_, &QToolButton::clicked, this,
-          &VoiceAssistantPanel::playbackRequested);
+  connect(playbackButton_, &QToolButton::clicked, this, &VoiceAssistantPanel::playbackRequested);
 
   auto* settingsButton = new QToolButton(this);
   settingsButton->setObjectName("voiceSettingsButton");
   settingsButton->setText(QString::fromUtf8("⚙"));
   settingsButton->setAutoRaise(true);
   settingsButton->setToolTip("Voice assistant settings");
-  connect(settingsButton, &QToolButton::clicked, this,
-          &VoiceAssistantPanel::settingsRequested);
+  connect(settingsButton, &QToolButton::clicked, this, &VoiceAssistantPanel::settingsRequested);
   header->addWidget(titleLabel);
   header->addStretch();
   header->addWidget(stateLabel_);
@@ -76,8 +74,7 @@ VoiceAssistantPanel::VoiceAssistantPanel(QWidget* parent) : QWidget(parent) {
   inputRow->addWidget(sendButton_);
   layout->addLayout(inputRow);
 
-  connect(commandInput_, &QLineEdit::returnPressed, this,
-          &VoiceAssistantPanel::submitTypedCommand);
+  connect(commandInput_, &QLineEdit::returnPressed, this, &VoiceAssistantPanel::submitTypedCommand);
   connect(sendButton_, &QPushButton::clicked, this, &VoiceAssistantPanel::submitTypedCommand);
 
   // Keep the newest entry visible as the transcript grows.

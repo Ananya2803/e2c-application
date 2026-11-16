@@ -30,23 +30,23 @@ void OllamaChatClient::chat(const QVector<ChatMessage>& messages, const QJsonArr
   const QJsonObject body = buildChatRequest(settings_.ollamaModel(), messages, tools);
   auto* reply = network_.post(request, QJsonDocument(body).toJson(QJsonDocument::Compact));
 
-  QObject::connect(
-      reply, &QNetworkReply::finished, context != nullptr ? context : this,
-      [reply, callback = std::move(callback)]() {
-        reply->deleteLater();
-        const QByteArray responseBody = reply->readAll();
-        if (reply->error() != QNetworkReply::NoError) {
-          // Prefer Ollama's own error text (e.g. "model not found") over Qt's generic one.
-          ChatResponse response = parseChatResponse(responseBody);
-          response.ok = false;
-          if (response.error.isEmpty() || response.error.startsWith("Malformed")) {
-            response.error = reply->errorString();
-          }
-          callback(std::move(response));
-          return;
-        }
-        callback(parseChatResponse(responseBody));
-      });
+  QObject::connect(reply, &QNetworkReply::finished, context != nullptr ? context : this,
+                   [reply, callback = std::move(callback)]() {
+                     reply->deleteLater();
+                     const QByteArray responseBody = reply->readAll();
+                     if (reply->error() != QNetworkReply::NoError) {
+                       // Prefer Ollama's own error text (e.g. "model not found") over Qt's generic
+                       // one.
+                       ChatResponse response = parseChatResponse(responseBody);
+                       response.ok = false;
+                       if (response.error.isEmpty() || response.error.startsWith("Malformed")) {
+                         response.error = reply->errorString();
+                       }
+                       callback(std::move(response));
+                       return;
+                     }
+                     callback(parseChatResponse(responseBody));
+                   });
 }
 
 void OllamaChatClient::listModels(
