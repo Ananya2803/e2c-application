@@ -1,6 +1,8 @@
 cmake_minimum_required(VERSION 3.21)
 
-project(e2c VERSION 0.1.0 LANGUAGES CXX)
+# C is enabled (no C sources) because whisper.cpp's installed ggml-config.cmake links the
+# OpenMP::OpenMP_C target on Linux, and find_package(OpenMP) only defines it with C enabled.
+project(e2c VERSION 0.1.0 LANGUAGES C CXX)
 
 include(GNUInstallDirs)
 include(CTest)
