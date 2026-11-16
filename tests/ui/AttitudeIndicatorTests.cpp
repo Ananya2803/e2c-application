@@ -24,6 +24,12 @@ bool isGroundPixel(QRgb pixel) {
 }
 
 QImage renderIndicator(AttitudeIndicator& indicator) {
+  // The checks classify pixels by color. On Linux, FreeType draws text with subpixel (LCD)
+  // antialiasing, whose blue/green colour fringes on the labels would read as sky/ground, so
+  // render text with grayscale antialiasing. Every font the indicator paints derives from this.
+  QFont font = indicator.font();
+  font.setStyleStrategy(QFont::NoSubpixelAntialias);
+  indicator.setFont(font);
   indicator.resize(kIndicatorWidth, kIndicatorHeight);
   return indicator.grab().toImage();
 }
