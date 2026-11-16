@@ -321,15 +321,19 @@ void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
       continue;
     }
 
-    auto* item = new QListWidgetItem(asset.callsign, assetList_);
+    auto* item = new QListWidgetItem(
+        asset.managedPlatform ? QString("%1  [Managed]").arg(asset.callsign) : asset.callsign,
+        assetList_);
     item->setData(Qt::UserRole, index);
     item->setToolTip(
-        QString("%1 | %2 | SysID %3 | %4:%5 | Stream %6")
+        QString("%1 | %2 | SysID %3 | %4:%5 | Stream %6%7")
             .arg(helpers::assetTypeDisplayName(asset.assetTypeId), asset.linkType)
             .arg(asset.sysId)
             .arg(asset.targetIp)
             .arg(asset.port)
-            .arg(asset.videoStreamUrl.isEmpty() ? "not configured" : asset.videoStreamUrl));
+            .arg(asset.videoStreamUrl.isEmpty() ? "not configured" : asset.videoStreamUrl)
+            .arg(asset.managedPlatform ? QString(" | Managed platform %1").arg(asset.platformId)
+                                       : QString()));
 
     if (index == selectedAssetIndex_) {
       selectedItem = item;

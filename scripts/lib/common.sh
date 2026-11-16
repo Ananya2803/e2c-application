@@ -73,3 +73,32 @@ e2c_require_option_value() {
     exit 1
   fi
 }
+
+# e2c_reset_stale_cmake_cache drops the CMake cache of <build-dir> when it references absolute
+# paths that no longer exist: a removed macOS SDK after an Xcode update, or a package-manager
+# keg (e.g. /opt/homebrew/Cellar/openssl@3/3.6.3) that an upgrade deleted. Reconfiguring on top
+# of such a cache fails or links against libraries that are gone. Object files are kept, so the
+# next build stays incremental.
+e2c_reset_stale_cmake_cache() {
+  local build_dir="$1"
+  local cache_file="$build_dir/CMakeCache.txt"
+  local entry value
+
+  [[ -f "$cache_file" ]] || return 0
+
+  while IFS= read -r entry; do
+    value="${entry#*=}"
+    case "$value" in
+    "" | *-NOTFOUND | *";"*) continue ;;
+    esac
+    [[ "$value" == /* ]] || continue
+
+    if [[ ! -e "$value" ]]; then
+      echo "CMake cache in $build_dir references a missing path (${entry%%=*} -> $value);" \
+        "reconfiguring from scratch"
+      rm -rf -- "$cache_file" "$build_dir/CMakeFiles"
+      return 0
+    fi
+  done < <(grep -E '^(CMAKE_OSX_SYSROOT:[A-Z]+|[A-Za-z0-9_.+-]+:FILEPATH|[A-Za-z0-9_.+-]+_DIR:PATH)=' \
+    "$cache_file")
+}

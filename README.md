@@ -7,12 +7,28 @@
 - A C++17 compiler
 - Git
 
-The protobuf schemas now come from the root `proto/` git submodule.
-After cloning the repo, fetch it with:
+The protobuf schemas and platform orchestrator come from root git submodules. After cloning the
+repo, fetch them and the orchestrator's nested SDKs with:
 
 ```bash
 git submodule update --init --recursive
 ```
+
+## UI-managed platform servers
+
+The Add Asset dialog can build and start the pinned ArduPilot or PX4 UAV SDK directly from the
+`orchestrator/` submodule. This requires Docker Desktop, OrbStack, or Docker Engine to be running
+and accessible to the signed-in user without `sudo`. Existing remote gRPC endpoints remain
+available through **Connect to existing server**, including for USV and UUV assets.
+
+Managed UDP assets expose the selected MAVLink port and allocate a local gRPC port automatically.
+Linux serial assets map the selected device into the SDK container. On macOS, E2C creates an
+isolated application-data Python environment and installs MAVProxy 1.8.74 when serial forwarding
+is first requested; Python 3 and network access are required for that one-time setup.
+
+Set `E2C_ORCHESTRATOR_DIR` to use another compatible orchestrator checkout. Otherwise E2C uses a
+saved path or the pinned development submodule. Containers started by the UI are labeled and
+managed separately from the orchestrator's existing `docker compose up` stack.
 
 ## Local gRPC Toolchain
 
@@ -42,8 +58,18 @@ Rebuild it from scratch with:
 ./scripts/setup-grpc.sh --clean
 ```
 
-The repo is set up to use the repo-local `protoc` and `grpc_cpp_plugin` from
-`.deps/grpc` when you add real `.proto` files and generated targets.
+The local toolchain builds gRPC together with its pinned protobuf, abseil, re2,
+c-ares, BoringSSL and zlib, all as static libraries. The app therefore links none
+of those from the system, so Homebrew (or distro) upgrades of gRPC, protobuf,
+abseil or OpenSSL cannot break an existing build. `./scripts/build.sh` runs
+`setup-grpc.sh` automatically when the toolchain is missing (pass
+`--no-grpc-setup` to skip it; it is also skipped when `CI` is set, where the
+distro packages are used). Without `.deps/grpc`, CMake falls back to the system
+packages and prints a warning.
+
+`build.sh` and `release.sh` also discard a CMake cache that references paths
+that no longer exist (a removed macOS SDK after an Xcode update, or a deleted
+Homebrew keg) and reconfigure from scratch.
 
 ## Build on macOS
 
@@ -137,6 +163,47 @@ launches the app after that unless you pass `--no-run`. Use `--no-tests` only
 when you intentionally want to skip test execution. Both the build and release
 scripts bootstrap the repo-local gRPC toolchain automatically unless you pass
 `--skip-grpc-setup`.
+
+## Voice Commands
+
+The GCS includes a push-to-talk voice command module: hold **F9** (or the top-bar
+mic button), speak a command ("arm falcon one and take off to twenty meters"),
+and release. Speech is transcribed locally by [whisper.cpp](https://github.com/ggml-org/whisper.cpp);
+the transcript is turned into vehicle commands by a local LLM served by
+[Ollama](https://ollama.com) using native tool calling. Safety-critical commands
+(arm, disarm, takeoff, land, goto, return-home, mission start) always show an
+on-screen confirmation card before anything is sent to the vehicle; unattended
+confirmations auto-reject after 30 seconds. The Voice Assistant dock also accepts
+typed commands, so the pipeline works without a microphone.
+
+Setup:
+
+```bash
+./scripts/setup-whisper.sh --model large-v3-turbo-q5_0   # build whisper.cpp + download the default model
+ollama pull qwen2.5:7b-instruct              # on the machine that will serve the LLM
+ollama serve
+```
+
+whisper.cpp builds with Metal acceleration on macOS; on Linux it uses CUDA when
+the toolkit is detected, otherwise CPU/OpenMP. The default `large-v3-turbo-q5_0`
+model gives the best accuracy; on CPU-only machines a smaller model such as
+`base.en` is much faster (`./scripts/setup-whisper.sh --model base.en`, then pick
+it in the voice settings dialog — the dropdown lists every downloaded model). If
+whisper.cpp has not been built, the app still compiles and runs — speech-to-text
+is disabled and typed commands keep working.
+
+The gear icon in the Voice Assistant panel configures the Ollama URL/model (use a
+remote URL to host the LLM on a beefier box), the push-to-talk key, the
+microphone, and the whisper model. Settings persist via QSettings under
+`voice/*` keys.
+
+## Swarm control
+
+E2C includes a centralized, GCS-side Boids controller for homogeneous groups of at least three UAVs
+or USVs. It supports map-selected centroid destinations, automatic UAV preparation, rolling
+formation guidance, group lifecycle commands, RTL monitoring, and Hold-on-fault behavior. See
+[the swarm implementation guide](docs/swarm.md) for the complete current behavior, safety checks,
+defaults, tests, and known limitations.
 
 ## Linting
 

@@ -2,6 +2,7 @@
 
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/theme/UiTokens.h"
+#include "ui/widgets/AttitudeIndicator.h"
 #include "ui/widgets/VideoFeedSurface.h"
 
 #include <QDateTime>
@@ -18,17 +19,6 @@
 namespace e2c::ui::panels {
 
 namespace {
-
-void increaseFontSize(QFont& font, qreal pointSizeDelta, int pixelSizeDelta) {
-  if (font.pixelSize() > 0) {
-    font.setPixelSize(font.pixelSize() + pixelSizeDelta);
-    return;
-  }
-
-  if (font.pointSizeF() > 0.0) {
-    font.setPointSizeF(font.pointSizeF() + pointSizeDelta);
-  }
-}
 
 QFont makeScaledFont(const QWidget* widget, qreal pointSizeDelta, bool bold) {
   QFont font = widget != nullptr ? widget->font() : QFont();
@@ -96,66 +86,6 @@ QFrame* makeMetricCard(const QString& title, const QString& value, const QString
   layout->addLayout(valueRow);
 
   return card;
-}
-
-QFrame* makeFeedPlaceholder(const QString& leftTitle, const QString& rightTitle,
-                            const QString& centerText, const QString& supportText,
-                            int minimumHeight, QWidget* parent) {
-  auto* frame = new QFrame(parent);
-  frame->setFrameShape(QFrame::StyledPanel);
-  frame->setFrameShadow(QFrame::Plain);
-  frame->setLineWidth(1);
-  frame->setMinimumHeight(minimumHeight);
-
-  auto* layout = new QVBoxLayout(frame);
-  layout->setContentsMargins(18, 16, 18, 16);
-  layout->setSpacing(0);
-
-  auto* headerRow = new QHBoxLayout;
-  headerRow->setContentsMargins(0, 0, 0, 0);
-  headerRow->setSpacing(theme::kCompactSpacing);
-
-  auto* leftTitleLabel = new QLabel(leftTitle, frame);
-  leftTitleLabel->setWordWrap(true);
-  auto* rightTitleLabel = new QLabel(rightTitle, frame);
-  rightTitleLabel->setWordWrap(true);
-
-  QFont titleFont = makeTelemetryHeadingFont(leftTitleLabel);
-  increaseFontSize(titleFont, 3.0, 3);
-  leftTitleLabel->setFont(titleFont);
-  rightTitleLabel->setFont(titleFont);
-
-  headerRow->addWidget(leftTitleLabel);
-  headerRow->addStretch();
-  headerRow->addWidget(rightTitleLabel);
-
-  auto* bodyLayout = new QVBoxLayout;
-  bodyLayout->setContentsMargins(0, 0, 0, 0);
-  bodyLayout->setSpacing(6);
-
-  auto* centerLabel = new QLabel(centerText, frame);
-  centerLabel->setWordWrap(true);
-  centerLabel->setAlignment(Qt::AlignCenter);
-
-  QFont centerFont = makeTelemetryHeadingFont(centerLabel);
-  increaseFontSize(centerFont, 2.0, 2);
-  centerLabel->setFont(centerFont);
-
-  auto* supportLabel = new QLabel(supportText, frame);
-  supportLabel->setWordWrap(true);
-  supportLabel->setAlignment(Qt::AlignCenter);
-  supportLabel->setFont(makeTelemetryUnitFont(supportLabel));
-
-  bodyLayout->addStretch();
-  bodyLayout->addWidget(centerLabel);
-  bodyLayout->addWidget(supportLabel);
-  bodyLayout->addStretch();
-
-  layout->addLayout(headerRow);
-  layout->addSpacing(12);
-  layout->addLayout(bodyLayout, 1);
-
-  return frame;
 }
 
 QFrame* makePanelFrame(int minimumHeight, QWidget* parent) {
@@ -399,14 +329,40 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
   cameraLayout->addWidget(surface, 1);
   cameraLayout->addWidget(configureVideoButton_, 0, Qt::AlignLeft);
 
-  auto* pfdFeed = makeFeedPlaceholder("PRIMARY FLIGHT DISPLAY", "OFFLINE", "ATTITUDE / PFD",
-                                      "Waiting for telemetry source", 460, content);
-  pfdFeed->setObjectName("telemetryPfdPlaceholder");
+  auto* pfdCard = makePanelFrame(0, content);
+  pfdCard->setObjectName("telemetryPfdCard");
+
+  auto* pfdLayout = new QVBoxLayout(pfdCard);
+  pfdLayout->setContentsMargins(18, 16, 18, 16);
+  pfdLayout->setSpacing(theme::kPanelContentSpacing);
+
+  auto* pfdHeaderRow = new QHBoxLayout;
+  pfdHeaderRow->setContentsMargins(0, 0, 0, 0);
+  pfdHeaderRow->setSpacing(theme::kCompactSpacing);
+
+  auto* pfdTitleLabel = new QLabel("PRIMARY FLIGHT DISPLAY", pfdCard);
+  pfdTitleLabel->setWordWrap(true);
+  pfdTitleLabel->setFont(makeTelemetryHeadingFont(pfdTitleLabel));
+
+  pfdStatusLabel_ = new QLabel("NO DATA", pfdCard);
+  pfdStatusLabel_->setObjectName("telemetryPfdStatus");
+  pfdStatusLabel_->setWordWrap(true);
+  pfdStatusLabel_->setFont(makeTelemetryHeadingFont(pfdStatusLabel_));
+
+  pfdHeaderRow->addWidget(pfdTitleLabel);
+  pfdHeaderRow->addStretch();
+  pfdHeaderRow->addWidget(pfdStatusLabel_, 0, Qt::AlignTop);
+
+  attitudeIndicator_ = new widgets::AttitudeIndicator(pfdCard);
+  attitudeIndicator_->setObjectName("telemetryAttitudeIndicator");
+
+  pfdLayout->addLayout(pfdHeaderRow);
+  pfdLayout->addWidget(attitudeIndicator_);
 
   contentLayout->addLayout(metricGrid);
+  contentLayout->addWidget(pfdCard);
   contentLayout->addWidget(telemetryDetailsFrame);
   contentLayout->addWidget(cameraFeed);
-  contentLayout->addWidget(pfdFeed);
   contentLayout->addStretch();
 
   scrollArea->setWidget(content);
@@ -417,6 +373,17 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
 }
 
 void TelemetryPanel::clearTelemetry() {
+  clearTelemetryLabels();
+
+  if (pfdStatusLabel_ != nullptr) {
+    pfdStatusLabel_->setText("NO DATA");
+  }
+  if (attitudeIndicator_ != nullptr) {
+    attitudeIndicator_->clearAttitude();
+  }
+}
+
+void TelemetryPanel::clearTelemetryLabels() {
   const auto resetLabel = [](QLabel* label, const QString& value = "--") {
     if (label != nullptr) {
       label->setText(value);
@@ -468,7 +435,8 @@ void TelemetryPanel::setSelectedAsset(const models::AssetLink& asset) {
 }
 
 void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
-  clearTelemetry();
+  clearTelemetryLabels();
+  refreshAttitudeIndicator(telemetry);
 
   if (speedValueLabel_ != nullptr && telemetry.groundSpeedMetersPerSecond.has_value()) {
     speedValueLabel_->setText(QString::number(*telemetry.groundSpeedMetersPerSecond, 'f', 2));
@@ -570,6 +538,23 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
   }
   if (timestampValueLabel_ != nullptr && telemetry.timestampMs.has_value()) {
     timestampValueLabel_->setText(formatTimestamp(*telemetry.timestampMs));
+  }
+}
+
+void TelemetryPanel::refreshAttitudeIndicator(
+    const application::vehicle::TelemetrySnapshot& telemetry) {
+  // Yaw and heading describe the same nose direction; fall back to heading so
+  // the compass card still tracks on vehicles that only publish one of them.
+  const auto yawDeg = telemetry.yawDeg.has_value() ? telemetry.yawDeg : telemetry.headingDeg;
+
+  if (attitudeIndicator_ != nullptr) {
+    attitudeIndicator_->setAttitude(telemetry.rollDeg, telemetry.pitchDeg, yawDeg);
+  }
+
+  if (pfdStatusLabel_ != nullptr) {
+    const bool hasAttitude =
+        telemetry.rollDeg.has_value() || telemetry.pitchDeg.has_value() || yawDeg.has_value();
+    pfdStatusLabel_->setText(hasAttitude ? "LIVE" : "NO DATA");
   }
 }
 

@@ -3,6 +3,7 @@
 
 #include <QtCore/QByteArrayView>
 
+#include <chrono>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -771,6 +772,7 @@ decodeTelemetryStreamResponse(const QByteArray& payload) {
       }
 
       TelemetrySnapshot snapshot;
+      snapshot.receivedAt = std::chrono::steady_clock::now();
       if (!parseTelemetry(telemetryBytes, snapshot)) {
         return std::nullopt;
       }

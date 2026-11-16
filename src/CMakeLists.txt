@@ -1,16 +1,31 @@
-include(E2CGrpc)
-e2c_configure_grpc()
+include(E2CWhisper)
+e2c_configure_whisper()
 
 set(E2C_BUNDLE_RESOURCES
     resources/icons/app_icon.png
 )
 
 set(E2C_LIBRARY_SOURCES
+    infrastructure/platform/DockerPlatformRuntime.cpp
+    application/swarm/SwarmController.cpp
+    application/vehicle/TelemetryNavigation.cpp
+    application/voice/VoiceCommandController.cpp
+    application/voice/VoiceCommandDispatcher.cpp
+    application/voice/VoiceSettings.cpp
+    application/voice/VoiceToolCatalog.cpp
+    application/voice/VoiceToolRegistry.cpp
     domain/assets/AssetTypes.cpp
+    domain/navigation/GeoMath.cpp
+    domain/swarm/Boids.cpp
     infrastructure/vehicle/QGrpcVehicleCommandApi.cpp
+    infrastructure/voice/MicrophoneCapture.cpp
+    infrastructure/voice/OllamaChatClient.cpp
+    infrastructure/voice/OllamaMessageCodec.cpp
     infrastructure/vehicle/RawTelemetryDecoder.cpp
     infrastructure/vehicle/TelemetryUtils.cpp
     ui/dialogs/AddAssetDialog.cpp
+    ui/dialogs/CreateSwarmDialog.cpp
+    ui/dialogs/VoiceSettingsDialog.cpp
     ui/helpers/WidgetStyling.cpp
     ui/main_window/MainWindow.cpp
     ui/icons/AppIcon.cpp
@@ -20,24 +35,48 @@ set(E2C_LIBRARY_SOURCES
     ui/panels/MapWorkspacePanel.cpp
     ui/panels/MissionSidebar.cpp
     ui/panels/RightSidebar.cpp
+    ui/panels/SwarmPanel.cpp
     ui/panels/TelemetryPanel.cpp
     ui/panels/VideoWorkspacePanel.cpp
+    ui/panels/VoiceAssistantPanel.cpp
     ui/shell/StatusStripWidget.cpp
     ui/shell/TopBarWidget.cpp
+    ui/voice/VoicePttFilter.cpp
     ui/widgets/ActionButtonGroup.cpp
+    ui/widgets/AttitudeIndicator.cpp
     ui/widgets/MapWidget.cpp
     ui/widgets/VideoFeedSurface.cpp
 )
 
 set(E2C_LIBRARY_HEADERS
+    application/platform/PlatformRuntimeApi.h
+    application/swarm/SwarmController.h
     application/vehicle/VehicleCommandApi.h
+    application/vehicle/TelemetryNavigation.h
+    application/voice/AssetDirectory.h
+    application/voice/LlmToolClient.h
+    application/voice/SpeechTranscriber.h
+    application/voice/VoiceCommandController.h
+    application/voice/VoiceCommandDispatcher.h
+    application/voice/VoiceSettings.h
+    application/voice/VoiceToolCatalog.h
+    application/voice/VoiceToolRegistry.h
+    application/voice/VoiceToolTypes.h
     domain/assets/AssetTypes.h
     domain/mission/MissionItem.h
     domain/navigation/GeoPoint.h
+    domain/navigation/GeoMath.h
+    domain/swarm/Boids.h
     infrastructure/vehicle/QGrpcVehicleCommandApi.h
+    infrastructure/platform/DockerPlatformRuntime.h
     infrastructure/vehicle/RawTelemetryDecoder.h
     infrastructure/vehicle/TelemetryUtils.h
+    infrastructure/voice/MicrophoneCapture.h
+    infrastructure/voice/OllamaChatClient.h
+    infrastructure/voice/OllamaMessageCodec.h
     ui/dialogs/AddAssetDialog.h
+    ui/dialogs/CreateSwarmDialog.h
+    ui/dialogs/VoiceSettingsDialog.h
     ui/helpers/AssetDisplay.h
     ui/helpers/WidgetStyling.h
     ui/icons/AppIcon.h
@@ -49,15 +88,25 @@ set(E2C_LIBRARY_HEADERS
     ui/panels/MapWorkspacePanel.h
     ui/panels/MissionSidebar.h
     ui/panels/RightSidebar.h
+    ui/panels/SwarmPanel.h
     ui/panels/TelemetryPanel.h
     ui/panels/VideoWorkspacePanel.h
+    ui/panels/VoiceAssistantPanel.h
     ui/shell/StatusStripWidget.h
     ui/shell/TopBarWidget.h
     ui/theme/UiTokens.h
+    ui/voice/MainWindowAssetDirectory.h
+    ui/voice/VoicePttFilter.h
     ui/widgets/ActionButtonGroup.h
+    ui/widgets/AttitudeIndicator.h
     ui/widgets/MapWidget.h
     ui/widgets/VideoFeedSurface.h
 )
+
+if(E2C_WHISPER_FOUND)
+    list(APPEND E2C_LIBRARY_SOURCES infrastructure/voice/WhisperTranscriber.cpp)
+    list(APPEND E2C_LIBRARY_HEADERS infrastructure/voice/WhisperTranscriber.h)
+endif()
 
 set_source_files_properties(${E2C_BUNDLE_RESOURCES} PROPERTIES
     MACOSX_PACKAGE_LOCATION "Resources"
@@ -327,6 +376,11 @@ target_include_directories(e2c_ui
         ${CMAKE_CURRENT_SOURCE_DIR}
 )
 
+target_compile_definitions(e2c_ui
+    PRIVATE
+        E2C_ORCHESTRATOR_SOURCE_DIR="${PROJECT_SOURCE_DIR}/orchestrator"
+)
+
 target_link_libraries(e2c_ui
     PUBLIC
         e2c_drone_proto
@@ -334,10 +388,16 @@ target_link_libraries(e2c_ui
         e2c_native_usv_proto
         Qt6::Multimedia
         Qt6::MultimediaWidgets
+        Qt6::Network
         Qt6::Widgets
         Qt6::WebChannel
         Qt6::WebEngineWidgets
 )
+
+if(E2C_WHISPER_FOUND)
+    target_link_libraries(e2c_ui PUBLIC whisper)
+    target_compile_definitions(e2c_ui PUBLIC E2C_HAS_WHISPER)
+endif()
 
 qt_add_executable(${PROJECT_NAME}
     app/main.cpp
@@ -352,6 +412,9 @@ target_link_libraries(${PROJECT_NAME}
 set_target_properties(${PROJECT_NAME} PROPERTIES
     MACOSX_BUNDLE TRUE
     MACOSX_BUNDLE_ICON_FILE app_icon.png
+    # Custom template adds NSMicrophoneUsageDescription; without it macOS kills the
+    # process on the first microphone access.
+    MACOSX_BUNDLE_INFO_PLIST ${PROJECT_SOURCE_DIR}/cmake/MacOSXBundleInfo.plist.in
     WIN32_EXECUTABLE TRUE
     BUNDLE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}
     RUNTIME_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}

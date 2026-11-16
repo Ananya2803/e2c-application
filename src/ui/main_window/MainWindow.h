@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/platform/PlatformRuntimeApi.h"
 #include "application/vehicle/VehicleCommandApi.h"
 #include "domain/navigation/GeoPoint.h"
 #include "ui/models/AssetLink.h"
@@ -13,8 +14,28 @@
 #include <optional>
 #include <vector>
 
+class QDockWidget;
+class QCloseEvent;
+class QSoundEffect;
 class QStackedWidget;
 class QTimer;
+
+namespace e2c::application::voice {
+class SpeechTranscriber;
+class VoiceCommandController;
+class VoiceCommandDispatcher;
+class VoiceSettings;
+class VoiceToolRegistry;
+} // namespace e2c::application::voice
+
+namespace e2c::application::swarm {
+class SwarmController;
+} // namespace e2c::application::swarm
+
+namespace e2c::infrastructure::voice {
+class MicrophoneCapture;
+class OllamaChatClient;
+} // namespace e2c::infrastructure::voice
 
 namespace e2c::ui::panels {
 class AssetRosterPanel;
@@ -22,7 +43,13 @@ class MapWorkspacePanel;
 class MissionSidebar;
 class RightSidebar;
 class VideoWorkspacePanel;
+class VoiceAssistantPanel;
 } // namespace e2c::ui::panels
+
+namespace e2c::ui::voice {
+class MainWindowAssetDirectory;
+class VoicePttFilter;
+} // namespace e2c::ui::voice
 
 namespace e2c::ui::shell {
 class StatusStripWidget;
@@ -34,6 +61,10 @@ namespace e2c::ui::main_window {
 class MainWindow : public QMainWindow {
 public:
   explicit MainWindow(QWidget* parent = nullptr);
+  ~MainWindow() override;
+
+protected:
+  void closeEvent(QCloseEvent* event) override;
 
 private:
   struct UploadedMissionState {
@@ -45,6 +76,22 @@ private:
   struct AssetConnection {
     models::AssetLink asset;
     std::unique_ptr<application::vehicle::VehicleCommandApi> api;
+    std::optional<application::platform::PlatformRuntimeHandle> platformRuntime;
+  };
+
+  enum class MapSelectionKind {
+    None,
+    Home,
+    Goto,
+    SwarmDestination,
+  };
+
+  struct PendingMapSelection {
+    MapSelectionKind kind = MapSelectionKind::None;
+    std::optional<models::AssetLink> asset;
+    QString swarmGroupId;
+    std::optional<double> swarmRelativeAltitudeMeters;
+    bool restoreMissionPlotMode = false;
   };
 
   QWidget* buildCentralShell();
@@ -53,6 +100,9 @@ private:
   QWidget* buildWorkspace();
   void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
+  bool ensurePlatformRuntime();
+  QString resolveOrchestratorRoot(bool allowPrompt);
+  bool stopManagedPlatforms(int timeoutMilliseconds);
   void showAddExternalCameraDialog();
   void showConfigureVideoStreamDialog(const models::AssetLink& asset);
   void handleControlAction(const QString& actionId, const models::AssetLink& asset);
@@ -62,6 +112,8 @@ private:
   void handleMapPlotModeChanged(bool enabled);
   void handleMissionUploadRequested();
   void sendGotoLocation(const models::AssetLink& asset, double latitude, double longitude);
+  void armMapSelection(PendingMapSelection selection);
+  void clearPendingMapSelection(bool restoreMissionPlotMode = true);
   void syncMapInteractionState();
   void refreshMissionDraftOverlay();
   void refreshMissionQueuePanel();
@@ -73,6 +125,14 @@ private:
   void showCommandResult(const QString& commandLabel, const models::AssetLink& asset,
                          const application::vehicle::CommandResult& result);
   void updateLinkStatus();
+  void setupVoiceAssistant();
+  void setupSwarmControls();
+  void showCreateSwarmDialog();
+  void refreshSwarmPanel();
+  void refreshIndividualCommandLock();
+  bool allowIndividualCommand(const models::AssetLink& asset, const QString& commandLabel);
+  bool confirmStopSwarmForAsset(const models::AssetLink& asset);
+  bool waitForSwarmToStop(const QString& groupId, int timeoutMilliseconds);
 
   panels::AssetRosterPanel* assetPanel_ = nullptr;
   panels::MapWorkspacePanel* mapWorkspacePanel_ = nullptr;
@@ -88,10 +148,25 @@ private:
   QHash<QString, UploadedMissionState> uploadedMissionStatesByAssetId_;
   QString currentWorkspaceId_;
   std::vector<AssetConnection> assetConnections_;
-  std::optional<models::AssetLink> pendingHomePointSelectionAsset_;
-  std::optional<models::AssetLink> pendingGotoLocationSelectionAsset_;
+  PendingMapSelection pendingMapSelection_;
   bool manualMapPlotModeEnabled_ = false;
   std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
+  std::unique_ptr<application::platform::PlatformRuntimeApi> platformRuntime_;
+  std::unique_ptr<application::swarm::SwarmController> swarmController_;
+
+  panels::VoiceAssistantPanel* voicePanel_ = nullptr;
+  QDockWidget* voiceDock_ = nullptr;
+  std::unique_ptr<application::voice::VoiceSettings> voiceSettings_;
+  std::unique_ptr<application::voice::VoiceToolRegistry> voiceToolRegistry_;
+  std::unique_ptr<voice::MainWindowAssetDirectory> voiceAssetDirectory_;
+  std::unique_ptr<application::voice::VoiceCommandDispatcher> voiceDispatcher_;
+  std::unique_ptr<application::voice::SpeechTranscriber> speechTranscriber_;
+  std::unique_ptr<infrastructure::voice::OllamaChatClient> ollamaClient_;
+  std::unique_ptr<application::voice::VoiceCommandController> voiceController_;
+  std::unique_ptr<infrastructure::voice::MicrophoneCapture> microphoneCapture_;
+  voice::VoicePttFilter* voicePttFilter_ = nullptr;
+  QSoundEffect* voiceCapturePlayer_ = nullptr;
+  QString lastVoiceCaptureWavPath_;
 };
 
 } // namespace e2c::ui::main_window

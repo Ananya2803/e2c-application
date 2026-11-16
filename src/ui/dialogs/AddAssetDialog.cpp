@@ -17,6 +17,8 @@
 #include <QSpinBox>
 #include <QVBoxLayout>
 
+#include <utility>
+
 namespace e2c::ui::dialogs {
 
 namespace {
@@ -42,10 +44,6 @@ QLabel* makeFieldLabel(const QString& text, QWidget* parent) {
   return label;
 }
 
-bool requiresTargetEndpoint(const QString& linkType) {
-  return linkType == "UDP" || linkType == "TCP";
-}
-
 bool isSrtUrl(const QString& value) {
   return value.trimmed().startsWith("srt://", Qt::CaseInsensitive);
 }
@@ -62,6 +60,10 @@ int getDefaultPortForLinkType(const QString& linkType) {
   return 50051;
 }
 
+int getMaximumPortForLinkType(const QString& linkType) {
+  return linkType == "Serial" ? 921600 : 65535;
+}
+
 QString grpcEndpointForAsset(const models::AssetLink& asset) {
   return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
 }
@@ -69,8 +71,10 @@ QString grpcEndpointForAsset(const models::AssetLink& asset) {
 } // namespace
 
 AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleCommandApi,
-                               QWidget* parent)
-    : QDialog(parent), vehicleCommandApi_(vehicleCommandApi) {
+                               QWidget* parent,
+                               QVector<application::platform::PlatformDefinition> managedPlatforms)
+    : QDialog(parent), vehicleCommandApi_(vehicleCommandApi),
+      managedPlatforms_(std::move(managedPlatforms)) {
   const auto& defaultAssetType = domain::assets::defaultAssetTypeDefinition();
 
   setWindowTitle("Add New Asset Link");
@@ -117,8 +121,12 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   sysIdSpinBox_ = new QSpinBox(this);
   sysIdSpinBox_->setObjectName("sysIdSpinBox");
   sysIdSpinBox_->setRange(1, 255);
-  sysIdSpinBox_->setValue(4);
+  sysIdSpinBox_->setValue(1);
   sysIdSpinBox_->setMinimumHeight(32);
+  sysIdAvailabilityLabel_ = new QLabel(this);
+  sysIdAvailabilityLabel_->setObjectName("sysIdAvailabilityLabel");
+  sysIdAvailabilityLabel_->setStyleSheet("color: #ef4444;");
+  sysIdAvailabilityLabel_->setVisible(false);
 
   auto* assetLayout = new QVBoxLayout;
   assetLayout->setContentsMargins(0, 0, 0, 0);
@@ -136,12 +144,76 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   assetTypeRow->addWidget(sysIdLabel, 0, 1);
   assetTypeRow->addWidget(assetTypeCombo_, 1, 0);
   assetTypeRow->addWidget(sysIdSpinBox_, 1, 1);
+  assetTypeRow->addWidget(sysIdAvailabilityLabel_, 2, 1);
   assetLayout->addLayout(assetTypeRow);
 
   auto* connectionSectionLabel = new QLabel("Connection Settings", this);
   connectionSectionLabel->setFont(sectionFont);
 
-  auto* connectionLayout = new QGridLayout;
+  auto* connectionModeLabel = makeFieldLabel("Connection Mode", this);
+  connectionModeCombo_ = new QComboBox(this);
+  connectionModeCombo_->setObjectName("connectionModeCombo");
+  connectionModeCombo_->addItem("Start local platform server", true);
+  connectionModeCombo_->addItem("Connect to existing server", false);
+  connectionModeCombo_->setMinimumHeight(32);
+
+  managedConnectionWidget_ = new QWidget(this);
+  auto* managedLayout = new QGridLayout(managedConnectionWidget_);
+  managedLayout->setContentsMargins(0, 0, 0, 0);
+  managedLayout->setHorizontalSpacing(16);
+  managedLayout->setVerticalSpacing(8);
+  managedLayout->setColumnStretch(0, 1);
+  managedLayout->setColumnStretch(1, 1);
+
+  auto* platformLabel = makeFieldLabel("Platform SDK", managedConnectionWidget_);
+  platformCombo_ = new QComboBox(managedConnectionWidget_);
+  platformCombo_->setObjectName("managedPlatformCombo");
+  platformCombo_->setMinimumHeight(32);
+  auto* vehicleTransportLabel = makeFieldLabel("Vehicle Link", managedConnectionWidget_);
+  vehicleTransportCombo_ = new QComboBox(managedConnectionWidget_);
+  vehicleTransportCombo_->setObjectName("vehicleTransportCombo");
+  vehicleTransportCombo_->addItem("UDP listener", "udp");
+  vehicleTransportCombo_->addItem("Serial", "serial");
+  vehicleTransportCombo_->setMinimumHeight(32);
+  auto* mavlinkPortLabel = makeFieldLabel("MAVLink UDP Port", managedConnectionWidget_);
+  mavlinkPortSpinBox_ = new QSpinBox(managedConnectionWidget_);
+  mavlinkPortSpinBox_->setObjectName("mavlinkPortSpinBox");
+  mavlinkPortSpinBox_->setRange(1, 65535);
+  mavlinkPortSpinBox_->setValue(14550);
+  mavlinkPortSpinBox_->setMinimumHeight(32);
+  auto* serialDeviceLabel = makeFieldLabel("Serial Device", managedConnectionWidget_);
+  serialDeviceEdit_ = new QLineEdit(managedConnectionWidget_);
+  serialDeviceEdit_->setObjectName("serialDeviceEdit");
+#ifdef Q_OS_MAC
+  serialDeviceEdit_->setPlaceholderText("/dev/tty.T10_000");
+#else
+  serialDeviceEdit_->setPlaceholderText("/dev/ttyUSB0");
+#endif
+  serialDeviceEdit_->setMinimumHeight(32);
+  auto* serialBaudLabel = makeFieldLabel("Baud Rate", managedConnectionWidget_);
+  serialBaudSpinBox_ = new QSpinBox(managedConnectionWidget_);
+  serialBaudSpinBox_->setObjectName("serialBaudSpinBox");
+  serialBaudSpinBox_->setRange(1200, 10000000);
+  serialBaudSpinBox_->setValue(57600);
+  serialBaudSpinBox_->setMinimumHeight(32);
+  managedAvailabilityLabel_ = new QLabel(this);
+  managedAvailabilityLabel_->setObjectName("managedAvailabilityLabel");
+  managedAvailabilityLabel_->setWordWrap(true);
+
+  managedLayout->addWidget(platformLabel, 0, 0);
+  managedLayout->addWidget(vehicleTransportLabel, 0, 1);
+  managedLayout->addWidget(platformCombo_, 1, 0);
+  managedLayout->addWidget(vehicleTransportCombo_, 1, 1);
+  managedLayout->addWidget(mavlinkPortLabel, 2, 0);
+  managedLayout->addWidget(mavlinkPortSpinBox_, 3, 0, 1, 2);
+  managedLayout->addWidget(serialDeviceLabel, 4, 0);
+  managedLayout->addWidget(serialBaudLabel, 4, 1);
+  managedLayout->addWidget(serialDeviceEdit_, 5, 0);
+  managedLayout->addWidget(serialBaudSpinBox_, 5, 1);
+
+  existingConnectionWidget_ = new QWidget(this);
+  auto* connectionLayout = new QGridLayout(existingConnectionWidget_);
+  connectionLayout->setContentsMargins(0, 0, 0, 0);
   connectionLayout->setHorizontalSpacing(16);
   connectionLayout->setVerticalSpacing(8);
   connectionLayout->setColumnStretch(0, 1);
@@ -163,9 +235,13 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   auto* portLabel = makeFieldLabel("Port", this);
   portSpinBox_ = new QSpinBox(this);
   portSpinBox_->setObjectName("portSpinBox");
-  portSpinBox_->setRange(1, 921600);
+  portSpinBox_->setRange(1, getMaximumPortForLinkType(linkTypeCombo_->currentText()));
   portSpinBox_->setValue(getDefaultPortForLinkType(linkTypeCombo_->currentText()));
   portSpinBox_->setMinimumHeight(32);
+  portAvailabilityLabel_ = new QLabel(this);
+  portAvailabilityLabel_->setObjectName("portAvailabilityLabel");
+  portAvailabilityLabel_->setStyleSheet("color: #ef4444;");
+  portAvailabilityLabel_->setVisible(false);
 
   connectionLayout->addWidget(linkTypeLabel, 0, 0);
   connectionLayout->addWidget(targetIpLabel, 0, 1);
@@ -173,6 +249,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connectionLayout->addWidget(targetIpEdit_, 1, 1);
   connectionLayout->addWidget(portLabel, 2, 0);
   connectionLayout->addWidget(portSpinBox_, 3, 0, 1, 2);
+  connectionLayout->addWidget(portAvailabilityLabel_, 4, 0, 1, 2);
 
   auto* videoSectionLabel = new QLabel("Video Feed", this);
   videoSectionLabel->setFont(sectionFont);
@@ -198,7 +275,11 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   rootLayout->addLayout(assetLayout);
   rootLayout->addSpacing(8);
   rootLayout->addWidget(connectionSectionLabel);
-  rootLayout->addLayout(connectionLayout);
+  rootLayout->addWidget(connectionModeLabel);
+  rootLayout->addWidget(connectionModeCombo_);
+  rootLayout->addWidget(managedConnectionWidget_);
+  rootLayout->addWidget(existingConnectionWidget_);
+  rootLayout->addWidget(managedAvailabilityLabel_);
   rootLayout->addSpacing(8);
   rootLayout->addWidget(videoSectionLabel);
   rootLayout->addWidget(videoHelpLabel);
@@ -217,13 +298,39 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connect(buttonBox, &QDialogButtonBox::accepted, this, &AddAssetDialog::accept);
   connect(buttonBox, &QDialogButtonBox::rejected, this, &QDialog::reject);
   connect(callsignEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
+  connect(sysIdSpinBox_, &QSpinBox::valueChanged, this, &AddAssetDialog::updateAcceptButtonState);
+  connect(assetTypeCombo_, &QComboBox::currentIndexChanged, this, [this]() {
+    refreshManagedPlatforms();
+    updateConnectionModeUi();
+    updateAcceptButtonState();
+  });
+  connect(connectionModeCombo_, &QComboBox::currentIndexChanged, this, [this]() {
+    updateConnectionModeUi();
+    updateAcceptButtonState();
+  });
+  connect(platformCombo_, &QComboBox::currentIndexChanged, this,
+          &AddAssetDialog::updateAcceptButtonState);
+  connect(vehicleTransportCombo_, &QComboBox::currentIndexChanged, this, [this]() {
+    updateConnectionModeUi();
+    updateAcceptButtonState();
+  });
+  connect(mavlinkPortSpinBox_, &QSpinBox::valueChanged, this, [this]() {
+    updateConnectionModeUi();
+    updateAcceptButtonState();
+  });
+  connect(serialDeviceEdit_, &QLineEdit::textChanged, this,
+          &AddAssetDialog::updateAcceptButtonState);
+  connect(serialBaudSpinBox_, &QSpinBox::valueChanged, this,
+          &AddAssetDialog::updateAcceptButtonState);
   connect(linkTypeCombo_, &QComboBox::currentTextChanged, this, [this](const QString& linkType) {
     if (portSpinBox_ != nullptr) {
+      portSpinBox_->setRange(1, getMaximumPortForLinkType(linkType));
       portSpinBox_->setValue(getDefaultPortForLinkType(linkType));
     }
     updateAcceptButtonState();
   });
   connect(targetIpEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
+  connect(portSpinBox_, &QSpinBox::valueChanged, this, &AddAssetDialog::updateAcceptButtonState);
   connect(videoStreamUrlEdit_, &QLineEdit::textChanged, this,
           &AddAssetDialog::updateAcceptButtonState);
 
@@ -236,6 +343,142 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   setMinimumSize(dialogSize);
   resize(dialogSize);
 
+  refreshManagedPlatforms();
+  updateConnectionModeUi();
+  updateAcceptButtonState();
+}
+
+bool AddAssetDialog::usesManagedPlatform() const {
+  return connectionModeCombo_ != nullptr && connectionModeCombo_->currentData().toBool() &&
+         platformCombo_ != nullptr && !platformCombo_->currentData().toString().isEmpty();
+}
+
+QString AddAssetDialog::selectedPlatformId() const {
+  return platformCombo_ != nullptr ? platformCombo_->currentData().toString() : QString();
+}
+
+application::platform::VehicleTransport AddAssetDialog::selectedVehicleTransport() const {
+  return vehicleTransportCombo_ != nullptr &&
+                 vehicleTransportCombo_->currentData().toString() == "serial"
+             ? application::platform::VehicleTransport::Serial
+             : application::platform::VehicleTransport::UdpListener;
+}
+
+int AddAssetDialog::mavlinkPort() const {
+  return mavlinkPortSpinBox_ != nullptr ? mavlinkPortSpinBox_->value() : 14550;
+}
+
+QString AddAssetDialog::serialDevice() const {
+  return serialDeviceEdit_ != nullptr ? serialDeviceEdit_->text().trimmed() : QString();
+}
+
+int AddAssetDialog::serialBaudRate() const {
+  return serialBaudSpinBox_ != nullptr ? serialBaudSpinBox_->value() : 57600;
+}
+
+void AddAssetDialog::refreshManagedPlatforms() {
+  if (platformCombo_ == nullptr || assetTypeCombo_ == nullptr) {
+    return;
+  }
+  const QString previousId = platformCombo_->currentData().toString();
+  const QString assetTypeId = assetTypeCombo_->currentData().toString();
+  platformCombo_->clear();
+  for (const auto& platform : managedPlatforms_) {
+    if (platform.assetTypeId == assetTypeId) {
+      platformCombo_->addItem(platform.displayName, platform.id);
+    }
+  }
+  const int previousIndex = platformCombo_->findData(previousId);
+  if (previousIndex >= 0) {
+    platformCombo_->setCurrentIndex(previousIndex);
+  }
+  if (platformCombo_->count() == 0 && connectionModeCombo_ != nullptr) {
+    connectionModeCombo_->setCurrentIndex(1);
+  }
+}
+
+void AddAssetDialog::updateConnectionModeUi() {
+  const bool managedAvailable = platformCombo_ != nullptr && platformCombo_->count() > 0;
+  if (connectionModeCombo_ != nullptr && connectionModeCombo_->currentData().toBool() &&
+      !managedAvailable) {
+    connectionModeCombo_->setCurrentIndex(1);
+  }
+  const bool managed = usesManagedPlatform();
+  if (managedConnectionWidget_ != nullptr) {
+    managedConnectionWidget_->setVisible(managed);
+  }
+  if (existingConnectionWidget_ != nullptr) {
+    existingConnectionWidget_->setVisible(!managed);
+  }
+  const bool serial =
+      managed && selectedVehicleTransport() == application::platform::VehicleTransport::Serial;
+  if (mavlinkPortSpinBox_ != nullptr) {
+    mavlinkPortSpinBox_->setEnabled(!serial);
+  }
+  if (serialDeviceEdit_ != nullptr) {
+    serialDeviceEdit_->setEnabled(serial);
+  }
+  if (serialBaudSpinBox_ != nullptr) {
+    serialBaudSpinBox_->setEnabled(serial);
+  }
+  if (managedAvailabilityLabel_ != nullptr) {
+    managedAvailabilityLabel_->setVisible(managed || !managedAvailable);
+    if (!managedAvailable) {
+      managedAvailabilityLabel_->setText(
+          "No local SDK is installed for this asset type. Connect to an existing gRPC server.");
+    } else if (unavailableMavlinkPorts_.contains(mavlinkPort())) {
+      managedAvailabilityLabel_->setText(
+          QString("MAVLink UDP port %1 is already assigned to another managed asset.")
+              .arg(mavlinkPort()));
+    } else if (serial) {
+#ifdef Q_OS_MAC
+      managedAvailabilityLabel_->setText(
+          "E2C will install and run an isolated MAVProxy relay for this serial device.");
+#else
+      managedAvailabilityLabel_->setText(
+          "The serial device will be mapped directly into the managed container.");
+#endif
+    } else {
+      managedAvailabilityLabel_->setText(
+          "E2C will build the SDK image, start its server, and connect automatically.");
+    }
+  }
+  if (connectButton_ != nullptr) {
+    connectButton_->setText(managed ? "Start & Connect" : "Connect");
+  }
+}
+
+void AddAssetDialog::setUnavailableNetworkEndpoints(const QSet<QString>& endpoints) {
+  unavailableNetworkEndpoints_ = endpoints;
+  updateAcceptButtonState();
+}
+
+void AddAssetDialog::setUnavailableMavlinkPorts(const QSet<int>& ports) {
+  unavailableMavlinkPorts_ = ports;
+  if (mavlinkPortSpinBox_ != nullptr) {
+    for (int candidate = 14550; candidate <= mavlinkPortSpinBox_->maximum(); ++candidate) {
+      if (!unavailableMavlinkPorts_.contains(candidate)) {
+        mavlinkPortSpinBox_->setValue(candidate);
+        break;
+      }
+    }
+  }
+  updateConnectionModeUi();
+  updateAcceptButtonState();
+}
+
+void AddAssetDialog::setUnavailableSysIds(const QSet<int>& sysIds) {
+  unavailableSysIds_ = sysIds;
+  if (sysIdSpinBox_ != nullptr) {
+    for (int candidate = sysIdSpinBox_->minimum(); candidate <= sysIdSpinBox_->maximum();
+         ++candidate) {
+      if (!unavailableSysIds_.contains(candidate)) {
+        sysIdSpinBox_->setValue(candidate);
+        updateAcceptButtonState();
+        return;
+      }
+    }
+  }
   updateAcceptButtonState();
 }
 
@@ -254,16 +497,20 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
  * - port: numeric port from the spin box or `50051` if unavailable.
  */
 models::AssetLink AddAssetDialog::assetLink() const {
+  const bool managed = usesManagedPlatform();
   return {
       callsignEdit_ != nullptr ? callsignEdit_->text().trimmed() : QString(),
       assetTypeCombo_ != nullptr ? assetTypeCombo_->currentData().toString() : QString(),
       sysIdSpinBox_ != nullptr ? sysIdSpinBox_->value() : 1,
-      linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText() : QString(),
-      targetIpEdit_ != nullptr ? targetIpEdit_->text().trimmed() : QString(),
-      portSpinBox_ != nullptr
-          ? portSpinBox_->value()
-          : getDefaultPortForLinkType(linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText()
-                                                                : QString()),
+      managed ? QString("TCP")
+              : (linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText() : QString()),
+      managed ? QString("127.0.0.1")
+              : (targetIpEdit_ != nullptr ? targetIpEdit_->text().trimmed() : QString()),
+      managed ? 50051
+              : (portSpinBox_ != nullptr
+                     ? portSpinBox_->value()
+                     : getDefaultPortForLinkType(
+                           linkTypeCombo_ != nullptr ? linkTypeCombo_->currentText() : QString())),
       QString(),
       videoStreamUrlEdit_ != nullptr ? videoStreamUrlEdit_->text().trimmed() : QString(),
   };
@@ -271,12 +518,32 @@ models::AssetLink AddAssetDialog::assetLink() const {
 
 void AddAssetDialog::accept() {
   const auto asset = assetLink();
+  const bool managed = usesManagedPlatform();
   if (asset.callsign.isEmpty()) {
     updateAcceptButtonState();
     return;
   }
 
-  if (requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
+  if (unavailableSysIds_.contains(asset.sysId)) {
+    QMessageBox::warning(
+        this, "SysID Already in Use",
+        QString("SysID %1 is already assigned to another asset. Choose a unique SysID.")
+            .arg(asset.sysId));
+    updateAcceptButtonState();
+    return;
+  }
+
+  if (!managed && models::requiresTargetEndpoint(asset.linkType) && asset.targetIp.isEmpty()) {
+    updateAcceptButtonState();
+    return;
+  }
+
+  if (!managed && models::requiresTargetEndpoint(asset.linkType) &&
+      unavailableNetworkEndpoints_.contains(models::networkEndpointKey(asset))) {
+    QMessageBox::warning(this, "Endpoint Already in Use",
+                         QString("Endpoint %1:%2 is already assigned to another asset.")
+                             .arg(asset.targetIp)
+                             .arg(asset.port));
     updateAcceptButtonState();
     return;
   }
@@ -287,13 +554,30 @@ void AddAssetDialog::accept() {
     return;
   }
 
-  if (vehicleCommandApi_ != nullptr && asset.linkType != "TCP") {
+  if (managed && selectedPlatformId().isEmpty()) {
+    QMessageBox::warning(this, "Platform Required", "Select a platform SDK to start.");
+    return;
+  }
+  if (managed && unavailableMavlinkPorts_.contains(mavlinkPort())) {
+    QMessageBox::warning(
+        this, "MAVLink Port Already in Use",
+        QString("MAVLink UDP port %1 is already assigned to another managed asset.")
+            .arg(mavlinkPort()));
+    return;
+  }
+  if (managed && selectedVehicleTransport() == application::platform::VehicleTransport::Serial &&
+      serialDevice().isEmpty()) {
+    QMessageBox::warning(this, "Serial Device Required", "Enter the serial device path.");
+    return;
+  }
+
+  if (!managed && vehicleCommandApi_ != nullptr && asset.linkType != "TCP") {
     QMessageBox::warning(this, "Unsupported Link Type",
                          "QgRPC currently supports TCP vehicle endpoints only.");
     return;
   }
 
-  if (vehicleCommandApi_ != nullptr) {
+  if (!managed && vehicleCommandApi_ != nullptr) {
     const auto connectionResult =
         vehicleCommandApi_->connect(grpcEndpointForAsset(asset).toStdString());
     if (!connectionResult.accepted) {
@@ -317,13 +601,41 @@ void AddAssetDialog::updateAcceptButtonState() {
   }
 
   const auto asset = assetLink();
+  const bool managed = usesManagedPlatform();
   const bool hasCallsign = !asset.callsign.isEmpty();
+  const bool sysIdIsAvailable = !unavailableSysIds_.contains(asset.sysId);
   const bool hasRequiredTarget =
-      !requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
+      managed || !models::requiresTargetEndpoint(asset.linkType) || !asset.targetIp.isEmpty();
   const bool hasValidOptionalStream =
       asset.videoStreamUrl.isEmpty() || isSrtUrl(asset.videoStreamUrl);
+  const bool endpointIsAvailable =
+      managed || !models::requiresTargetEndpoint(asset.linkType) ||
+      !unavailableNetworkEndpoints_.contains(models::networkEndpointKey(asset));
+  const bool managedConfigurationIsValid =
+      !managed || (!selectedPlatformId().isEmpty() &&
+                   (selectedVehicleTransport() != application::platform::VehicleTransport::Serial ||
+                    !serialDevice().isEmpty()) &&
+                   !unavailableMavlinkPorts_.contains(mavlinkPort()));
 
-  connectButton_->setEnabled(hasCallsign && hasRequiredTarget && hasValidOptionalStream);
+  if (portAvailabilityLabel_ != nullptr) {
+    portAvailabilityLabel_->setText(
+        endpointIsAvailable ? QString()
+                            : QString("Endpoint %1:%2 is already assigned to another asset.")
+                                  .arg(asset.targetIp)
+                                  .arg(asset.port));
+    portAvailabilityLabel_->setVisible(!endpointIsAvailable);
+  }
+  if (sysIdAvailabilityLabel_ != nullptr) {
+    sysIdAvailabilityLabel_->setText(
+        sysIdIsAvailable
+            ? QString()
+            : QString("SysID %1 is already assigned to another asset.").arg(asset.sysId));
+    sysIdAvailabilityLabel_->setVisible(!sysIdIsAvailable);
+  }
+
+  connectButton_->setEnabled(hasCallsign && sysIdIsAvailable && hasRequiredTarget &&
+                             hasValidOptionalStream && endpointIsAvailable &&
+                             managedConfigurationIsValid);
 }
 
 } // namespace e2c::ui::dialogs

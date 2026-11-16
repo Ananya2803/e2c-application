@@ -29,7 +29,6 @@ jobs:
           sudo apt-get install --yes \
             autoconf \
             build-essential \
-            clang-format \
             cmake \
             git \
             libgrpc++-dev \
@@ -40,6 +39,9 @@ jobs:
             protobuf-compiler \
             protobuf-compiler-grpc
 
+      - name: Install clang-format (pinned; must match scripts/lint.sh)
+        run: pipx install clang-format==21.1.6
+
       - name: Install Qt SDK
         uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # pinned to install-qt-action v4 major for immutable CI
         with:
@@ -47,6 +49,15 @@ jobs:
           modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc qtmultimedia'
           install-deps: 'true'
           cache: 'true'
+
+      - name: Cache whisper.cpp
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # pinned to actions/cache v4.2.4 (v4 major) for immutable CI
+        with:
+          path: .deps/whisper
+          key: whisper-${{ runner.os }}-v1.8.2
+
+      - name: Build whisper.cpp (voice module speech-to-text)
+        run: ./scripts/setup-whisper.sh
 
       - name: Verify formatting
         run: |

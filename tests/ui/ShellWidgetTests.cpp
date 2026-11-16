@@ -1,11 +1,13 @@
 #include "domain/assets/AssetTypes.h"
 #include "ui/dialogs/AddAssetDialog.h"
+#include "ui/dialogs/CreateSwarmDialog.h"
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/main_window/MainWindow.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/MissionSidebar.h"
 #include "ui/panels/RightSidebar.h"
+#include "ui/panels/SwarmPanel.h"
 #include "ui/panels/TelemetryPanel.h"
 #include "ui/panels/VideoWorkspacePanel.h"
 #include "ui/shell/StatusStripWidget.h"
@@ -19,6 +21,7 @@
 #include <QListWidget>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QSet>
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <QSpinBox>
@@ -76,7 +79,14 @@ private slots:
   void assetRosterClickingSelectedAssetTogglesSelectionOff();
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
+  void addAssetDialogRejectsPortsAssignedToOtherAssets();
+  void addAssetDialogAssignsNextAvailableSysId();
+  void addAssetDialogOffersManagedPlatformsByAssetType();
+  void addAssetDialogAllocatesUniqueManagedUdpPort();
+  void addAssetDialogRequiresSerialDeviceForManagedServer();
+  void createSwarmDialogEnforcesHomogeneousSelection();
   void controlPanelUpdatesCommandsByVehicleType();
+  void controlPanelLocksIndividualCommandsForActiveSwarm();
   void topBarEmitsVideoViewSelection();
   void mainWindowSwitchesToVideoWorkspace();
   void mainWindowSwitchesToMissionWorkspace();
@@ -88,6 +98,8 @@ private slots:
   void telemetryPanelShowsSelectedAssetVideoFeedControls();
   void telemetryPanelDisplaysLiveTelemetryValues();
   void rightSidebarShowsControlAndTelemetryTabs();
+  void swarmPanelDisplaysGroupAndSafeControls();
+  void swarmPanelPreservesFocusedConfigurationEdits();
 };
 
 void ShellWidgetTests::topBarShowsViewsAndClock() {
@@ -405,10 +417,11 @@ void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {
   QCOMPARE(callsignEdit->placeholderText(),
            QString("e.g. %1").arg(QString::fromStdString(defaultAssetType.exampleCallsign)));
   QCOMPARE(assetTypeCombo->currentText(), QString::fromStdString(defaultAssetType.displayName));
-  QCOMPARE(sysIdSpinBox->value(), 4);
+  QCOMPARE(sysIdSpinBox->value(), 1);
   QCOMPARE(linkTypeCombo->currentText(), QString("TCP"));
   QCOMPARE(targetIpEdit->text(), QString("127.0.0.1"));
   QCOMPARE(portSpinBox->value(), 50051);
+  QCOMPARE(portSpinBox->maximum(), 65535);
   QVERIFY(videoStreamUrlEdit->text().isEmpty());
 }
 
@@ -444,10 +457,12 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
 
   linkTypeCombo->setCurrentText("Serial");
   QCOMPARE(portSpinBox->value(), 115200);
+  QCOMPARE(portSpinBox->maximum(), 921600);
   QVERIFY(connectButton->isEnabled());
 
   linkTypeCombo->setCurrentText("TCP");
   QCOMPARE(portSpinBox->value(), 50051);
+  QCOMPARE(portSpinBox->maximum(), 65535);
   QVERIFY(!connectButton->isEnabled());
 
   targetIpEdit->setText("10.0.0.8");
@@ -458,6 +473,179 @@ void ShellWidgetTests::addAssetDialogRequiresTargetForNetworkLinks() {
 
   videoStreamUrlEdit->setText("srt://relay.example.com:9000?streamid=asset-01");
   QVERIFY(connectButton->isEnabled());
+}
+
+void ShellWidgetTests::addAssetDialogRejectsPortsAssignedToOtherAssets() {
+  e2c::ui::dialogs::AddAssetDialog dialog;
+  dialog.setUnavailableNetworkEndpoints({e2c::ui::models::networkEndpointKey("127.0.0.1", 50051),
+                                         e2c::ui::models::networkEndpointKey("127.0.0.1", 14550)});
+
+  auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* linkTypeCombo = dialog.findChild<QComboBox*>("linkTypeCombo");
+  auto* targetIpEdit = dialog.findChild<QLineEdit*>("targetIpEdit");
+  auto* portSpinBox = dialog.findChild<QSpinBox*>("portSpinBox");
+  auto* portAvailabilityLabel = dialog.findChild<QLabel*>("portAvailabilityLabel");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+
+  QVERIFY(callsignEdit != nullptr);
+  QVERIFY(linkTypeCombo != nullptr);
+  QVERIFY(targetIpEdit != nullptr);
+  QVERIFY(portSpinBox != nullptr);
+  QVERIFY(portAvailabilityLabel != nullptr);
+  QVERIFY(buttonBox != nullptr);
+  auto* connectButton = buttonBox->button(QDialogButtonBox::Ok);
+  QVERIFY(connectButton != nullptr);
+
+  callsignEdit->setText("UAV-UNIQUE-PORT");
+  QCOMPARE(linkTypeCombo->currentText(), QString("TCP"));
+  QCOMPARE(portSpinBox->value(), 50051);
+  QVERIFY(!connectButton->isEnabled());
+  QVERIFY(!portAvailabilityLabel->isHidden());
+  QVERIFY(portAvailabilityLabel->text().contains("50051"));
+
+  targetIpEdit->setText("10.0.0.8");
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(portAvailabilityLabel->isHidden());
+
+  targetIpEdit->setText("127.0.0.1");
+  portSpinBox->setValue(50052);
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(portAvailabilityLabel->isHidden());
+
+  linkTypeCombo->setCurrentText("UDP");
+  QCOMPARE(portSpinBox->value(), 14550);
+  QVERIFY(!connectButton->isEnabled());
+  QVERIFY(portAvailabilityLabel->text().contains("14550"));
+
+  linkTypeCombo->setCurrentText("Serial");
+  QCOMPARE(portSpinBox->value(), 115200);
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(portAvailabilityLabel->isHidden());
+}
+
+void ShellWidgetTests::addAssetDialogAssignsNextAvailableSysId() {
+  e2c::ui::dialogs::AddAssetDialog dialog;
+  dialog.setUnavailableSysIds({1, 2, 4});
+
+  auto* callsignEdit = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* sysIdSpinBox = dialog.findChild<QSpinBox*>("sysIdSpinBox");
+  auto* sysIdAvailabilityLabel = dialog.findChild<QLabel*>("sysIdAvailabilityLabel");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+
+  QVERIFY(callsignEdit != nullptr);
+  QVERIFY(sysIdSpinBox != nullptr);
+  QVERIFY(sysIdAvailabilityLabel != nullptr);
+  QVERIFY(buttonBox != nullptr);
+  auto* connectButton = buttonBox->button(QDialogButtonBox::Ok);
+  QVERIFY(connectButton != nullptr);
+
+  callsignEdit->setText("UAV-NEXT-SYSID");
+  QCOMPARE(sysIdSpinBox->value(), 3);
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(sysIdAvailabilityLabel->isHidden());
+
+  sysIdSpinBox->setValue(2);
+  QVERIFY(!connectButton->isEnabled());
+  QVERIFY(!sysIdAvailabilityLabel->isHidden());
+  QVERIFY(sysIdAvailabilityLabel->text().contains("2"));
+
+  sysIdSpinBox->setValue(5);
+  QVERIFY(connectButton->isEnabled());
+  QVERIFY(sysIdAvailabilityLabel->isHidden());
+}
+
+void ShellWidgetTests::addAssetDialogOffersManagedPlatformsByAssetType() {
+  using e2c::application::platform::PlatformDefinition;
+  const QVector<PlatformDefinition> platforms{
+      {"ardupilot-uav", "ArduPilot UAV", "uav", "ardupilot", "platforms/ardupilot", "image-a",
+       50051, 14550, true, true},
+      {"px4-uav", "PX4 UAV", "uav", "px4", "platforms/px4", "image-b", 50052, 14552, true, true}};
+  e2c::ui::dialogs::AddAssetDialog dialog(nullptr, nullptr, platforms);
+
+  auto* mode = dialog.findChild<QComboBox*>("connectionModeCombo");
+  auto* platform = dialog.findChild<QComboBox*>("managedPlatformCombo");
+  auto* assetType = dialog.findChild<QComboBox*>("assetTypeCombo");
+  QVERIFY(mode != nullptr);
+  QVERIFY(platform != nullptr);
+  QVERIFY(assetType != nullptr);
+  QCOMPARE(mode->currentData().toBool(), true);
+  QCOMPARE(platform->count(), 2);
+
+  assetType->setCurrentIndex(assetType->findData("usv"));
+  QCOMPARE(platform->count(), 0);
+  QCOMPARE(mode->currentData().toBool(), false);
+  const auto* availability = dialog.findChild<QLabel*>("managedAvailabilityLabel");
+  QVERIFY(availability != nullptr);
+  QVERIFY(!availability->isHidden());
+  QVERIFY(availability->text().contains("No local SDK"));
+}
+
+void ShellWidgetTests::addAssetDialogAllocatesUniqueManagedUdpPort() {
+  using e2c::application::platform::PlatformDefinition;
+  const QVector<PlatformDefinition> platforms{{"ardupilot-uav", "ArduPilot UAV", "uav", "ardupilot",
+                                               "platforms/ardupilot", "image-a", 50051, 14550, true,
+                                               true}};
+  e2c::ui::dialogs::AddAssetDialog dialog(nullptr, nullptr, platforms);
+  dialog.setUnavailableMavlinkPorts({14550, 14551, 14553});
+
+  auto* callsign = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* mavlinkPort = dialog.findChild<QSpinBox*>("mavlinkPortSpinBox");
+  auto* availability = dialog.findChild<QLabel*>("managedAvailabilityLabel");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+  QVERIFY(callsign != nullptr);
+  QVERIFY(mavlinkPort != nullptr);
+  QVERIFY(availability != nullptr);
+  QVERIFY(buttonBox != nullptr);
+
+  QCOMPARE(mavlinkPort->value(), 14552);
+  callsign->setText("UAV-UNIQUE-PORT");
+  QVERIFY(buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+
+  mavlinkPort->setValue(14551);
+  QVERIFY(!buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+  QVERIFY(availability->text().contains("already assigned"));
+
+  mavlinkPort->setValue(14554);
+  QVERIFY(buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+}
+
+void ShellWidgetTests::addAssetDialogRequiresSerialDeviceForManagedServer() {
+  using e2c::application::platform::PlatformDefinition;
+  const QVector<PlatformDefinition> platforms{{"ardupilot-uav", "ArduPilot UAV", "uav", "ardupilot",
+                                               "platforms/ardupilot", "image-a", 50051, 14550, true,
+                                               true}};
+  e2c::ui::dialogs::AddAssetDialog dialog(nullptr, nullptr, platforms);
+  auto* callsign = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* transport = dialog.findChild<QComboBox*>("vehicleTransportCombo");
+  auto* serialDevice = dialog.findChild<QLineEdit*>("serialDeviceEdit");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+  QVERIFY(callsign != nullptr);
+  QVERIFY(transport != nullptr);
+  QVERIFY(serialDevice != nullptr);
+  QVERIFY(buttonBox != nullptr);
+
+  callsign->setText("UAV-SERIAL-01");
+  transport->setCurrentIndex(transport->findData("serial"));
+  QVERIFY(!buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+  serialDevice->setText("/dev/tty.T10_000");
+  QVERIFY(buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+  QCOMPARE(dialog.selectedPlatformId(), QString("ardupilot-uav"));
+  QCOMPARE(dialog.serialBaudRate(), 57600);
+}
+
+void ShellWidgetTests::createSwarmDialogEnforcesHomogeneousSelection() {
+  auto assets = buildDefaultAssets();
+  assets.push_back({"UAV-KAVERI", "uav", 7, "TCP", "127.0.0.1", 50051, "uav-kaveri"});
+  assets.push_back({"UAV-GANGA", "uav", 8, "TCP", "127.0.0.1", 50052, "uav-ganga"});
+  e2c::ui::dialogs::CreateSwarmDialog dialog(assets);
+
+  auto* list = dialog.findChild<QListWidget*>("swarmAssetList");
+  QVERIFY(list != nullptr);
+  QCOMPARE(list->count(), 5);
+  list->item(0)->setCheckState(Qt::Checked);
+  QVERIFY(list->item(0)->flags().testFlag(Qt::ItemIsEnabled));
+  QVERIFY(!list->item(1)->flags().testFlag(Qt::ItemIsEnabled));
+  QVERIFY(list->item(3)->flags().testFlag(Qt::ItemIsEnabled));
 }
 
 void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
@@ -720,6 +908,49 @@ void ShellWidgetTests::videoWorkspaceShowsMultiStreamPlaceholders() {
   QVERIFY(widget.findChild<QPushButton*>("addExternalCameraButton") != nullptr);
 }
 
+void ShellWidgetTests::controlPanelLocksIndividualCommandsForActiveSwarm() {
+  e2c::ui::panels::ControlPanel widget;
+  widget.setSelectedAsset({"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550});
+
+  auto* modeSelector = widget.findChild<QComboBox*>("controlPanelModeSelector");
+  auto* lockLabel = widget.findChild<QLabel*>("individualCommandLockLabel");
+  auto* masterArmActions =
+      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("masterArmActions");
+  auto* missionQueueActions =
+      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("missionQueueActions");
+  auto* tacticalActions = widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("tacticalActions");
+  auto* homePointActions =
+      widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("homePointActions");
+
+  QVERIFY(modeSelector != nullptr);
+  QVERIFY(lockLabel != nullptr);
+  QVERIFY(masterArmActions != nullptr);
+  QVERIFY(missionQueueActions != nullptr);
+  QVERIFY(tacticalActions != nullptr);
+  QVERIFY(homePointActions != nullptr);
+  QVERIFY(modeSelector->isEnabled());
+
+  const QString reason =
+      "Individual commands are locked while this vehicle is controlled by Test Swarm.";
+  widget.setIndividualCommandsEnabled(false, reason);
+
+  QVERIFY(!modeSelector->isEnabled());
+  QVERIFY(!masterArmActions->isEnabled());
+  QVERIFY(!missionQueueActions->isEnabled());
+  QVERIFY(!tacticalActions->isEnabled());
+  QVERIFY(!homePointActions->isEnabled());
+  QVERIFY(!lockLabel->isHidden());
+  QCOMPARE(lockLabel->text(), reason);
+
+  widget.setIndividualCommandsEnabled(true);
+  QVERIFY(modeSelector->isEnabled());
+  QVERIFY(masterArmActions->isEnabled());
+  QVERIFY(missionQueueActions->isEnabled());
+  QVERIFY(tacticalActions->isEnabled());
+  QVERIFY(homePointActions->isEnabled());
+  QVERIFY(lockLabel->isHidden());
+}
+
 void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
   e2c::ui::panels::TelemetryPanel widget;
 
@@ -733,9 +964,10 @@ void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
   QVERIFY(texts.contains("PITCH"));
   QVERIFY(texts.contains("ROLL"));
   QVERIFY(texts.contains("CAMERA FEED"));
-  QVERIFY(texts.contains("ATTITUDE / PFD"));
+  QVERIFY(texts.contains("PRIMARY FLIGHT DISPLAY"));
   QVERIFY(widget.findChild<QWidget*>("telemetryCameraPlaceholder") != nullptr);
-  QVERIFY(widget.findChild<QWidget*>("telemetryPfdPlaceholder") != nullptr);
+  QVERIFY(widget.findChild<QWidget*>("telemetryPfdCard") != nullptr);
+  QVERIFY(widget.findChild<QWidget*>("telemetryAttitudeIndicator") != nullptr);
 }
 
 void ShellWidgetTests::telemetryPanelShowsSelectedAssetVideoFeedControls() {
@@ -852,9 +1084,117 @@ void ShellWidgetTests::rightSidebarShowsControlAndTelemetryTabs() {
 
   auto* tabs = widget.findChild<QTabWidget*>();
   QVERIFY(tabs != nullptr);
-  QCOMPARE(tabs->count(), 2);
+  QCOMPARE(tabs->count(), 3);
   QCOMPARE(tabs->tabText(0), QString("Control"));
   QCOMPARE(tabs->tabText(1), QString("Telemetry"));
+  QCOMPARE(tabs->tabText(2), QString("Swarms"));
+}
+
+void ShellWidgetTests::swarmPanelDisplaysGroupAndSafeControls() {
+  e2c::ui::panels::SwarmPanel panel;
+  e2c::ui::panels::SwarmGroupView view;
+  view.definition.id = "alpha";
+  view.definition.name = "Alpha";
+  view.definition.assetTypeId = "uav";
+  view.definition.memberAssetIds = {"a", "b", "c"};
+  view.definition.config = e2c::domain::swarm::defaultUavBoidsConfig();
+  view.definition.destination = e2c::domain::navigation::GeoPoint{12.0, 77.0, 0.0};
+  view.definition.commonRelativeAltitudeMeters = 10.0;
+  view.status = "Destination reached. Holding position and altitude.";
+  view.memberLabels = {"A — connected", "B — connected", "C — connected"};
+  panel.setGroups({view});
+
+  auto* memberList = panel.findChild<QListWidget*>("swarmMemberList");
+  auto* status = panel.findChild<QLabel*>("swarmStatusLabel");
+  auto* separation = panel.findChild<QDoubleSpinBox*>("swarmSeparationSpin");
+  auto* altitude = panel.findChild<QDoubleSpinBox*>("swarmRelativeAltitudeSpin");
+  auto* start = panel.findChild<QPushButton*>("startSwarmButton");
+  auto* arm = panel.findChild<QPushButton*>("armSwarmButton");
+  auto* takeoff = panel.findChild<QPushButton*>("takeoffSwarmButton");
+  auto* land = panel.findChild<QPushButton*>("landSwarmButton");
+  auto* disarm = panel.findChild<QPushButton*>("disarmSwarmButton");
+  auto* returnToLaunch = panel.findChild<QPushButton*>("returnSwarmButton");
+  auto* stop = panel.findChild<QPushButton*>("stopSwarmButton");
+  QVERIFY(memberList != nullptr);
+  QVERIFY(status != nullptr);
+  QVERIFY(status->text().contains("Holding position"));
+  QVERIFY(returnToLaunch != nullptr);
+  QVERIFY(arm != nullptr);
+  QVERIFY(takeoff != nullptr);
+  QVERIFY(land != nullptr);
+  QVERIFY(disarm != nullptr);
+  QCOMPARE(returnToLaunch->text(), QString("RTL to Set Homes"));
+  QVERIFY(returnToLaunch->toolTip().contains("configured vehicle home"));
+  QVERIFY(stop != nullptr);
+  QCOMPARE(memberList->count(), 3);
+  QCOMPARE(separation->value(), 15.0);
+  QCOMPARE(altitude->value(), 10.0);
+  QCOMPARE(altitude->minimum(), 10.0);
+  QCOMPARE(altitude->suffix(), QString(" m"));
+  QVERIFY(start->isEnabled());
+  QVERIFY(arm->isEnabled());
+  QVERIFY(takeoff->isEnabled());
+  QVERIFY(land->isEnabled());
+  QVERIFY(disarm->isEnabled());
+  QVERIFY(returnToLaunch->isEnabled());
+  QVERIFY(stop->isEnabled());
+
+  view.state = e2c::domain::swarm::SwarmRunState::Running;
+  panel.setGroups({view});
+  QVERIFY(!start->isEnabled());
+  QVERIFY(!arm->isEnabled());
+  QVERIFY(!takeoff->isEnabled());
+  QVERIFY(land->isEnabled());
+  QVERIFY(!disarm->isEnabled());
+  QVERIFY(returnToLaunch->isEnabled());
+  QVERIFY(stop->isEnabled());
+
+  view.state = e2c::domain::swarm::SwarmRunState::Preparing;
+  panel.setGroups({view});
+  QVERIFY(!land->isEnabled());
+  QVERIFY(returnToLaunch->isEnabled());
+  QVERIFY(stop->isEnabled());
+
+  view.state = e2c::domain::swarm::SwarmRunState::Completed;
+  panel.setGroups({view});
+  QVERIFY(start->isEnabled());
+  QVERIFY(arm->isEnabled());
+  QVERIFY(takeoff->isEnabled());
+  QVERIFY(land->isEnabled());
+  QVERIFY(disarm->isEnabled());
+  QVERIFY(returnToLaunch->isEnabled());
+  QVERIFY(stop->isEnabled());
+}
+
+void ShellWidgetTests::swarmPanelPreservesFocusedConfigurationEdits() {
+  e2c::ui::panels::SwarmPanel panel;
+  e2c::ui::panels::SwarmGroupView view;
+  view.definition.id = "alpha";
+  view.definition.name = "Alpha";
+  view.definition.assetTypeId = "usv";
+  view.definition.memberAssetIds = {"a", "b", "c"};
+  view.definition.config = e2c::domain::swarm::defaultUsvBoidsConfig();
+  panel.setGroups({view});
+  panel.show();
+
+  auto* separation = panel.findChild<QDoubleSpinBox*>("swarmSeparationSpin");
+  QVERIFY(separation != nullptr);
+  auto* separationEditor = separation->findChild<QLineEdit*>();
+  QVERIFY(separationEditor != nullptr);
+  panel.activateWindow();
+  separationEditor->setFocus();
+  QTRY_VERIFY(separationEditor->hasFocus());
+  separation->setValue(22.0);
+  view.error = "Unrelated status update";
+  panel.setGroups({view});
+  QCOMPARE(separation->value(), 22.0);
+
+  view.definition.config.separationDistanceMeters = 18.0;
+  panel.setGroups({view});
+  QCOMPARE(separation->value(), 22.0);
+  separationEditor->clearFocus();
+  panel.setGroups({view});
+  QCOMPARE(separation->value(), 18.0);
 }
 
 QTEST_MAIN(ShellWidgetTests)

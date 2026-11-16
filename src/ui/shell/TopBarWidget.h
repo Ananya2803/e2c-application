@@ -1,10 +1,13 @@
 #pragma once
 
+#include "application/voice/VoiceToolTypes.h"
+
 #include <QString>
 #include <QWidget>
 
 class QLabel;
 class QTabBar;
+class QToolButton;
 
 namespace e2c::ui::shell {
 
@@ -23,16 +26,24 @@ class TopBarWidget : public QWidget {
 public:
   explicit TopBarWidget(QWidget* parent = nullptr);
   void setLinkStatus(const QString& statusText);
+  void setVoiceState(application::voice::VoiceSessionState state);
+  void setVoiceHotkeyName(const QString& hotkeyName);
 
 signals:
   void currentViewChanged(const QString& workspaceId);
+  // Press-and-hold push-to-talk from the mic button.
+  void micPressed();
+  void micReleased();
 
 private:
   void updateClock();
+  void updateMicTooltip();
 
   QLabel* linkStatusLabel_ = nullptr;
   QLabel* clockLabel_ = nullptr;
   QTabBar* views_ = nullptr;
+  QToolButton* micButton_ = nullptr;
+  QString voiceHotkeyName_;
 };
 
 } // namespace e2c::ui::shell

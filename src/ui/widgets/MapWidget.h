@@ -4,6 +4,7 @@
 
 #include <QHash>
 #include <QString>
+#include <QStringList>
 #include <QVector>
 #include <QWebEngineView>
 
@@ -28,6 +29,9 @@ public:
   void setAssetGotoTarget(const QString& assetId, const QString& callsign, double latitude,
                           double longitude);
   void clearAssetGotoTarget(const QString& assetId);
+  void setSwarmDestination(const QString& groupId, const QString& label, double latitude,
+                           double longitude, const QStringList& memberAssetIds);
+  void clearSwarmDestination(const QString& groupId);
   void setMissionDraftWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
   void clearMissionDraftWaypoints();
   void setActiveMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
@@ -54,10 +58,12 @@ private:
   void initializeMap();
   void syncAssetLocation(const QString& assetId);
   void syncAllAssetLocations();
-  void syncAssetHomeLocation(const QString& assetId);
-  void syncAllAssetHomeLocations();
-  void syncAssetGotoTarget(const QString& assetId);
-  void syncAllAssetGotoTargets();
+  void upsertReferenceMarker(const QString& kind, const QString& id, const QString& label,
+                             double latitude, double longitude,
+                             const QStringList& memberAssetIds = {});
+  void clearReferenceMarker(const QString& kind, const QString& id);
+  void syncReferenceMarker(const QString& key);
+  void syncAllReferenceMarkers();
   void syncMissionDraftWaypoints();
   void syncActiveMissionWaypoints();
   void syncPlotModeEnabled();
@@ -71,22 +77,18 @@ private:
     std::optional<double> headingDeg;
   };
 
-  struct HomeMarkerState {
-    QString callsign;
+  struct ReferenceMarkerState {
+    QString kind;
+    QString id;
+    QString label;
     double latitude = 0.0;
     double longitude = 0.0;
-  };
-
-  struct GotoTargetState {
-    QString callsign;
-    double latitude = 0.0;
-    double longitude = 0.0;
+    QStringList memberAssetIds;
   };
 
   QWebChannel* webChannel_ = nullptr;
   QHash<QString, AssetMarkerState> assetMarkerStates_;
-  QHash<QString, HomeMarkerState> homeMarkerStates_;
-  QHash<QString, GotoTargetState> gotoTargetStates_;
+  QHash<QString, ReferenceMarkerState> referenceMarkerStates_;
   QVector<domain::navigation::GeoPoint> missionDraftWaypoints_;
   QVector<domain::navigation::GeoPoint> activeMissionWaypoints_;
   QString activeAssetId_;

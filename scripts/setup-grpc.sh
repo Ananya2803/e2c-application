@@ -232,12 +232,23 @@ clone_grpc_source
 mkdir -p "$BUILD_DIR" "$INSTALL_DIR"
 
 echo "Configuring local gRPC ${GRPC_VERSION} in $BUILD_DIR"
+# Everything gRPC depends on (protobuf, abseil, re2, c-ares, BoringSSL, zlib) is built from the
+# pinned submodules and linked statically, so the app never picks up a system/Homebrew dylib
+# from this stack and keeps working when the system package manager upgrades those packages.
 cmake \
   -S "$SOURCE_DIR" \
   -B "$BUILD_DIR" \
   -DCMAKE_BUILD_TYPE=Release \
   -DCMAKE_CXX_STANDARD=17 \
+  -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
   -DCMAKE_INSTALL_PREFIX="$INSTALL_DIR" \
+  -DBUILD_SHARED_LIBS=OFF \
+  -DgRPC_ABSL_PROVIDER=module \
+  -DgRPC_CARES_PROVIDER=module \
+  -DgRPC_PROTOBUF_PROVIDER=module \
+  -DgRPC_RE2_PROVIDER=module \
+  -DgRPC_SSL_PROVIDER=module \
+  -DgRPC_ZLIB_PROVIDER=module \
   -DgRPC_INSTALL=ON \
   -DgRPC_BUILD_CODEGEN=ON \
   -DgRPC_BUILD_GRPC_CPP_PLUGIN=ON \
