@@ -112,9 +112,12 @@ slows as the centroid approaches the destination and returns a target two second
 member's current position. For UAVs, every rolling target carries the configured common relative
 altitude; USV targets use altitude zero.
 
-The application controller runs at 500 ms intervals. It waits for every target command in the
-current batch to be accepted before issuing the next batch. A missing/rejected member command or a
-batch taking longer than three seconds faults the group and starts Hold handling.
+The application controller checks the group at 500 ms intervals, but issues a target batch only
+after every member has contributed a newer position sample. It waits for every target command in
+the current batch to be accepted before issuing the next batch. A rejected rolling target is
+retried twice at 250 ms intervals so a temporary busy/mode-transition response from one member does
+not fault the whole group. An unavailable member, a rejection after all three attempts, or a batch
+taking longer than three seconds faults the group and starts Hold handling.
 
 Velocity comes directly from north/east telemetry when available. Otherwise, the controller
 estimates velocity from successive positions and their GCS receipt timestamps.

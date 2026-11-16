@@ -84,6 +84,9 @@ private:
   void checkPreparation(const std::shared_ptr<Runtime>& runtime);
   void beginRunning(const std::shared_ptr<Runtime>& runtime);
   void tickRunning(const std::shared_ptr<Runtime>& runtime);
+  void dispatchRollingGoto(const std::shared_ptr<Runtime>& runtime, std::uint64_t generation,
+                           const SwarmAssetHandle& member,
+                           const domain::navigation::GeoPoint& target, int attempt);
   void tickReturning(const std::shared_ptr<Runtime>& runtime);
   bool dispatchGroupCommand(
       const std::shared_ptr<Runtime>& runtime, const QString& commandName,

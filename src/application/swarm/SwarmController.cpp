@@ -17,6 +17,7 @@ namespace {
 
 constexpr auto kTelemetryMaximumAge = std::chrono::seconds(2);
 constexpr auto kCommandBatchTimeout = std::chrono::seconds(3);
+constexpr auto kRollingGotoRetryDelay = std::chrono::milliseconds(250);
 constexpr auto kPreparationTimeout = std::chrono::seconds(60);
 constexpr auto kReturnModeGracePeriod = std::chrono::seconds(5);
 constexpr auto kReturnNoProgressTimeout = std::chrono::seconds(30);
@@ -26,6 +27,7 @@ constexpr int kRequiredStableDestinationSamples = 3;
 constexpr double kProgressImprovementMeters = 0.5;
 constexpr double kAirborneAltitudeMeters = 1.0;
 constexpr double kTickSeconds = 0.5;
+constexpr int kRollingGotoMaximumAttempts = 3;
 
 QString qString(const std::string& value) {
   return QString::fromStdString(value);
@@ -991,6 +993,13 @@ void SwarmController::tickRunning(const std::shared_ptr<Runtime>& value) {
     notify(value);
   }
 
+  // The controller timer can run faster than vehicle position telemetry. Re-sending a target
+  // derived from the same group snapshot only adds command pressure and can make slower members
+  // report Busy/Temporarily Rejected. Wait until every member has contributed a newer sample.
+  if (!hasNewCompleteGroupSample) {
+    return;
+  }
+
   const auto targets = domain::swarm::computeBoidTargets(states, *value->definition.destination,
                                                          value->definition.config, kTickSeconds);
   if (targets.size() != states.size()) {
@@ -1007,21 +1016,42 @@ void SwarmController::tickRunning(const std::shared_ptr<Runtime>& value) {
     }
     const auto& target = targets[index];
     const auto& member = members[index];
-    member.asset.api->gotoLocationAsync(
-        target.location, this,
-        [this, value, generation, label = assetLabel(member.asset)](vehicle::CommandResult result) {
-          if (value->generation != generation ||
-              value->state != domain::swarm::SwarmRunState::Running) {
-            return;
-          }
-          if (!result.accepted) {
-            fail(value, QString("Rolling goto was rejected by %1: %2")
-                            .arg(label, QString::fromStdString(result.message)));
-            return;
-          }
-          --value->batchPending;
-        });
+    dispatchRollingGoto(value, generation, member.asset, target.location, 1);
   }
+}
+
+void SwarmController::dispatchRollingGoto(const std::shared_ptr<Runtime>& value,
+                                          std::uint64_t generation, const SwarmAssetHandle& member,
+                                          const domain::navigation::GeoPoint& target, int attempt) {
+  if (value->generation != generation || value->state != domain::swarm::SwarmRunState::Running) {
+    return;
+  }
+
+  member.api->gotoLocationAsync(
+      target, this,
+      [this, value, generation, member, target, attempt](vehicle::CommandResult result) {
+        if (value->generation != generation ||
+            value->state != domain::swarm::SwarmRunState::Running) {
+          return;
+        }
+        if (result.accepted) {
+          --value->batchPending;
+          return;
+        }
+
+        if (attempt >= kRollingGotoMaximumAttempts) {
+          fail(value, QString("Rolling goto was rejected by %1 after %2 attempts: %3")
+                          .arg(assetLabel(member))
+                          .arg(attempt)
+                          .arg(QString::fromStdString(result.message)));
+          return;
+        }
+
+        QTimer::singleShot(kRollingGotoRetryDelay, this,
+                           [this, value, generation, member, target, attempt]() {
+                             dispatchRollingGoto(value, generation, member, target, attempt + 1);
+                           });
+      });
 }
 
 bool SwarmController::dispatchGroupCommand(
