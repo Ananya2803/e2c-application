@@ -1,12 +1,11 @@
 include_guard(GLOBAL)
 
-macro(e2c_configure_grpc)
-  if(NOT DEFINED E2C_GRPC_ROOT OR E2C_GRPC_ROOT STREQUAL "")
-    set(E2C_GRPC_ROOT ".deps/grpc" CACHE PATH
-        "Repo-local gRPC installation prefix used by the build scripts." FORCE)
-  endif()
+include(E2CDepsRoot)
 
-  get_filename_component(E2C_GRPC_ROOT_ABS "${E2C_GRPC_ROOT}" ABSOLUTE BASE_DIR "${PROJECT_SOURCE_DIR}")
+macro(e2c_configure_grpc)
+  # .deps/grpc, or .deps/grpc-debug for MSVC Debug builds (see cmake/E2CDepsRoot.cmake).
+  e2c_resolve_deps_root(E2C_GRPC_ROOT grpc
+                        "Repo-local gRPC installation prefix used by the build scripts.")
 
   if(EXISTS "${E2C_GRPC_ROOT_ABS}/lib/cmake/grpc/gRPCConfig.cmake")
     set(E2C_USING_LOCAL_GRPC ON)
@@ -38,6 +37,18 @@ macro(e2c_configure_grpc)
     find_package(c-ares QUIET CONFIG ${_e2c_grpc_hint})
     list(PREPEND CMAKE_PREFIX_PATH "${E2C_GRPC_ROOT_ABS}")
     find_package(gRPC REQUIRED CONFIG ${_e2c_grpc_hint})
+  elseif(MSVC)
+    # There is no packaged gRPC to fall back on with MSVC, and a toolchain built for the other
+    # C++ runtime can't be linked, so stop with the command that fixes it.
+    if(E2C_GRPC_ROOT_ABS MATCHES "-debug$")
+      set(_e2c_grpc_setup_args " -BuildType Debug")
+    else()
+      set(_e2c_grpc_setup_args "")
+    endif()
+    message(FATAL_ERROR
+            "Repo-local gRPC was not found at ${E2C_GRPC_ROOT_ABS}. Build it with "
+            "`.\\scripts\\setup-grpc.ps1${_e2c_grpc_setup_args}`, or use .\\scripts\\build.ps1, "
+            "which does that automatically.")
   else()
     set(E2C_USING_LOCAL_GRPC OFF)
     message(WARNING

@@ -36,9 +36,19 @@ ctest --test-dir build/debug -R TelemetryUtilsTests -V  # run ONE test target
 
 Run the built app directly: macOS `./build/debug/e2c.app/Contents/MacOS/e2c`, Linux `./build/debug/e2c`.
 
+**Windows** (MSVC + Ninja; PowerShell twins of the bash scripts, which load the Visual Studio environment themselves):
+
+```powershell
+.\scripts\build.ps1 -NoRun        # Debug build + tests; also -Release, -RelWithDebInfo, -NoTests, -Prefix <qt-kit>
+.\scripts\setup-grpc.ps1 -BuildType Debug   # pinned gRPC, one install per MSVC runtime flavour
+.\scripts\release.ps1             # dist\e2c-<version>-windows-x64.zip via windeployqt
+```
+
+MSVC can't mix debug- and release-runtime C++ libraries, so on Windows gRPC/whisper install to `.deps/grpc` + `.deps/grpc-debug` (and `.deps/whisper` + `.deps/whisper-debug`). `cmake/E2CGrpc.cmake` and `cmake/E2CWhisper.cmake` pick the `-debug` tree for MSVC Debug builds. Keep the `.ps1` files ASCII-only and Windows PowerShell 5.1 compatible.
+
 Build uses `qt-cmake` if available, else `cmake`. Build dir defaults to `build/<buildtype>`. `compile_commands.json` is symlinked to the repo root after a build for editor tooling.
 
-The pre-commit hook (`.githooks/pre-commit`) runs `lint.sh --staged` then `build.sh --no-run`, so a commit is blocked if formatting, build, or tests fail. CI (`.github/workflows/build-checks.yml`) runs the same checks. clang-format config: LLVM base, 2-space indent, 100-column limit, `SortIncludes: Never`.
+The pre-commit hook (`.githooks/pre-commit`) runs `lint.sh --staged` then `build.sh --no-run` (`build.ps1 -NoRun` on Windows), so a commit is blocked if formatting, build, or tests fail. CI (`.github/workflows/build-checks.yml`) runs the same checks. clang-format config: LLVM base, 2-space indent, 100-column limit, `SortIncludes: Never`.
 
 ## Layered architecture
 

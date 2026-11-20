@@ -7,4 +7,13 @@ echo "Running staged formatting checks..."
 bash "$ROOT_DIR/scripts/lint.sh" --staged
 
 echo "Verifying build and tests succeed..."
-bash "$ROOT_DIR/scripts/build.sh" --no-run
+case "$(uname -s)" in
+MINGW* | MSYS* | CYGWIN*)
+  # Git for Windows runs hooks in Git Bash; the MSVC build lives in the PowerShell script.
+  # Bypass applies to this one process only, so it works whatever the machine's policy is.
+  powershell.exe -NoProfile -ExecutionPolicy Bypass -File "$ROOT_DIR/scripts/build.ps1" -NoRun
+  ;;
+*)
+  bash "$ROOT_DIR/scripts/build.sh" --no-run
+  ;;
+esac

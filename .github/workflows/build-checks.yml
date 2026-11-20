@@ -66,3 +66,73 @@ jobs:
 
       - name: Verify build and tests
         run: ./scripts/build.sh --prefix "$QT_ROOT_DIR" --no-run
+
+  build-and-verify-windows:
+    name: Build and Test (Windows)
+    runs-on: windows-latest
+    # A cold run compiles the pinned gRPC toolchain from source; cached runs take minutes.
+    timeout-minutes: 150
+    defaults:
+      run:
+        shell: pwsh
+
+    env:
+      GRPC_VERSION: v1.76.0
+      WHISPER_VERSION: v1.8.2
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # pinned to actions/checkout v4.3.1 (v4 major) for immutable CI
+        with:
+          submodules: recursive
+          # PAT with read access to the private proto submodule
+          # (ProjectRohini/e2c-proto). Used for the main checkout and the
+          # submodule fetch, so it must also read this repo.
+          token: ${{ secrets.SUBMODULE_TOKEN }}
+
+      # Qt 6.11 moved its Windows packages to a repository layout that the aqtinstall release
+      # used by install-qt-action can't read yet, so Windows pins the newest 6.10 patch release.
+      - name: Install Qt SDK
+        uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # pinned to install-qt-action v4 major for immutable CI
+        with:
+          version: '6.10.3'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc qtmultimedia'
+          cache: 'true'
+
+      # Windows has no packaged gRPC to fall back on (Linux CI uses the distro's), so build the
+      # same pinned static toolchain developers use. Restore and save are split so the toolchain
+      # is cached as soon as it is built, even if a later step fails.
+      - name: Restore gRPC toolchain
+        id: grpc-cache
+        uses: actions/cache/restore@0400d5f644dc74513175e3cd8d07132dd4860809 # pinned to actions/cache v4.2.4 (v4 major) for immutable CI
+        with:
+          path: .deps/grpc
+          # Keyed on setup-grpc.ps1 only: it holds every input that shapes the toolchain, while
+          # edits to the shared helpers shouldn't force a cold (hour-long) gRPC rebuild.
+          key: grpc-${{ runner.os }}-${{ env.GRPC_VERSION }}-release-${{ hashFiles('scripts/setup-grpc.ps1') }}
+
+      - name: Build gRPC toolchain
+        if: steps.grpc-cache.outputs.cache-hit != 'true'
+        run: ./scripts/setup-grpc.ps1 -BuildType Release -Version $env:GRPC_VERSION
+
+      - name: Save gRPC toolchain
+        if: steps.grpc-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@0400d5f644dc74513175e3cd8d07132dd4860809 # pinned to actions/cache v4.2.4 (v4 major) for immutable CI
+        with:
+          path: .deps/grpc
+          key: ${{ steps.grpc-cache.outputs.cache-primary-key }}
+
+      - name: Cache whisper.cpp
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # pinned to actions/cache v4.2.4 (v4 major) for immutable CI
+        with:
+          path: .deps/whisper
+          key: whisper-${{ runner.os }}-${{ env.WHISPER_VERSION }}-release-${{ hashFiles('scripts/setup-whisper.ps1') }}
+
+      - name: Build whisper.cpp (voice module speech-to-text)
+        run: ./scripts/setup-whisper.ps1 -BuildType Release -Version $env:WHISPER_VERSION
+
+      # Release shares the cached release-runtime toolchains above; a Debug build would need a
+      # second (debug-runtime) copy of each. Formatting is checked once, by the Ubuntu job.
+      - name: Verify build and tests
+        run: ./scripts/build.ps1 -Release -NoRun -Prefix $env:QT_ROOT_DIR
