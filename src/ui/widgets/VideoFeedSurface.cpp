@@ -10,9 +10,11 @@
 #include <QProcess>
 #include <QRegularExpression>
 #include <QResizeEvent>
+#include <QSignalBlocker>
 #include <QStackedLayout>
 #include <QStandardPaths>
 #include <QStringList>
+#include <QTimer>
 #include <QVBoxLayout>
 #include <QtGlobal>
 
@@ -137,19 +139,24 @@ VideoFeedSurface::VideoFeedSurface(QWidget* parent) : QWidget(parent) {
           [this]() { stderrBuffer_ += QString::fromUtf8(ffmpegProcess_->readAllStandardError()); });
 
   connect(ffmpegProcess_, &QProcess::errorOccurred, this, [this](QProcess::ProcessError) {
-    const QString errorLine = firstMeaningfulErrorLine(stderrBuffer_);
-    currentOverlay_ = errorLine.isEmpty() ? "ffmpeg could not start stream playback." : errorLine;
-    currentStatus_ = "ERROR";
-    if (tryNextPlaybackCandidate()) {
+    if (runFailureHandled_) {
       return;
     }
 
-    updatePlaybackUi();
+    const QString errorLine = firstMeaningfulErrorLine(stderrBuffer_);
+    currentOverlay_ = errorLine.isEmpty() ? "ffmpeg could not start stream playback." : errorLine;
+    currentStatus_ = "ERROR";
+    handlePlaybackRunFailed();
   });
 
   connect(ffmpegProcess_, qOverload<int, QProcess::ExitStatus>(&QProcess::finished), this,
           [this](int, QProcess::ExitStatus) {
+            if (runFailureHandled_) {
+              return;
+            }
+
             if (hasRenderedFrame_) {
+              runFailureHandled_ = true;
               currentStatus_ = "ENDED";
               currentOverlay_ = "Stream ended";
               updatePlaybackUi();
@@ -159,11 +166,7 @@ VideoFeedSurface::VideoFeedSurface(QWidget* parent) : QWidget(parent) {
             const QString errorLine = firstMeaningfulErrorLine(stderrBuffer_);
             currentOverlay_ = errorLine.isEmpty() ? "No frames received from stream." : errorLine;
             currentStatus_ = "ERROR";
-            if (tryNextPlaybackCandidate()) {
-              return;
-            }
-
-            updatePlaybackUi();
+            handlePlaybackRunFailed();
           });
 
   renderFrame();
@@ -194,6 +197,10 @@ QString VideoFeedSurface::streamUrl() const {
   return streamUrl_;
 }
 
+void VideoFeedSurface::setFfmpegProgramForTesting(const QString& program) {
+  ffmpegProgramOverride_ = program;
+}
+
 void VideoFeedSurface::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
   renderFrame();
@@ -209,8 +216,13 @@ void VideoFeedSurface::restartPlayback() {
   latestFrame_ = QImage();
   hasRenderedFrame_ = false;
   renderFrame();
+  ++playbackRunId_;
+  runFailureHandled_ = true;
 
   if (ffmpegProcess_ != nullptr && ffmpegProcess_->state() != QProcess::NotRunning) {
+    // The process is being stopped on purpose: its errorOccurred/finished must not be treated as
+    // a failed run of the next candidate.
+    const QSignalBlocker blocker(ffmpegProcess_);
     ffmpegProcess_->kill();
     ffmpegProcess_->waitForFinished(1000);
   }
@@ -223,15 +235,18 @@ void VideoFeedSurface::restartPlayback() {
     return;
   }
 
-  if (qEnvironmentVariableIsSet("E2C_DISABLE_VIDEO_PLAYBACK_IN_TESTS") ||
-      qEnvironmentVariable("QT_QPA_PLATFORM") == "offscreen") {
+  if (ffmpegProgramOverride_.isEmpty() &&
+      (qEnvironmentVariableIsSet("E2C_DISABLE_VIDEO_PLAYBACK_IN_TESTS") ||
+       qEnvironmentVariable("QT_QPA_PLATFORM") == "offscreen")) {
     currentStatus_ = "READY";
     currentOverlay_ = "Playback preview unavailable in tests.";
     updatePlaybackUi();
     return;
   }
 
-  const QString ffmpegPath = QStandardPaths::findExecutable("ffmpeg");
+  const QString ffmpegPath = ffmpegProgramOverride_.isEmpty()
+                                 ? QStandardPaths::findExecutable("ffmpeg")
+                                 : ffmpegProgramOverride_;
   if (ffmpegPath.isEmpty()) {
     currentStatus_ = "ERROR";
     currentOverlay_ = "ffmpeg was not found in PATH.";
@@ -264,17 +279,27 @@ void VideoFeedSurface::restartPlayback() {
                                  "-pix_fmt",
                                  "rgb24",
                                  "pipe:1"};
+  runFailureHandled_ = false;
   ffmpegProcess_->start(ffmpegPath, arguments);
 }
 
-bool VideoFeedSurface::tryNextPlaybackCandidate() {
+void VideoFeedSurface::handlePlaybackRunFailed() {
+  // Called from the QProcess errorOccurred/finished handlers. Each run may advance the candidate
+  // at most once, and the restart is deferred: restartPlayback() kills and waits on the process,
+  // which must not happen while that same process is still emitting a signal.
+  runFailureHandled_ = true;
   if (playbackIndex_ + 1 >= playbackCandidates_.size()) {
-    return false;
+    updatePlaybackUi();
+    return;
   }
 
   ++playbackIndex_;
-  restartPlayback();
-  return true;
+  const quint64 failedRunId = playbackRunId_;
+  QTimer::singleShot(0, this, [this, failedRunId]() {
+    if (playbackRunId_ == failedRunId) {
+      restartPlayback();
+    }
+  });
 }
 
 void VideoFeedSurface::renderFrame() {

@@ -21,6 +21,10 @@ public:
   void setStreamUrl(const QString& streamUrl);
   QString streamUrl() const;
 
+  // Overrides the PATH lookup of ffmpeg. When set, playback is attempted even in test
+  // environments where it is otherwise skipped, so tests can drive the restart logic.
+  void setFfmpegProgramForTesting(const QString& program);
+
 signals:
   void playbackStateChanged(const QString& statusText, const QString& overlayText,
                             const QString& playbackUrl);
@@ -31,7 +35,7 @@ protected:
 private:
   QString currentPlaybackUrl() const;
   void restartPlayback();
-  bool tryNextPlaybackCandidate();
+  void handlePlaybackRunFailed();
   void renderFrame();
   void updatePlaybackUi();
 
@@ -41,6 +45,12 @@ private:
   QString streamUrl_;
   QStringList playbackCandidates_;
   int playbackIndex_ = 0;
+  QString ffmpegProgramOverride_;
+  // Bumped on every restart so a deferred restart scheduled for an older run is dropped.
+  quint64 playbackRunId_ = 0;
+  // Set once the current ffmpeg run's failure has been handled; errorOccurred and finished can
+  // both fire for the same run, and only the first may advance the playback candidate.
+  bool runFailureHandled_ = true;
   QByteArray frameBuffer_;
   QString stderrBuffer_;
   QImage latestFrame_;
