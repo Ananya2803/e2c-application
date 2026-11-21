@@ -15,6 +15,7 @@ set(E2C_TEST_SOURCES
     ui/AttitudeIndicatorTests.cpp
     ui/MainWindowLayoutTests.cpp
     ui/ShellWidgetTests.cpp
+    ui/VideoWorkspacePanelTests.cpp
     ui/VoiceAssistantPanelTests.cpp
 )
 
