@@ -32,7 +32,6 @@ namespace e2c::ui::panels {
 
 namespace {
 
-inline constexpr int kMissionSidebarWidth = 360;
 inline constexpr double kDefaultWaypointAltitudeMeters = 50.0;
 
 QFont makeScaledFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta, bool bold) {
@@ -83,7 +82,7 @@ QString assetTypeDisplayLabel(const QString& assetTypeId) {
 
 MissionSidebar::MissionSidebar(QWidget* parent) : QWidget(parent) {
   setObjectName("missionSidebar");
-  setFixedWidth(kMissionSidebarWidth);
+  setMinimumWidth(kMinimumWidth);
 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(theme::kPanelCompactPadding, theme::kPanelCompactPadding,
@@ -394,7 +393,12 @@ void MissionSidebar::buildEditorPage() {
   actionRow->addWidget(uploadMissionButton_);
   layout->addLayout(actionRow);
 
-  pages_->addWidget(editorPage_);
+  // The editor is taller than small screens; scroll it rather than grow the window.
+  editorScrollArea_ = new QScrollArea(pages_);
+  editorScrollArea_->setWidgetResizable(true);
+  editorScrollArea_->setFrameShape(QFrame::NoFrame);
+  editorScrollArea_->setWidget(editorPage_);
+  pages_->addWidget(editorScrollArea_);
   refreshPlotToggleButton();
   refreshWaypointList();
   refreshWaypointEditor();
@@ -739,8 +743,8 @@ void MissionSidebar::openTemplate(const MissionLibraryEntry& missionTemplate) {
   rebuildAssetAssignments();
   refreshWaypointList();
   refreshPlotToggleButton();
-  if (pages_ != nullptr && editorPage_ != nullptr) {
-    pages_->setCurrentWidget(editorPage_);
+  if (pages_ != nullptr && editorScrollArea_ != nullptr) {
+    pages_->setCurrentWidget(editorScrollArea_);
   }
   emit draftChanged();
 }

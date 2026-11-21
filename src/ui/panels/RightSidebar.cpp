@@ -5,13 +5,28 @@
 #include "ui/panels/SwarmPanel.h"
 #include "ui/theme/UiTokens.h"
 
+#include <QFrame>
+#include <QScrollArea>
 #include <QTabWidget>
 #include <QVBoxLayout>
 
 namespace e2c::ui::panels {
 
+namespace {
+
+// Lets a tab page scroll instead of forcing its full height (or width) onto the window.
+QScrollArea* makeScrollablePage(QWidget* page, QWidget* parent) {
+  auto* scrollArea = new QScrollArea(parent);
+  scrollArea->setWidgetResizable(true);
+  scrollArea->setFrameShape(QFrame::NoFrame);
+  scrollArea->setWidget(page);
+  return scrollArea;
+}
+
+} // namespace
+
 RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
-  setFixedWidth(360);
+  setMinimumWidth(kMinimumWidth);
 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(theme::kPanelCompactPadding, theme::kPanelCompactPadding,
@@ -27,10 +42,10 @@ RightSidebar::RightSidebar(QWidget* parent) : QWidget(parent) {
   telemetryPanel_ = new TelemetryPanel(tabs);
   connect(telemetryPanel_, &TelemetryPanel::configureVideoStreamRequested, this,
           &RightSidebar::configureVideoStreamRequested);
-  tabs->addTab(controlPanel_, "Control");
+  tabs->addTab(makeScrollablePage(controlPanel_, tabs), "Control");
   tabs->addTab(telemetryPanel_, "Telemetry");
   swarmPanel_ = new SwarmPanel(tabs);
-  tabs->addTab(swarmPanel_, "Swarms");
+  tabs->addTab(makeScrollablePage(swarmPanel_, tabs), "Swarms");
 
   layout->addWidget(tabs);
 }

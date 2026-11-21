@@ -17,6 +17,8 @@
 class QDockWidget;
 class QCloseEvent;
 class QSoundEffect;
+class QShowEvent;
+class QSplitter;
 class QStackedWidget;
 class QTimer;
 
@@ -65,8 +67,12 @@ public:
 
 protected:
   void closeEvent(QCloseEvent* event) override;
+  void showEvent(QShowEvent* event) override;
 
 private:
+  void applyInitialGeometry();
+  void applyDefaultPanelWidths();
+
   struct UploadedMissionState {
     QString title;
     QVector<domain::navigation::GeoPoint> waypoints;
@@ -144,6 +150,9 @@ private:
   QTimer* telemetryRefreshTimer_ = nullptr;
   QStackedWidget* mapSidebarStack_ = nullptr;
   QStackedWidget* workspaceStack_ = nullptr;
+  QSplitter* workspaceSplitter_ = nullptr;
+  QSplitter* mapWorkspaceSplitter_ = nullptr;
+  bool defaultPanelWidthsApplied_ = false;
   QHash<QString, QWidget*> workspacesById_;
   QHash<QString, UploadedMissionState> uploadedMissionStatesByAssetId_;
   QString currentWorkspaceId_;
