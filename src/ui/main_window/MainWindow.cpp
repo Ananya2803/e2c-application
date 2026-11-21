@@ -2680,12 +2680,12 @@ void MainWindow::refreshTelemetryPanel() {
       mapWorkspacePanel_->setAssetLocation(assetConnection.asset, *telemetry->latitudeDeg,
                                            *telemetry->longitudeDeg, telemetry->headingDeg);
 
-      if (telemetry->homeValid.has_value() && !*telemetry->homeValid) {
-        mapWorkspacePanel_->clearAssetHomeLocation(assetConnection.asset);
-      } else if (telemetry->homeLatitudeDeg.has_value() &&
-                 telemetry->homeLongitudeDeg.has_value()) {
+      if (application::vehicle::vehicleAssertsValidHome(*telemetry) &&
+          telemetry->homeLatitudeDeg.has_value() && telemetry->homeLongitudeDeg.has_value()) {
         mapWorkspacePanel_->setAssetHomeLocation(assetConnection.asset, *telemetry->homeLatitudeDeg,
                                                  *telemetry->homeLongitudeDeg);
+      } else {
+        mapWorkspacePanel_->clearAssetHomeLocation(assetConnection.asset);
       }
     }
   }
