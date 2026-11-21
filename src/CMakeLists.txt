@@ -27,6 +27,7 @@ set(E2C_LIBRARY_SOURCES
     ui/dialogs/CreateSwarmDialog.cpp
     ui/dialogs/VoiceSettingsDialog.cpp
     ui/helpers/WidgetStyling.cpp
+    ui/main_window/InitialWindowGeometry.cpp
     ui/main_window/MainWindow.cpp
     ui/icons/AppIcon.cpp
     ui/models/VehicleControlProfile.cpp
@@ -80,6 +81,7 @@ set(E2C_LIBRARY_HEADERS
     ui/helpers/AssetDisplay.h
     ui/helpers/WidgetStyling.h
     ui/icons/AppIcon.h
+    ui/main_window/InitialWindowGeometry.h
     ui/main_window/MainWindow.h
     ui/models/AssetLink.h
     ui/models/VehicleControlProfile.h

@@ -12,6 +12,7 @@
 #include <QLabel>
 #include <QLayoutItem>
 #include <QList>
+#include <QPointer>
 #include <QPushButton>
 #include <QResizeEvent>
 #include <QScrollArea>
@@ -92,13 +93,20 @@ QFrame* makeFeedCard(const FeedCardData& feed, QWidget* parent) {
     detailsLayout->addWidget(lineLabel);
   }
 
+  // The labels are children of the card and may be destroyed before the surface while the card
+  // is torn down, so the slot only touches them through guarded pointers.
   QObject::connect(surface, &widgets::VideoFeedSurface::playbackStateChanged, card,
-                   [statusLabel, playbackUrlLabel](const QString& statusText, const QString&,
-                                                   const QString& playbackUrl) {
-                     statusLabel->setText(statusText);
-                     playbackUrlLabel->setText(playbackUrl.isEmpty()
-                                                   ? QString("Playback URL: pending")
-                                                   : QString("Playback URL: %1").arg(playbackUrl));
+                   [statusLabel = QPointer<QLabel>(statusLabel),
+                    playbackUrlLabel = QPointer<QLabel>(playbackUrlLabel)](
+                       const QString& statusText, const QString&, const QString& playbackUrl) {
+                     if (statusLabel != nullptr) {
+                       statusLabel->setText(statusText);
+                     }
+                     if (playbackUrlLabel != nullptr) {
+                       playbackUrlLabel->setText(
+                           playbackUrl.isEmpty() ? QString("Playback URL: pending")
+                                                 : QString("Playback URL: %1").arg(playbackUrl));
+                     }
                    });
   surface->setStreamUrl(feed.configuredUrl);
 
@@ -193,9 +201,11 @@ void VideoWorkspacePanel::setAssets(const std::vector<models::AssetLink>& assets
 void VideoWorkspacePanel::resizeEvent(QResizeEvent* event) {
   QWidget::resizeEvent(event);
 
+  // A resize only moves the existing cards; rebuilding would destroy every VideoFeedSurface and
+  // restart its ffmpeg stream.
   const int currentColumnCount = feedColumnCount();
   if (currentColumnCount != lastFeedColumnCount_) {
-    rebuildFeedGrid();
+    reflowFeedGrid();
   }
 }
 
@@ -212,13 +222,11 @@ void VideoWorkspacePanel::rebuildFeedGrid() {
     return;
   }
 
-  while (QLayoutItem* item = feedGrid_->takeAt(0)) {
-    if (QWidget* widget = item->widget(); widget != nullptr) {
-      delete widget;
-    }
-
-    delete item;
+  // Only a change to the feed list tears the cards (and their ffmpeg streams) down.
+  for (QFrame* card : feedCards_) {
+    delete card;
   }
+  feedCards_.clear();
 
   QList<FeedCardData> feeds;
   feeds.reserve(static_cast<qsizetype>(assets_.size() + externalCameraFeeds_.size()));
@@ -246,19 +254,12 @@ void VideoWorkspacePanel::rebuildFeedGrid() {
                    QString("Source: %1").arg(externalFeed.displayName)}});
   }
 
-  const int columnCount = feedColumnCount();
-  lastFeedColumnCount_ = columnCount;
-  for (int column = 0; column < std::max(4, columnCount + 1); ++column) {
-    feedGrid_->setColumnStretch(column, column < columnCount ? 1 : 0);
+  feedCards_.reserve(static_cast<std::size_t>(feeds.size()));
+  for (const auto& feed : feeds) {
+    feedCards_.push_back(makeFeedCard(feed, this));
   }
 
-  int gridIndex = 0;
-  for (const auto& feed : feeds) {
-    const int row = gridIndex / columnCount;
-    const int column = gridIndex % columnCount;
-    feedGrid_->addWidget(makeFeedCard(feed, this), row, column);
-    ++gridIndex;
-  }
+  reflowFeedGrid();
 
   if (statusLabel_ != nullptr) {
     statusLabel_->setText(feeds.size() == 1 ? "1 feed configured"
@@ -267,6 +268,31 @@ void VideoWorkspacePanel::rebuildFeedGrid() {
 
   if (emptyStateLabel_ != nullptr) {
     emptyStateLabel_->setVisible(feeds.isEmpty());
+  }
+}
+
+void VideoWorkspacePanel::reflowFeedGrid() {
+  if (feedGrid_ == nullptr) {
+    return;
+  }
+
+  // Detach the layout items only; the cards themselves stay alive and are re-added below.
+  while (QLayoutItem* item = feedGrid_->takeAt(0)) {
+    delete item;
+  }
+
+  const int columnCount = feedColumnCount();
+  lastFeedColumnCount_ = columnCount;
+  for (int column = 0; column < std::max(4, columnCount + 1); ++column) {
+    feedGrid_->setColumnStretch(column, column < columnCount ? 1 : 0);
+  }
+
+  int gridIndex = 0;
+  for (QFrame* card : feedCards_) {
+    const int row = gridIndex / columnCount;
+    const int column = gridIndex % columnCount;
+    feedGrid_->addWidget(card, row, column);
+    ++gridIndex;
   }
 }
 

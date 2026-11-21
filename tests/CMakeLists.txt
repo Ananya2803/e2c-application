@@ -1,5 +1,6 @@
 set(E2C_TEST_SOURCES
     unit/DomainModelTests.cpp
+    unit/InitialWindowGeometryTests.cpp
     unit/BoidsTests.cpp
     unit/SwarmControllerTests.cpp
     unit/RawTelemetryDecoderTests.cpp
@@ -12,8 +13,10 @@ set(E2C_TEST_SOURCES
     unit/VoiceToolRegistryTests.cpp
     unit/WhisperTranscriberSmokeTests.cpp
     ui/AttitudeIndicatorTests.cpp
+    ui/MainWindowLayoutTests.cpp
     ui/ShellWidgetTests.cpp
     ui/VideoFeedSurfaceTests.cpp
+    ui/VideoWorkspacePanelTests.cpp
     ui/VoiceAssistantPanelTests.cpp
 )
 
