@@ -163,10 +163,6 @@ bool isUavAssetType(const QString& assetTypeId) {
          assetTypeId.trimmed().compare(QStringLiteral("uav"), Qt::CaseInsensitive) == 0;
 }
 
-QString nativeGrpcTarget(const QUrl& endpoint) {
-  return QString("%1:%2").arg(endpoint.host()).arg(endpoint.port());
-}
-
 std::string nativeGrpcFallbackMethodName(const char* methodName) {
   std::string fallback(methodName);
   const std::string declaredPackage = "/e2c.gcs.";
@@ -1078,7 +1074,7 @@ CommandResult QGrpcVehicleCommandApi::connectWithNativeGrpc(const std::string& c
   }
 
   auto nativeGrpc = std::make_unique<NativeGrpcState>();
-  const auto target = nativeGrpcTarget(endpoint).toStdString();
+  const auto target = nativeGrpcTargetForEndpoint(endpoint).toStdString();
   nativeGrpc->channel = grpc::CreateChannel(target, grpc::InsecureChannelCredentials());
   if (nativeGrpc->channel == nullptr) {
     return makeRejectedResult("Unable to create the native gRPC client.");

@@ -77,10 +77,6 @@ struct MissionStartOperationState {
   bool finished = false;
 };
 
-QString grpcEndpointForAsset(const models::AssetLink& asset) {
-  return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
-}
-
 const models::AssetLink* assetUsingNetworkEndpoint(const std::vector<models::AssetLink>& assets,
                                                    const models::AssetLink& endpoint) {
   const auto endpointKey = models::networkEndpointKey(endpoint);
