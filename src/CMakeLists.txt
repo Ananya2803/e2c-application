@@ -99,6 +99,7 @@ set(E2C_LIBRARY_HEADERS
     ui/voice/VoicePttFilter.h
     ui/widgets/ActionButtonGroup.h
     ui/widgets/AttitudeIndicator.h
+    ui/widgets/MapLoadRetryPolicy.h
     ui/widgets/MapWidget.h
     ui/widgets/VideoFeedSurface.h
 )

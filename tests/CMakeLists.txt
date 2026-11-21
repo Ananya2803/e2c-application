@@ -6,6 +6,7 @@ set(E2C_TEST_SOURCES
     unit/MicrophoneCaptureTests.cpp
     unit/PlatformRuntimeTests.cpp
     unit/OllamaMessageCodecTests.cpp
+    unit/MapLoadRetryPolicyTests.cpp
     unit/TelemetryUtilsTests.cpp
     unit/VoiceCommandDispatcherTests.cpp
     unit/VoiceControllerTests.cpp
