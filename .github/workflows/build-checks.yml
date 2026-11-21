@@ -70,8 +70,10 @@ jobs:
   build-and-verify-windows:
     name: Build and Test (Windows)
     runs-on: windows-latest
-    # A cold run compiles the pinned gRPC toolchain from source; cached runs take minutes.
-    timeout-minutes: 150
+    # A cold run compiles the pinned gRPC toolchain from source, which takes about 2h15m on a
+    # hosted runner; cached runs take minutes. A cold run happens on the first push to each
+    # branch whose base has no cached toolchain, and whenever setup-grpc.ps1 changes.
+    timeout-minutes: 240
     defaults:
       run:
         shell: pwsh
@@ -109,7 +111,7 @@ jobs:
         with:
           path: .deps/grpc
           # Keyed on setup-grpc.ps1 only: it holds every input that shapes the toolchain, while
-          # edits to the shared helpers shouldn't force a cold (hour-long) gRPC rebuild.
+          # edits to the shared helpers shouldn't force a cold (2h+) gRPC rebuild.
           key: grpc-${{ runner.os }}-${{ env.GRPC_VERSION }}-release-${{ hashFiles('scripts/setup-grpc.ps1') }}
 
       - name: Build gRPC toolchain
@@ -136,3 +138,19 @@ jobs:
       # second (debug-runtime) copy of each. Formatting is checked once, by the Ubuntu job.
       - name: Verify build and tests
         run: ./scripts/build.ps1 -Release -NoRun -Prefix $env:QT_ROOT_DIR
+
+      # Packages the build above (build\release is reused, so this only installs, runs windeployqt
+      # and zips), then checks the archive carries the app, Qt and the app-local MSVC runtime.
+      - name: Verify release archive
+        run: |
+          ./scripts/release.ps1 -Prefix $env:QT_ROOT_DIR
+          $archive = Get-ChildItem dist -Filter '*-windows-x64.zip' | Select-Object -First 1
+          if (-not $archive) { throw 'release.ps1 produced no archive' }
+          $entries = & "$env:SystemRoot\System32\tar.exe" -t -f $archive.FullName
+          foreach ($file in @('e2c.exe', 'Qt6Core.dll', 'QtWebEngineProcess.exe', 'msvcp140.dll',
+              'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            if (-not ($entries | Where-Object { $_ -like "*/bin/$file" })) {
+              throw "$file is missing from $($archive.Name)"
+            }
+          }
+          Write-Host "$($archive.Name): $([math]::Round($archive.Length / 1MB)) MB, $($entries.Count) entries"
