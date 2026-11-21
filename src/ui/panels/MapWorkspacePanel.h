@@ -17,6 +17,9 @@ class MapWorkspacePanel : public QWidget {
 public:
   explicit MapWorkspacePanel(QWidget* parent = nullptr);
 
+  // Narrowest the map may get before the window stops shrinking.
+  static constexpr int kMinimumWidth = 360;
+
   void setAssetLocation(const models::AssetLink& asset, double latitude, double longitude,
                         std::optional<double> headingDeg = std::nullopt);
   void removeAsset(const models::AssetLink& asset);

@@ -18,6 +18,7 @@ using application::voice::VoiceSessionState;
 
 VoiceAssistantPanel::VoiceAssistantPanel(QWidget* parent) : QWidget(parent) {
   setObjectName("voiceAssistantPanel");
+  setMinimumWidth(kMinimumWidth);
 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(theme::kPanelPadding, theme::kPanelPadding, theme::kPanelPadding,
