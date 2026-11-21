@@ -13,6 +13,7 @@ set(E2C_TEST_SOURCES
     unit/WhisperTranscriberSmokeTests.cpp
     ui/AttitudeIndicatorTests.cpp
     ui/ShellWidgetTests.cpp
+    ui/VideoWorkspacePanelTests.cpp
     ui/VoiceAssistantPanelTests.cpp
 )
 
