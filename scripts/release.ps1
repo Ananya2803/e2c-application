@@ -4,9 +4,9 @@
 
 .DESCRIPTION
   Windows counterpart of scripts/release.sh. Configures and builds Release, installs into a
-  staging directory, runs windeployqt to copy the Qt DLLs, plugins, Qt WebEngine runtime and
-  the MSVC runtime next to e2c.exe, then zips the result. The archive runs on a machine with
-  no Qt or Visual Studio installed.
+  staging directory, runs windeployqt to copy the Qt DLLs, plugins and Qt WebEngine runtime
+  next to e2c.exe, copies the MSVC runtime DLLs there too, then zips the result. The archive
+  runs on a machine with no Qt, Visual Studio or VC++ redistributable installed.
 
 .EXAMPLE
   .\scripts\release.ps1
@@ -92,13 +92,39 @@ Invoke-E2CNative cmake @('--install', $BuildDir, '--prefix', $installDir)
 $exePath = Join-Path $installDir "bin\$appName.exe"
 if (-not (Test-Path $exePath)) { throw "Installed executable not found at $exePath" }
 
-Write-Host 'Bundling the Qt and MSVC runtimes with windeployqt'
+Write-Host 'Bundling the Qt runtime with windeployqt'
 $windeployqt = Join-Path $qtBin 'windeployqt.exe'
-Invoke-E2CNative $windeployqt @('--release', '--compiler-runtime', '--no-translations', $exePath)
+# For a release build, windeployqt's --compiler-runtime only copies the vc_redist.x64.exe
+# installer, so the app still wouldn't start on a machine without the VC++ runtime installed.
+# Skip it and deploy the runtime DLLs app-locally instead (below).
+Invoke-E2CNative $windeployqt @('--release', '--no-compiler-runtime', '--no-translations',
+  $exePath)
+
+# App-local copy of the MSVC runtime (msvcp140, vcruntime140, ...) from the redist folder of the
+# toolset that built the app, plus OpenMP (vcomp140), which whisper.cpp's CPU backend loads.
+# QtWebEngineProcess.exe sits in the same directory, so it finds them too.
+if ([string]::IsNullOrWhiteSpace($env:VCToolsRedistDir)) {
+  throw 'VCToolsRedistDir is not set; cannot bundle the MSVC runtime DLLs'
+}
+$redistArchDir = Join-Path $env:VCToolsRedistDir 'x64'
+$runtimeDirs = @(Get-ChildItem -Path $redistArchDir -Directory -ErrorAction SilentlyContinue |
+    Where-Object { $_.Name -match '^Microsoft\.VC\d+\.(CRT|OpenMP)$' })
+$exeDir = Split-Path -Parent $exePath
+foreach ($runtimeDir in $runtimeDirs) {
+  Copy-Item -Path (Join-Path $runtimeDir.FullName '*.dll') -Destination $exeDir -Force
+}
+foreach ($requiredDll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+  if (-not (Test-Path (Join-Path $exeDir $requiredDll))) {
+    throw "MSVC runtime DLL $requiredDll not found under $redistArchDir"
+  }
+}
+Write-Host "Bundled the MSVC runtime from $redistArchDir"
 
 if (Test-Path $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
-# tar.exe (bsdtar, part of Windows 10 1803+) writes standard zips with forward-slash entry names
-# and is far faster than Compress-Archive on a Qt WebEngine-sized tree.
-Invoke-E2CNative tar.exe @('-a', '-c', '-f', $archivePath, '-C', $stageRoot, $packageName)
+# Windows' own tar.exe (bsdtar, part of Windows 10 1803+) writes standard zips with forward-slash
+# entry names and is far faster than Compress-Archive on a Qt WebEngine-sized tree. Call it by
+# path: a GNU tar from Git or MSYS earlier on PATH would write a tarball named .zip instead.
+$tar = Join-Path $env:SystemRoot 'System32\tar.exe'
+Invoke-E2CNative $tar @('-a', '-c', '-f', $archivePath, '-C', $stageRoot, $packageName)
 
 Write-Host "Release archive created: $archivePath"

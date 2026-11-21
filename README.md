@@ -251,9 +251,8 @@ whisper.cpp builds with Metal acceleration on macOS; on Linux and Windows it
 uses CUDA when the toolkit is detected, otherwise CPU/OpenMP. On Windows, use
 `.\scripts\setup-whisper.ps1 -BuildType Debug` for the default Debug app build
 (drop `-BuildType` for `-Release` builds), and add `-Model <name>` to download a
-model. The default `large-v3-turbo-q5_0`
-model gives the best accuracy; on CPU-only machines a smaller model such as
-`base.en` is much faster (`./scripts/setup-whisper.sh --model base.en`, then pick
+model. The default `large-v3-turbo-q5_0` model gives the best accuracy; on
+CPU-only machines a smaller model such as `base.en` is much faster (`./scripts/setup-whisper.sh --model base.en`, then pick
 it in the voice settings dialog — the dropdown lists every downloaded model). If
 whisper.cpp has not been built, the app still compiles and runs — speech-to-text
 is disabled and typed commands keep working.
