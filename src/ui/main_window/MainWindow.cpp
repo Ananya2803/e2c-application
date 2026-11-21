@@ -18,6 +18,7 @@
 #include "ui/dialogs/AddAssetDialog.h"
 #include "ui/dialogs/VoiceSettingsDialog.h"
 #include "ui/dialogs/CreateSwarmDialog.h"
+#include "ui/helpers/GotoTargetSelection.h"
 #include "ui/models/VehicleControlProfile.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/VoiceAssistantPanel.h"
@@ -48,6 +49,7 @@
 #include <QSet>
 #include <QSettings>
 #include <QProgressDialog>
+#include <QPushButton>
 #include <QUuid>
 #include <QPointer>
 #include <QStackedWidget>
@@ -1744,24 +1746,61 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
       return;
     }
 
-    if (const auto targetPoint = mapWorkspacePanel_->assetGotoTarget(asset);
-        targetPoint.has_value()) {
+    // The confirmation below runs a modal event loop, so keep our own copy of the
+    // asset rather than a reference into the emitting panel's state.
+    const models::AssetLink gotoAsset = asset;
+
+    // A target plotted on the map earlier may be stale, so it is only used once
+    // the operator confirms that exact point for this goto.
+    const auto confirmPlottedTarget = [this,
+                                       &gotoAsset](const domain::navigation::GeoPoint& target) {
+      QMessageBox prompt(QMessageBox::Question, "Confirm Goto Target",
+                         QString("A goto target is already plotted on the map for %1 at:\n\n"
+                                 "Latitude: %2\nLongitude: %3\n\n"
+                                 "Send %1 to this plotted point, or pick a new point on the map?")
+                             .arg(gotoAsset.callsign)
+                             .arg(target.latitude, 0, 'f', 6)
+                             .arg(target.longitude, 0, 'f', 6),
+                         QMessageBox::NoButton, this);
+      auto* goToPlottedButton = prompt.addButton("Go To Plotted Point", QMessageBox::AcceptRole);
+      auto* pickNewButton = prompt.addButton("Pick New Point", QMessageBox::ActionRole);
+      auto* cancelButton = prompt.addButton(QMessageBox::Cancel);
+      prompt.setDefaultButton(pickNewButton);
+      prompt.setEscapeButton(cancelButton);
+      prompt.exec();
+      if (prompt.clickedButton() == goToPlottedButton) {
+        return helpers::PlottedGotoTargetChoice::GoToPlottedTarget;
+      }
+      if (prompt.clickedButton() == pickNewButton) {
+        return helpers::PlottedGotoTargetChoice::PickNewTarget;
+      }
+      return helpers::PlottedGotoTargetChoice::Cancel;
+    };
+
+    const auto resolution = helpers::resolveManualGotoTarget(
+        mapWorkspacePanel_->assetGotoTarget(gotoAsset), confirmPlottedTarget);
+    if (resolution.action == helpers::ManualGotoTargetResolution::Action::Abort) {
+      return;
+    }
+
+    if (resolution.action == helpers::ManualGotoTargetResolution::Action::Dispatch &&
+        resolution.target.has_value()) {
       clearPendingMapSelection();
       manualMapPlotModeEnabled_ = false;
       mapWorkspacePanel_->setPlotModeEnabled(false);
       syncMapInteractionState();
-      sendGotoLocation(asset, targetPoint->latitude, targetPoint->longitude);
+      sendGotoLocation(gotoAsset, resolution.target->latitude, resolution.target->longitude);
       return;
     }
 
     PendingMapSelection selection;
     selection.kind = MapSelectionKind::Goto;
-    selection.asset = asset;
+    selection.asset = gotoAsset;
     armMapSelection(std::move(selection));
     syncMapInteractionState();
-    QMessageBox::information(
-        this, "Select Goto Target",
-        QString("Click a point on the map to choose a goto target for %1.").arg(asset.callsign));
+    QMessageBox::information(this, "Select Goto Target",
+                             QString("Click a point on the map to choose a goto target for %1.")
+                                 .arg(gotoAsset.callsign));
     return;
   }
 
