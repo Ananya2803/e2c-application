@@ -130,6 +130,69 @@ If Qt 6 is installed in a custom location:
 ./scripts/build.sh --prefix /path/to/qt --no-run
 ```
 
+## Build on Windows
+
+Windows builds use MSVC and Ninja through PowerShell scripts that mirror the bash ones
+(`build.ps1`, `setup-grpc.ps1`, `setup-whisper.ps1`, `release.ps1`). They work in Windows
+PowerShell 5.1 and PowerShell 7.
+
+Requirements:
+
+- **Visual Studio 2022 or newer** (Community or Build Tools) with the *Desktop development
+  with C++* workload. The scripts load the MSVC environment themselves, so a plain PowerShell
+  prompt works, and the CMake and Ninja bundled with Visual Studio are used.
+- **Qt 6 for MSVC 64-bit** with the *Qt Positioning*, *Qt WebChannel*, *Qt WebEngine*,
+  *Qt gRPC* and *Qt Multimedia* modules. CI uses Qt 6.10.3 on Windows. Install it with the Qt
+  online installer, or with [aqtinstall](https://github.com/miurahr/aqtinstall):
+
+  ```powershell
+  pip install aqtinstall
+  aqt install-qt windows desktop 6.10.3 win64_msvc2022_64 -O C:\Qt `
+    -m qtpositioning qtwebchannel qtwebengine qtgrpc qtmultimedia
+  ```
+
+- **Git for Windows**, with the submodules fetched as described under [Requirements](#requirements).
+
+Build, run the tests, and launch:
+
+```powershell
+.\scripts\build.ps1 -NoRun        # Debug build + tests, don't launch
+.\scripts\build.ps1               # same, then launch the app
+.\scripts\build.ps1 -Release      # Release build
+.\scripts\build.ps1 -Prefix C:\Qt\6.10.3\msvc2022_64   # if Qt isn't under C:\Qt
+```
+
+Qt is found from `-Prefix`, then `CMAKE_PREFIX_PATH`, then `QT_ROOT_DIR`, then the newest
+`C:\Qt\6.x.y\msvc*_64` kit. If PowerShell refuses to run the scripts, allow local scripts once
+with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or run one with
+`powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.
+
+The first build compiles the pinned gRPC toolchain (`setup-grpc.ps1`), which takes a while.
+MSVC can't link libraries built for the debug C++ runtime with ones built for the release
+runtime, so gRPC (and whisper.cpp, if you use it) is installed once per runtime flavour:
+`.deps\grpc` for Release/RelWithDebInfo builds and `.deps\grpc-debug` for Debug builds. CMake
+picks the matching one automatically, also when a build directory is reconfigured for another
+build type. For the same reason, configuring by hand needs a single-config generator such as
+Ninja (`-G Ninja -DCMAKE_BUILD_TYPE=...`); the Visual Studio generator isn't supported.
+
+## Run on Windows
+
+```powershell
+.\scripts\build.ps1               # builds, then launches the app with Qt's DLLs on PATH
+```
+
+To run `build\debug\e2c.exe` directly, put the Qt kit's `bin` directory on `PATH` first. To
+produce a self-contained app (Qt, Qt WebEngine and the MSVC runtime bundled next to `e2c.exe`)
+that runs on machines without Qt or Visual Studio:
+
+```powershell
+.\scripts\release.ps1             # creates dist\e2c-<version>-windows-x64.zip
+```
+
+Serial assets under **UI-managed platform servers** aren't supported on Windows yet: Docker
+Desktop can't pass serial ports into containers. UDP assets and **Connect to existing server**
+work.
+
 ## Scripts
 
 Use the helper scripts for the common workflows:
@@ -184,10 +247,12 @@ ollama pull qwen2.5:7b-instruct              # on the machine that will serve th
 ollama serve
 ```
 
-whisper.cpp builds with Metal acceleration on macOS; on Linux it uses CUDA when
-the toolkit is detected, otherwise CPU/OpenMP. The default `large-v3-turbo-q5_0`
-model gives the best accuracy; on CPU-only machines a smaller model such as
-`base.en` is much faster (`./scripts/setup-whisper.sh --model base.en`, then pick
+whisper.cpp builds with Metal acceleration on macOS; on Linux and Windows it
+uses CUDA when the toolkit is detected, otherwise CPU/OpenMP. On Windows, use
+`.\scripts\setup-whisper.ps1 -BuildType Debug` for the default Debug app build
+(drop `-BuildType` for `-Release` builds), and add `-Model <name>` to download a
+model. The default `large-v3-turbo-q5_0` model gives the best accuracy; on
+CPU-only machines a smaller model such as `base.en` is much faster (`./scripts/setup-whisper.sh --model base.en`, then pick
 it in the voice settings dialog — the dropdown lists every downloaded model). If
 whisper.cpp has not been built, the app still compiles and runs — speech-to-text
 is disabled and typed commands keep working.
@@ -227,7 +292,14 @@ GitHub Actions also runs the same repository checks on pushes to `dev`,
 `main`, and `master`, and on pull requests. The workflow lives at
 `.github/workflows/build-checks.yml` and verifies formatting, installs gRPC and
 protobuf packages on the Ubuntu runner, and then verifies build success plus
-passing tests.
+passing tests. A second job builds, tests and packages the Release
+configuration on a Windows runner with MSVC. Like the Ubuntu job, it uses a
+prebuilt gRPC (from conda-forge, through `build.ps1 -GrpcRoot`) rather than
+compiling the pinned toolchain, which takes over two hours on a hosted runner.
+
+On Windows, Git for Windows runs the pre-commit hook in Git Bash. The hook runs
+`lint.sh` there (install the pinned formatter with
+`pip install clang-format==21.1.6`), then builds with `build.ps1`.
 
 ## Directory Guide
 

@@ -37,4 +37,13 @@ foreach(test_source IN LISTS E2C_TEST_SOURCES)
   set_tests_properties(${test_name} PROPERTIES
         ENVIRONMENT "QT_QPA_PLATFORM=offscreen"
   )
+
+  # Windows has no rpath: put the Qt kit's bin directory (its DLLs) on PATH so the tests also
+  # run from a plain `ctest`, not only from scripts/build.ps1. ENVIRONMENT_MODIFICATION needs
+  # CMake 3.22; with 3.21, run ctest with the Qt bin directory on PATH yourself.
+  if(WIN32 AND CMAKE_VERSION VERSION_GREATER_EQUAL 3.22)
+    set_tests_properties(${test_name} PROPERTIES
+          ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:$<TARGET_FILE_DIR:Qt6::Core>"
+    )
+  endif()
 endforeach()

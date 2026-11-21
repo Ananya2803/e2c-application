@@ -1,0 +1,5 @@
+# Shell scripts and git hooks run under bash, which fails on CRLF line endings ($'\r': command
+# not found). Keep them LF even in Windows checkouts that use core.autocrlf=true, so the hook and
+# scripts/lint.sh work from Git Bash.
+*.sh text eol=lf
+.githooks/* text eol=lf

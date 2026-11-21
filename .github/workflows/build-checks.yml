@@ -8,6 +8,11 @@ on:
       - main
       - master
 
+# A new push to a PR supersedes the run on its previous head; branch pushes always run to the end.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
 jobs:
   build-and-verify:
     name: Build and Test (Ubuntu)
@@ -66,3 +71,85 @@ jobs:
 
       - name: Verify build and tests
         run: ./scripts/build.sh --prefix "$QT_ROOT_DIR" --no-run
+
+  build-and-verify-windows:
+    name: Build and Test (Windows)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        shell: pwsh
+
+    env:
+      WHISPER_VERSION: v1.8.2
+      # Prebuilt MSVC gRPC from conda-forge, the Windows counterpart of the Ubuntu job's distro
+      # packages. Compiling the pinned toolchain with setup-grpc.ps1 takes 2h+ on a hosted runner;
+      # this installs in under a minute. conda-forge has no 1.76 build for win-64, so this is the
+      # closest newer release.
+      GRPC_CONDA_SPEC: libgrpc=1.78.2
+      MICROMAMBA_VERSION: 2.10.0-0
+      MICROMAMBA_SHA256: f8b4284bd4eb1134122eaf93b3ea6c7be567e596de5829e1a6f478e34e41974a
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # pinned to actions/checkout v4.3.1 (v4 major) for immutable CI
+        with:
+          submodules: recursive
+          # PAT with read access to the private proto submodule
+          # (ProjectRohini/e2c-proto). Used for the main checkout and the
+          # submodule fetch, so it must also read this repo.
+          token: ${{ secrets.SUBMODULE_TOKEN }}
+
+      # Qt 6.11 moved its Windows packages to a repository layout that the aqtinstall release
+      # used by install-qt-action can't read yet, so Windows pins the newest 6.10 patch release.
+      - name: Install Qt SDK
+        uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # pinned to install-qt-action v4 major for immutable CI
+        with:
+          version: '6.10.3'
+          arch: 'win64_msvc2022_64'
+          modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc qtmultimedia'
+          cache: 'true'
+
+      - name: Install prebuilt gRPC (conda-forge)
+        run: |
+          $micromamba = Join-Path $env:RUNNER_TEMP 'micromamba.exe'
+          $url = "https://github.com/mamba-org/micromamba-releases/releases/download/$env:MICROMAMBA_VERSION/micromamba-win-64"
+          Invoke-WebRequest -Uri $url -OutFile $micromamba
+          $hash = (Get-FileHash -Algorithm SHA256 $micromamba).Hash
+          if ($hash -ne $env:MICROMAMBA_SHA256) { throw "micromamba checksum mismatch: $hash" }
+          $env:MAMBA_ROOT_PREFIX = Join-Path $env:RUNNER_TEMP 'mamba'
+          $envDir = Join-Path $env:RUNNER_TEMP 'grpc'
+          & $micromamba create --yes --quiet --prefix $envDir --channel conda-forge `
+            --override-channels $env:GRPC_CONDA_SPEC
+          if ($LASTEXITCODE -ne 0) { throw 'micromamba create failed' }
+          "GRPC_ROOT=$(Join-Path $envDir 'Library')" >> $env:GITHUB_ENV
+
+      - name: Cache whisper.cpp
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # pinned to actions/cache v4.2.4 (v4 major) for immutable CI
+        with:
+          path: .deps/whisper
+          key: whisper-${{ runner.os }}-${{ env.WHISPER_VERSION }}-release-${{ hashFiles('scripts/setup-whisper.ps1') }}
+
+      - name: Build whisper.cpp (voice module speech-to-text)
+        run: ./scripts/setup-whisper.ps1 -BuildType Release -Version $env:WHISPER_VERSION
+
+      # conda-forge builds against the release C++ runtime, so CI builds Release. Formatting is
+      # checked once, by the Ubuntu job.
+      - name: Verify build and tests
+        run: ./scripts/build.ps1 -Release -NoRun -Prefix $env:QT_ROOT_DIR -GrpcRoot $env:GRPC_ROOT
+
+      # Packages the build above (build\release is reused, so this only installs, runs windeployqt
+      # and zips), then checks the archive carries the app, Qt, gRPC and the MSVC runtime.
+      - name: Verify release archive
+        run: |
+          ./scripts/release.ps1 -Prefix $env:QT_ROOT_DIR -GrpcRoot $env:GRPC_ROOT
+          $archive = Get-ChildItem dist -Filter '*-windows-x64.zip' | Select-Object -First 1
+          if (-not $archive) { throw 'release.ps1 produced no archive' }
+          $entries = & "$env:SystemRoot\System32\tar.exe" -t -f $archive.FullName
+          foreach ($file in @('e2c.exe', 'Qt6Core.dll', 'QtWebEngineProcess.exe', 'grpc++.dll',
+              'msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.dll')) {
+            if (-not ($entries | Where-Object { $_ -like "*/bin/$file" })) {
+              throw "$file is missing from $($archive.Name)"
+            }
+          }
+          Write-Host "$($archive.Name): $([math]::Round($archive.Length / 1MB)) MB, $($entries.Count) entries"
