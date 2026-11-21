@@ -125,26 +125,57 @@ function Assert-E2CBuildTools {
   }
 }
 
+# The Qt CMake packages E2C's find_package(Qt6 ...) needs, plus Positioning, which Qt WebEngine
+# needs at run time. A kit installed without one of the add-on modules fails at configure.
+$script:E2CQtPackages = @('Qt6', 'Qt6Widgets', 'Qt6Network', 'Qt6Test', 'Qt6WebChannel',
+  'Qt6WebEngineWidgets', 'Qt6Positioning', 'Qt6Protobuf', 'Qt6Grpc', 'Qt6Multimedia',
+  'Qt6MultimediaWidgets')
+
+# Returns the Qt CMake packages missing from the kit at <KitDir> (all of them when it isn't a kit).
+function Get-E2CQtMissingPackages([string]$KitDir) {
+  if ([string]::IsNullOrWhiteSpace($KitDir)) { return $script:E2CQtPackages }
+  $missing = @()
+  foreach ($package in $script:E2CQtPackages) {
+    if (-not (Test-Path (Join-Path $KitDir "lib\cmake\$package\$($package)Config.cmake"))) {
+      $missing += $package
+    }
+  }
+  return $missing
+}
+
+function Test-E2CQtKit([string]$KitDir) {
+  return @(Get-E2CQtMissingPackages $KitDir).Count -eq 0
+}
+
 # Locates a Qt 6 MSVC kit for CMAKE_PREFIX_PATH when none was given: QT_ROOT_DIR (set by
-# install-qt-action in CI), then the newest C:\Qt\6.*\msvc*_64 install.
+# install-qt-action in CI and by setup-windows.ps1 for a kit outside C:\Qt), then the newest
+# C:\Qt\6.*\msvc*_64 install. A kit with every module E2C needs wins over a newer one without,
+# so an extra Qt version installed for another project doesn't break the build.
 function Find-E2CQtPrefix {
+  $candidates = @()
   if (-not [string]::IsNullOrWhiteSpace($env:QT_ROOT_DIR) -and (Test-Path $env:QT_ROOT_DIR)) {
-    return $env:QT_ROOT_DIR
+    $candidates += $env:QT_ROOT_DIR.TrimEnd('\')
   }
 
   $qtRoot = 'C:\Qt'
-  if (-not (Test-Path $qtRoot)) { return '' }
-
-  $kits = Get-ChildItem -Path $qtRoot -Directory -Filter '6.*' -ErrorAction SilentlyContinue |
-    Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
-    Sort-Object { [version]$_.Name } -Descending
-  foreach ($kit in $kits) {
-    $candidate = Get-ChildItem -Path $kit.FullName -Directory -Filter 'msvc*_64' `
-      -ErrorAction SilentlyContinue | Select-Object -First 1
-    if ($candidate -and (Test-Path (Join-Path $candidate.FullName 'lib\cmake\Qt6'))) {
-      return $candidate.FullName
+  if (Test-Path $qtRoot) {
+    $versions = Get-ChildItem -Path $qtRoot -Directory -Filter '6.*' -ErrorAction SilentlyContinue |
+      Where-Object { $_.Name -match '^\d+\.\d+\.\d+$' } |
+      Sort-Object { [version]$_.Name } -Descending
+    foreach ($version in $versions) {
+      $kits = Get-ChildItem -Path $version.FullName -Directory -Filter 'msvc*_64' `
+        -ErrorAction SilentlyContinue
+      foreach ($kit in $kits) {
+        if (Test-Path (Join-Path $kit.FullName 'lib\cmake\Qt6')) { $candidates += $kit.FullName }
+      }
     }
   }
+
+  foreach ($candidate in $candidates) {
+    if (Test-E2CQtKit $candidate) { return $candidate }
+  }
+  # Nothing complete: return the first kit anyway, so CMake names the missing component.
+  if ($candidates.Count -gt 0) { return $candidates[0] }
   return ''
 }
 

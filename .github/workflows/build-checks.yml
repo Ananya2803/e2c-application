@@ -110,6 +110,12 @@ jobs:
           modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc qtmultimedia'
           cache: 'true'
 
+      # setup-windows.ps1 is the one-step setup for Windows developers. The runner already has
+      # everything it would install, so check that it detects all of it (Visual Studio, CMake,
+      # Ninja, the Windows SDK, this Qt kit, Python, the submodules).
+      - name: Check Windows setup script
+        run: ./scripts/setup-windows.ps1 -CheckOnly -QtDir (Split-Path (Split-Path $env:QT_ROOT_DIR))
+
       - name: Install prebuilt gRPC (conda-forge)
         run: |
           $micromamba = Join-Path $env:RUNNER_TEMP 'micromamba.exe'

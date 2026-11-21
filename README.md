@@ -136,6 +136,35 @@ Windows builds use MSVC and Ninja through PowerShell scripts that mirror the bas
 (`build.ps1`, `setup-grpc.ps1`, `setup-whisper.ps1`, `release.ps1`). They work in Windows
 PowerShell 5.1 and PowerShell 7.
 
+### One-step setup
+
+On a fresh machine, clone the repository and run the setup script once from a normal
+PowerShell prompt:
+
+```powershell
+git clone --recurse-submodules https://github.com/ProjectRohini/E2C-app.git
+cd E2C-app
+powershell -ExecutionPolicy Bypass -File .\scripts\setup-windows.ps1
+```
+
+It installs whatever is missing, then builds the app and runs the tests:
+
+1. Git for Windows and Visual Studio 2022 Build Tools with the *Desktop development with C++*
+   workload (through `winget`; installers that need administrator rights show a UAC prompt).
+2. Qt 6.10.3 for MSVC with the modules listed below, into `C:\Qt` through
+   [aqtinstall](https://github.com/miurahr/aqtinstall), which runs in a private Python
+   environment under `.deps\tools` (Python comes from `winget` if it is missing).
+3. The git submodules, the pinned gRPC toolchain, and a Debug build with the tests.
+
+Each step is skipped when its result is already there, so re-running it is safe. Useful
+options: `-Release` (set up and build Release), `-WithWhisper` (also build whisper.cpp for
+speech-to-text), `-QtDir D:\Qt` (install Qt elsewhere; the script then sets `QT_ROOT_DIR` so
+the build scripts find it), `-SkipBuild`, and `-CheckOnly` to report what is installed without
+changing anything. Without `winget` (the *App Installer* package from the Microsoft Store),
+install the requirements below by hand.
+
+### Manual setup
+
 Requirements:
 
 - **Visual Studio 2022 or newer** (Community or Build Tools) with the *Desktop development
@@ -163,7 +192,8 @@ Build, run the tests, and launch:
 ```
 
 Qt is found from `-Prefix`, then `CMAKE_PREFIX_PATH`, then `QT_ROOT_DIR`, then the newest
-`C:\Qt\6.x.y\msvc*_64` kit. If PowerShell refuses to run the scripts, allow local scripts once
+`C:\Qt\6.x.y\msvc*_64` kit; a kit with every module listed above wins over a newer one
+without them. If PowerShell refuses to run the scripts, allow local scripts once
 with `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned`, or run one with
 `powershell -ExecutionPolicy Bypass -File .\scripts\build.ps1`.
 
