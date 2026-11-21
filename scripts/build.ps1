@@ -65,9 +65,10 @@ $appName = $projectLine.Matches[0].Groups[1].Value
 if ($Prefix -eq '') { $Prefix = $env:CMAKE_PREFIX_PATH }
 if ([string]::IsNullOrWhiteSpace($Prefix)) { $Prefix = Find-E2CQtPrefix }
 if ([string]::IsNullOrWhiteSpace($Prefix)) {
-  throw ('Qt 6 was not found. Install the Qt 6 MSVC 64-bit kit with the Qt Positioning, ' +
-    'WebChannel, WebEngine, gRPC and Multimedia modules, then pass -Prefix <qt-kit-dir> ' +
-    '(e.g. C:\Qt\6.10.3\msvc2022_64). See README.md, "Build on Windows".')
+  throw ('Qt 6 was not found. Run .\scripts\setup-windows.ps1 once to install it along with ' +
+    'everything else the build needs, or install the Qt 6 MSVC 64-bit kit with the Qt ' +
+    'Positioning, WebChannel, WebEngine, gRPC and Multimedia modules yourself and pass ' +
+    '-Prefix <qt-kit-dir> (e.g. C:\Qt\6.10.3\msvc2022_64). See README.md, "Build on Windows".')
 }
 # A trailing backslash (tab completion adds one) would escape the closing quote that 5.1 adds
 # around an argument containing spaces.

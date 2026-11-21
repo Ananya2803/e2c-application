@@ -43,6 +43,7 @@ Run the built app directly: macOS `./build/debug/e2c.app/Contents/MacOS/e2c`, Li
 **Windows** (MSVC + Ninja; PowerShell twins of the bash scripts, which load the Visual Studio environment themselves):
 
 ```powershell
+.\scripts\setup-windows.ps1       # one-time machine setup: VS Build Tools, Qt (aqtinstall), submodules, gRPC, build; -CheckOnly reports only
 .\scripts\build.ps1 -NoRun        # Debug build + tests; also -Release, -RelWithDebInfo, -NoTests, -Prefix <qt-kit>
 .\scripts\setup-grpc.ps1 -BuildType Debug   # pinned gRPC, one install per MSVC runtime flavour
 .\scripts\release.ps1             # dist\e2c-<version>-windows-x64.zip via windeployqt
