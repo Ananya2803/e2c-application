@@ -25,7 +25,10 @@ param(
   # Remove the release build directory before building.
   [switch]$Clean,
   # Don't bootstrap the pinned repo-local gRPC toolchain. Implied when CI is set.
-  [switch]$NoGrpcSetup
+  [switch]$NoGrpcSetup,
+  # Use the gRPC + protobuf install at this prefix instead of the repo-local toolchain (see
+  # build.ps1). Implies -NoGrpcSetup; the DLLs in its bin directory are bundled with the app.
+  [string]$GrpcRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -60,7 +63,8 @@ if ($qtBin -eq '') { throw "No Qt 6 bin directory (Qt6Core.dll) found under $Pre
 Enter-E2CVsDevEnvironment
 Assert-E2CBuildTools
 
-if (-not $NoGrpcSetup -and [string]::IsNullOrEmpty($env:CI)) {
+if ($GrpcRoot -ne '') { $GrpcRoot = (Resolve-E2CPath $GrpcRoot).TrimEnd('\') }
+if ($GrpcRoot -eq '' -and -not $NoGrpcSetup -and [string]::IsNullOrEmpty($env:CI)) {
   & "$PSScriptRoot\setup-grpc.ps1" -BuildType Release -Jobs $Jobs
   if ($LASTEXITCODE -ne 0) { throw 'setup-grpc.ps1 failed' }
 }
@@ -71,8 +75,11 @@ New-Item -ItemType Directory -Force -Path $DistDir, $stageRoot | Out-Null
 
 Reset-E2CStaleCMakeCache $BuildDir
 
+$configureArgs = @()
+if ($GrpcRoot -ne '') { $configureArgs += "-DE2C_GRPC_ROOT=$GrpcRoot" }
+
 Write-Host "Configuring Release build in $BuildDir"
-Invoke-E2CNative cmake @(
+Invoke-E2CNative cmake (@(
   '-S', $rootDir,
   '-B', $BuildDir,
   '-G', 'Ninja',
@@ -81,7 +88,7 @@ Invoke-E2CNative cmake @(
   '-DCMAKE_CXX_COMPILER=cl',
   '-DCMAKE_BUILD_TYPE=Release',
   "-DCMAKE_PREFIX_PATH=$Prefix"
-)
+) + $configureArgs)
 
 Write-Host "Building release artifact with $Jobs job(s)"
 Invoke-E2CNative cmake @('--build', $BuildDir, '--parallel', "$Jobs")
@@ -119,6 +126,16 @@ foreach ($requiredDll in @('msvcp140.dll', 'vcruntime140.dll', 'vcruntime140_1.d
   }
 }
 Write-Host "Bundled the MSVC runtime from $redistArchDir"
+
+# The repo-local toolchain is static, but a -GrpcRoot install may be a DLL build (conda-forge's
+# is), so ship its DLLs too.
+if ($GrpcRoot -ne '') {
+  $grpcBin = Join-Path $GrpcRoot 'bin'
+  if (Test-Path (Join-Path $grpcBin '*.dll')) {
+    Copy-Item -Path (Join-Path $grpcBin '*.dll') -Destination $exeDir -Force
+    Write-Host "Bundled the gRPC DLLs from $grpcBin"
+  }
+}
 
 if (Test-Path $archivePath) { Remove-Item -LiteralPath $archivePath -Force }
 # Windows' own tar.exe (bsdtar, part of Windows 10 1803+) writes standard zips with forward-slash

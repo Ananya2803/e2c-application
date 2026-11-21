@@ -292,10 +292,10 @@ GitHub Actions also runs the same repository checks on pushes to `dev`,
 `main`, and `master`, and on pull requests. The workflow lives at
 `.github/workflows/build-checks.yml` and verifies formatting, installs gRPC and
 protobuf packages on the Ubuntu runner, and then verifies build success plus
-passing tests. A second job builds and tests the Release configuration on a
-Windows runner with MSVC, using the pinned gRPC toolchain from
-`setup-grpc.ps1`. It caches that toolchain, so only the first run after a gRPC
-version or script change compiles it.
+passing tests. A second job builds, tests and packages the Release
+configuration on a Windows runner with MSVC. Like the Ubuntu job, it uses a
+prebuilt gRPC (from conda-forge, through `build.ps1 -GrpcRoot`) rather than
+compiling the pinned toolchain, which takes over two hours on a hosted runner.
 
 On Windows, Git for Windows runs the pre-commit hook in Git Bash. The hook runs
 `lint.sh` there (install the pinned formatter with

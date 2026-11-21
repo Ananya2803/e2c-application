@@ -9,7 +9,7 @@
   It loads the Visual Studio C++ environment by itself, so it works from a plain PowerShell
   prompt. Qt is taken from -Prefix, then CMAKE_PREFIX_PATH, then QT_ROOT_DIR, then the newest
   C:\Qt\6.x.y\msvc*_64 kit. The pinned gRPC toolchain is bootstrapped through setup-grpc.ps1
-  unless -NoGrpcSetup is given or CI is set.
+  unless -NoGrpcSetup or -GrpcRoot is given, or CI is set.
 
 .EXAMPLE
   .\scripts\build.ps1 -NoRun              # configure + build + run tests (Debug), don't launch
@@ -36,7 +36,11 @@ param(
   [switch]$NoRun,
   # Don't bootstrap the pinned repo-local gRPC toolchain; use whatever gRPC CMake finds.
   # Implied when CI is set.
-  [switch]$NoGrpcSetup
+  [switch]$NoGrpcSetup,
+  # Use the gRPC + protobuf install at this prefix (it must hold lib\cmake\grpc) instead of the
+  # repo-local toolchain, e.g. a conda-forge environment's Library directory as CI does. Implies
+  # -NoGrpcSetup; its bin directory goes on PATH for the tests and the app, for a DLL build.
+  [string]$GrpcRoot = ''
 )
 
 $ErrorActionPreference = 'Stop'
@@ -73,9 +77,10 @@ Enter-E2CVsDevEnvironment
 Assert-E2CBuildTools
 
 # The pinned, statically linked gRPC toolchain keeps the app independent of any system gRPC.
-# setup-grpc.ps1 is a no-op once the flavour this build needs is installed. Windows has no
-# packaged gRPC to fall back on, so CI runs setup-grpc.ps1 as its own cached step before this.
-if (-not $NoGrpcSetup -and [string]::IsNullOrEmpty($env:CI)) {
+# setup-grpc.ps1 is a no-op once the flavour this build needs is installed. CI passes -GrpcRoot
+# with a prebuilt conda-forge gRPC instead, since compiling the toolchain there takes 2h+.
+if ($GrpcRoot -ne '') { $GrpcRoot = (Resolve-E2CPath $GrpcRoot).TrimEnd('\') }
+if ($GrpcRoot -eq '' -and -not $NoGrpcSetup -and [string]::IsNullOrEmpty($env:CI)) {
   $grpcFlavour = 'Release'
   if ($buildType -eq 'Debug') { $grpcFlavour = 'Debug' }
   & "$PSScriptRoot\setup-grpc.ps1" -BuildType $grpcFlavour -Jobs $Jobs
@@ -84,8 +89,11 @@ if (-not $NoGrpcSetup -and [string]::IsNullOrEmpty($env:CI)) {
 
 Reset-E2CStaleCMakeCache $BuildDir
 
+$configureArgs = @()
+if ($GrpcRoot -ne '') { $configureArgs += "-DE2C_GRPC_ROOT=$GrpcRoot" }
+
 Write-Host "Configuring $buildType build in $BuildDir"
-Invoke-E2CNative cmake @(
+Invoke-E2CNative cmake (@(
   '-S', $rootDir,
   '-B', $BuildDir,
   '-G', 'Ninja',
@@ -94,12 +102,14 @@ Invoke-E2CNative cmake @(
   '-DCMAKE_CXX_COMPILER=cl',
   "-DCMAKE_BUILD_TYPE=$buildType",
   "-DCMAKE_PREFIX_PATH=$Prefix"
-)
+) + $configureArgs)
 
 Write-Host "Building with $Jobs job(s)"
 Invoke-E2CNative cmake @('--build', $BuildDir, '--parallel', "$Jobs")
 
-# Tests and the app load the Qt DLLs from the kit, so put its bin directory first on PATH.
+# Tests and the app load the Qt DLLs from the kit (and gRPC's from -GrpcRoot, when it is a DLL
+# build), so put those bin directories first on PATH.
+if ($GrpcRoot -ne '') { $env:PATH = "$GrpcRoot\bin;$env:PATH" }
 $qtBin = Get-E2CQtBinDir $Prefix
 if ($qtBin -ne '') { $env:PATH = "$qtBin;$env:PATH" }
 
