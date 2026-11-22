@@ -20,13 +20,13 @@ telemetry, video, missions, swarms and voice commands.
 
 | Feature | What it does |
 |---|---|
-| 🗺️ **Live map** | Vehicle positions, headings and home markers. Pick a point to send a vehicle there. |
-| 🧭 **Missions** | Plan waypoint missions on the map, validate them and upload them. |
-| 📡 **Telemetry and control** | A telemetry panel for each vehicle, and controls that match its type. |
-| 🎥 **Video** | A live feed card for each vehicle. |
-| 🐳 **Platform servers** | Start the ArduPilot or PX4 SDK in Docker from the app, or connect to a running server. [More](docs/platform-servers.md) |
-| 🐝 **Swarms** | Boids control for groups of three or more UAVs or USVs. [More](docs/swarm.md) |
-| 🎙️ **Voice** | Push-to-talk commands, transcribed and understood on your machine. [More](docs/voice-commands.md) |
+| **Live map** | Vehicle positions, headings and home markers. Pick a point to send a vehicle there. |
+| **Missions** | Plan waypoint missions on the map, validate them and upload them. |
+| **Telemetry and control** | A telemetry panel for each vehicle, and controls that match its type. |
+| **Video** | A live feed card for each vehicle. |
+| **Platform servers** | Start the ArduPilot or PX4 SDK in Docker from the app, or connect to a running server. [More](docs/platform-servers.md) |
+| **Swarms** | Boids control for groups of three or more UAVs or USVs. [More](docs/swarm.md) |
+| **Voice** | Push-to-talk commands, transcribed and understood on your machine. [More](docs/voice-commands.md) |
 
 ## Quick start
 
