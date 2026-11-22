@@ -60,6 +60,7 @@ private:
   QWidget* managedConnectionWidget_ = nullptr;
   QWidget* existingConnectionWidget_ = nullptr;
   QComboBox* linkTypeCombo_ = nullptr;
+  QString previousLinkType_;
   QLineEdit* targetIpEdit_ = nullptr;
   QSpinBox* portSpinBox_ = nullptr;
   QLabel* portAvailabilityLabel_ = nullptr;

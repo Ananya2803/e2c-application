@@ -109,6 +109,7 @@ private slots:
   void addAssetDialogAllocatesUniqueManagedUdpPort();
   void addAssetDialogRequiresSerialDeviceForManagedServer();
   void addAssetDialogDoesNotOfferUnsupportedUuv();
+  void addAssetDialogKeepsUserEditedPortWhenLinkTypeChanges();
   void addAssetDialogRejectsManagedServerForAssetTypeWithoutCommandBackend();
   void addAssetDialogAcceptsAssetTypesWithCommandBackend();
   void createSwarmDialogEnforcesHomogeneousSelection();
@@ -540,8 +541,10 @@ void ShellWidgetTests::addAssetDialogRejectsPortsAssignedToOtherAssets() {
   QVERIFY(connectButton->isEnabled());
   QVERIFY(portAvailabilityLabel->isHidden());
 
+  // The user-edited port is kept across the link type change.
   linkTypeCombo->setCurrentText("UDP");
-  QCOMPARE(portSpinBox->value(), 14550);
+  QCOMPARE(portSpinBox->value(), 50052);
+  portSpinBox->setValue(14550);
   QVERIFY(!connectButton->isEnabled());
   QVERIFY(portAvailabilityLabel->text().contains("14550"));
 
@@ -698,6 +701,51 @@ void ShellWidgetTests::addAssetDialogDoesNotOfferUnsupportedUuv() {
     QVERIFY(warning.contains("UUV assets have no vehicle command backend"));
     QCOMPARE(dialog.result(), int(QDialog::Rejected));
   }
+}
+
+void ShellWidgetTests::addAssetDialogKeepsUserEditedPortWhenLinkTypeChanges() {
+  e2c::ui::dialogs::AddAssetDialog dialog;
+  auto* linkType = dialog.findChild<QComboBox*>("linkTypeCombo");
+  auto* port = dialog.findChild<QSpinBox*>("portSpinBox");
+  QVERIFY(linkType != nullptr);
+  QVERIFY(port != nullptr);
+
+  // An untouched port follows each link type's default.
+  linkType->setCurrentText("UDP");
+  QCOMPARE(port->value(), 14550);
+  linkType->setCurrentText("TCP");
+  QCOMPARE(port->value(), 50051);
+  linkType->setCurrentText("UDP");
+  QCOMPARE(port->value(), 14550);
+
+  // A user-edited port survives link type changes.
+  port->setValue(14560);
+  linkType->setCurrentText("TCP");
+  QCOMPARE(port->value(), 14560);
+  linkType->setCurrentText("UDP");
+  QCOMPARE(port->value(), 14560);
+
+  // Serial uses the field as a baud rate, so switching to or from it always resets the value.
+  port->setValue(14560);
+  linkType->setCurrentText("Serial");
+  QCOMPARE(port->value(), 115200);
+  linkType->setCurrentText("UDP");
+  QCOMPARE(port->value(), 14550);
+  linkType->setCurrentText("Serial");
+  port->setValue(57600);
+  linkType->setCurrentText("TCP");
+  QCOMPARE(port->value(), 50051);
+  linkType->setCurrentText("UDP");
+  QCOMPARE(port->value(), 14550);
+  port->setValue(14560);
+  linkType->setCurrentText("TCP");
+  QCOMPARE(port->value(), 14560);
+  linkType->setCurrentText("UDP");
+
+  // Restoring a default value makes the port follow the link type again.
+  port->setValue(14550);
+  linkType->setCurrentText("TCP");
+  QCOMPARE(port->value(), 50051);
 }
 
 void ShellWidgetTests::addAssetDialogRejectsManagedServerForAssetTypeWithoutCommandBackend() {
