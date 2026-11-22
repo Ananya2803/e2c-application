@@ -1,5 +1,6 @@
 #pragma once
 
+#include "application/fleet/FleetService.h"
 #include "application/platform/PlatformRuntimeApi.h"
 #include "application/vehicle/VehicleCommandApi.h"
 #include "domain/navigation/GeoPoint.h"
@@ -7,6 +8,7 @@
 
 #include <QHash>
 #include <QMainWindow>
+#include <QPointer>
 #include <QString>
 #include <QVector>
 
@@ -15,6 +17,8 @@
 #include <vector>
 
 class QDockWidget;
+class QItemSelectionModel;
+class QProgressDialog;
 class QCloseEvent;
 class QSoundEffect;
 class QShowEvent;
@@ -38,6 +42,10 @@ namespace e2c::infrastructure::voice {
 class MicrophoneCapture;
 class OllamaChatClient;
 } // namespace e2c::infrastructure::voice
+
+namespace e2c::ui::models {
+class FleetListModel;
+} // namespace e2c::ui::models
 
 namespace e2c::ui::panels {
 class AssetRosterPanel;
@@ -79,11 +87,7 @@ private:
     bool started = false;
   };
 
-  struct AssetConnection {
-    models::AssetLink asset;
-    std::unique_ptr<application::vehicle::VehicleCommandApi> api;
-    std::optional<application::platform::PlatformRuntimeHandle> platformRuntime;
-  };
+  using AssetConnection = application::fleet::FleetAsset;
 
   enum class MapSelectionKind {
     None,
@@ -106,6 +110,10 @@ private:
   QWidget* buildWorkspace();
   void setCurrentWorkspaceView(const QString& workspaceId);
   void showAddAssetDialog();
+  // Starts connecting `asset` through FleetService; the asset joins the fleet once connected.
+  void connectAsset(const models::AssetLink& asset, const QString& endpoint,
+                    std::optional<application::platform::PlatformRuntimeHandle> runtime,
+                    QPointer<QProgressDialog> progressDialog);
   bool ensurePlatformRuntime();
   QString resolveOrchestratorRoot(bool allowPrompt);
   bool stopManagedPlatforms(int timeoutMilliseconds);
@@ -156,10 +164,11 @@ private:
   QHash<QString, QWidget*> workspacesById_;
   QHash<QString, UploadedMissionState> uploadedMissionStatesByAssetId_;
   QString currentWorkspaceId_;
-  std::vector<AssetConnection> assetConnections_;
+  std::unique_ptr<application::fleet::FleetService> fleetService_;
+  models::FleetListModel* fleetModel_ = nullptr;
+  QItemSelectionModel* fleetSelection_ = nullptr;
   PendingMapSelection pendingMapSelection_;
   bool manualMapPlotModeEnabled_ = false;
-  std::unique_ptr<application::vehicle::VehicleCommandApi> pendingConnectionApi_;
   std::unique_ptr<application::platform::PlatformRuntimeApi> platformRuntime_;
   std::unique_ptr<application::swarm::SwarmController> swarmController_;
 

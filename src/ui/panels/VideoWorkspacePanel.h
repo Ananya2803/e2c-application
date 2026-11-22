@@ -12,6 +12,10 @@ class QPushButton;
 class QResizeEvent;
 class QScrollArea;
 
+namespace e2c::ui::models {
+class FleetListModel;
+} // namespace e2c::ui::models
+
 namespace e2c::ui::panels {
 
 class VideoWorkspacePanel : public QWidget {
@@ -21,6 +25,9 @@ public:
   explicit VideoWorkspacePanel(QWidget* parent = nullptr);
 
   void addExternalCameraFeed(const QString& displayName, const QString& streamUrl);
+  // Shows a feed for each of `model`'s assets, rebuilt when assets are added, removed, or their
+  // link details (such as the stream URL) change. Telemetry updates do not rebuild the feeds.
+  void setFleetModel(const models::FleetListModel* model);
   void setAssets(const std::vector<models::AssetLink>& assets);
 
 signals:

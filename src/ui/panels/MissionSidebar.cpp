@@ -4,6 +4,7 @@
 #include "domain/navigation/GeoMath.h"
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/models/FleetListModel.h"
 #include "ui/theme/UiTokens.h"
 
 #include <QCheckBox>
@@ -391,6 +392,18 @@ void MissionSidebar::buildEditorPage() {
   refreshWaypointList();
   refreshWaypointEditor();
   rebuildAssetAssignments();
+}
+
+void MissionSidebar::setFleetModel(const models::FleetListModel* model) {
+  if (model == nullptr) {
+    setAvailableAssets({});
+    return;
+  }
+  const auto refreshAssets = [this, model]() { setAvailableAssets(model->assets()); };
+  connect(model, &QAbstractItemModel::rowsInserted, this, refreshAssets);
+  connect(model, &QAbstractItemModel::rowsRemoved, this, refreshAssets);
+  connect(model, &QAbstractItemModel::modelReset, this, refreshAssets);
+  refreshAssets();
 }
 
 void MissionSidebar::setAvailableAssets(const std::vector<models::AssetLink>& assets) {

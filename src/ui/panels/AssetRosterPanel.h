@@ -5,60 +5,28 @@
 #include <QLabel>
 #include <optional>
 #include <QObject>
+#include <QPointer>
 #include <QString>
 #include <QWidget>
-#include <vector>
 
-class QListWidget;
+class QItemSelectionModel;
+class QListView;
 class QPushButton;
 class QTabBar;
 
-/**
- * Construct an AssetRosterPanel and initialize its UI controls and internal state.
- * @param parent Optional parent widget for ownership and parenting.
- */
+namespace e2c::ui::models {
+class FleetListModel;
+} // namespace e2c::ui::models
 
-/**
- * Add an AssetLink to the panel's internal collection and update the visible list and selection as
- * needed.
- * @param asset AssetLink to add to the roster.
- */
-
-/**
- * Get the currently selected asset.
- * @returns The selected AssetLink if an asset is selected, `std::nullopt` otherwise.
- */
-
-/**
- * Emit the appropriate selection-related signal based on the current selection state.
- */
-
-/**
- * Rebuild or update the displayed list of assets, optionally constrained to a specific asset type.
- * @param assetTypeId If non-empty, only assets matching this type will be shown; if empty, uses the
- * current filter.
- */
-
-/**
- * Set the selected asset index, update the UI selection to match, and notify observers of the
- * change.
- * @param assetIndex Index into the internal asset vector to select, or -1 to clear selection.
- */
-
-/**
- * Emitted when the user requests adding a new asset (for example via the UI).
- */
-
-/**
- * Emitted when the selected asset changes to a valid asset.
- * @param asset The newly selected asset.
- */
-
-/**
- * Emitted when the selection is cleared or becomes invalid.
- */
 namespace e2c::ui::panels {
 
+// Lists the fleet (a FleetListModel) with asset-type filter tabs and Add / Remove actions.
+//
+// Selection lives in the QItemSelectionModel passed to setFleetModel(), shared with the map and
+// sidebars. The roster applies the roster's selection rules to it: a newly added asset is selected
+// (and the filter reset to All), removing the selected asset selects its neighbour, clicking the
+// selected asset again clears the selection, and filtering out the selected asset clears it.
+// selectedAssetChanged / selectedAssetCleared report the outcome.
 class AssetRosterPanel : public QWidget {
   Q_OBJECT
 
@@ -68,14 +36,9 @@ public:
   // Narrowest width that still fits the action buttons; 300 px is the default width.
   static constexpr int kMinimumWidth = 250;
 
-  void setAssets(std::vector<models::AssetLink> assets);
-  void addAsset(const models::AssetLink& asset);
-  bool removeAsset(const models::AssetLink& asset);
-  bool updateAssetVideoStream(const QString& assetId, const QString& videoStreamUrl);
-  // The returned reference aliases `assets_` and is only safe to use within the
-  // current full-expression. Callers must not retain it across `addAsset()`,
-  // which may reallocate the underlying vector.
-  const std::vector<models::AssetLink>& assets() const;
+  // Shows `model` and drives `selectionModel`, which must be a selection model over `model`.
+  // Neither is owned; both must outlive the panel or be destroyed with it.
+  void setFleetModel(models::FleetListModel* model, QItemSelectionModel* selectionModel);
   std::optional<models::AssetLink> selectedAsset() const;
 
 protected:
@@ -89,20 +52,32 @@ signals:
   void selectedAssetCleared();
 
 private:
-  void clearSelectedAssetIndex();
+  void applyFilter(const QString& assetTypeId);
+  int selectedRow() const;
+  void selectRow(int row);
+  void clearSelection();
+  void handleSelectionChanged();
+  void handleRowsInserted(int first);
+  void handleRowsAboutToBeRemoved(int first, int last);
+  void handleRowsRemoved();
+  void handleDataChanged(int firstRow, int lastRow, const QList<int>& roles);
   void notifySelectionChanged();
-  void refreshAssetList(const QString& assetTypeId = QString());
-  void setSelectedAssetIndex(int assetIndex);
   void updateActionButtonState();
+  void updateEmptyState();
 
-  QListWidget* assetList_ = nullptr;
+  QListView* assetList_ = nullptr;
   QLabel* emptyStateLabel_ = nullptr;
   QPushButton* removeAssetButton_ = nullptr;
   QTabBar* filterTabs_ = nullptr;
+  QPointer<models::FleetListModel> model_;
+  QPointer<QItemSelectionModel> selectionModel_;
   QString currentFilterAssetTypeId_;
-  std::vector<models::AssetLink> assets_;
-  int selectedAssetIndex_ = -1;
-  int pressedAssetIndex_ = -1;
+  // The asset last reported through selectedAssetChanged (empty after selectedAssetCleared).
+  QString notifiedAssetId_;
+  // Row of the selected asset while it is being removed, so its neighbour can be selected.
+  int removedSelectedRow_ = -1;
+  int pressedRow_ = -1;
+  bool applyingSelection_ = false;
 };
 
 } // namespace e2c::ui::panels

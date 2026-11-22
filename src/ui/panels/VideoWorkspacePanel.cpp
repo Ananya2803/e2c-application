@@ -2,6 +2,7 @@
 
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/models/FleetListModel.h"
 #include "ui/theme/UiTokens.h"
 #include "ui/widgets/VideoFeedSurface.h"
 
@@ -179,6 +180,24 @@ void VideoWorkspacePanel::addExternalCameraFeed(const QString& displayName,
            : trimmedDisplayName,
        trimmedStreamUrl});
   rebuildFeedGrid();
+}
+
+void VideoWorkspacePanel::setFleetModel(const models::FleetListModel* model) {
+  if (model == nullptr) {
+    setAssets({});
+    return;
+  }
+  const auto refreshAssets = [this, model]() { setAssets(model->assets()); };
+  connect(model, &QAbstractItemModel::rowsInserted, this, refreshAssets);
+  connect(model, &QAbstractItemModel::rowsRemoved, this, refreshAssets);
+  connect(model, &QAbstractItemModel::modelReset, this, refreshAssets);
+  connect(model, &QAbstractItemModel::dataChanged, this,
+          [refreshAssets](const QModelIndex&, const QModelIndex&, const QList<int>& roles) {
+            if (roles.isEmpty() || roles.contains(models::FleetListModel::AssetLinkRole)) {
+              refreshAssets();
+            }
+          });
+  refreshAssets();
 }
 
 void VideoWorkspacePanel::setAssets(const std::vector<models::AssetLink>& assets) {

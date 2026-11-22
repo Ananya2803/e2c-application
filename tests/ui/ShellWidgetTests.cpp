@@ -1,8 +1,10 @@
+#include "application/fleet/FleetService.h"
 #include "domain/assets/AssetTypes.h"
 #include "ui/dialogs/AddAssetDialog.h"
 #include "ui/dialogs/CreateSwarmDialog.h"
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/main_window/MainWindow.h"
+#include "ui/models/FleetListModel.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/ControlPanel.h"
 #include "ui/panels/MissionSidebar.h"
@@ -19,8 +21,10 @@
 #include <QApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QLineEdit>
+#include <QListView>
 #include <QListWidget>
 #include <QMessageBox>
 #include <QPushButton>
@@ -57,6 +61,41 @@ buildAssetsById(std::initializer_list<const char*> assetIds) {
                               }),
                assets.end());
   return assets;
+}
+
+// A roster wired to its own fleet, the way MainWindow wires it.
+struct RosterFixture {
+  e2c::application::fleet::FleetService service;
+  e2c::ui::models::FleetListModel model{&service};
+  QItemSelectionModel selection{&model};
+  e2c::ui::panels::AssetRosterPanel roster;
+
+  explicit RosterFixture(const std::vector<e2c::ui::models::AssetLink>& assets = {}) {
+    roster.setFleetModel(&model, &selection);
+    // The roster lists newest first and selects each added asset, so adding in reverse leaves the
+    // assets in their given order with the first one selected.
+    for (auto it = assets.rbegin(); it != assets.rend(); ++it) {
+      service.addAsset(*it);
+    }
+  }
+
+  QListView* list() const {
+    return roster.findChild<QListView*>("assetRosterList");
+  }
+};
+
+// The roster rows the filter leaves visible, top to bottom.
+QStringList visibleRosterRows(const QListView* list) {
+  QStringList rows;
+  if (list->model() == nullptr) {
+    return rows;
+  }
+  for (int row = 0; row < list->model()->rowCount(); ++row) {
+    if (!list->isRowHidden(row)) {
+      rows.append(list->model()->index(row, 0).data().toString());
+    }
+  }
+  return rows;
 }
 
 e2c::ui::panels::MissionLibraryEntry makeNewTacticalRouteTemplate() {
@@ -103,6 +142,8 @@ private slots:
   void assetRosterUpdatesSelectedAssetVideoFeed();
   void assetRosterUpdatesSelectedVehicle();
   void assetRosterClickingSelectedAssetTogglesSelectionOff();
+  void assetRosterSelectsNeighbourOfRemovedAsset();
+  void assetRosterClearsSelectionFilteredOutOfView();
   void addAssetDialogShowsDefaultConnectionForm();
   void addAssetDialogRequiresTargetForNetworkLinks();
   void addAssetDialogRejectsPortsAssignedToOtherAssets();
@@ -210,13 +251,13 @@ void ShellWidgetTests::assetRosterListsSeedAssets() {
   e2c::ui::panels::AssetRosterPanel widget;
   const auto& assetTypes = e2c::domain::assets::assetTypeDefinitions();
 
-  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  auto* assetList = widget.findChild<QListView*>("assetRosterList");
   auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
   auto* emptyStateLabel = widget.findChild<QLabel*>("assetRosterEmptyStateLabel");
   QVERIFY(assetList != nullptr);
   QVERIFY(filterTabs != nullptr);
   QVERIFY(emptyStateLabel != nullptr);
-  QCOMPARE(assetList->count(), 0);
+  QCOMPARE(visibleRosterRows(assetList).size(), 0);
   QCOMPARE(emptyStateLabel->text(), QString("No assets connected yet. Add one to get started."));
   QVERIFY(!emptyStateLabel->isHidden());
 
@@ -252,47 +293,44 @@ void ShellWidgetTests::assetRosterShowsActiveFilter() {
 }
 
 void ShellWidgetTests::assetRosterFiltersByType() {
-  e2c::ui::panels::AssetRosterPanel widget;
-  widget.setAssets(buildDefaultAssets());
+  RosterFixture fixture(buildDefaultAssets());
+  auto& widget = fixture.roster;
 
-  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  auto* assetList = fixture.list();
   auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
 
   QVERIFY(assetList != nullptr);
   QVERIFY(filterTabs != nullptr);
 
   filterTabs->setCurrentIndex(1);
-  QCOMPARE(assetList->count(), 1);
-  QCOMPARE(assetList->item(0)->text(), QString("UAV-VARUNA"));
+  QCOMPARE(visibleRosterRows(assetList), QStringList{"UAV-VARUNA"});
 
   filterTabs->setCurrentIndex(2);
-  QCOMPARE(assetList->count(), 1);
-  QCOMPARE(assetList->item(0)->text(), QString("AFIB-01"));
+  QCOMPARE(visibleRosterRows(assetList), QStringList{"AFIB-01"});
 
   filterTabs->setCurrentIndex(0);
-  QCOMPARE(assetList->count(), 3);
+  QCOMPARE(visibleRosterRows(assetList).size(), 3);
 }
 
 void ShellWidgetTests::assetRosterPrependsAndSelectsAddedAsset() {
-  e2c::ui::panels::AssetRosterPanel widget;
-  widget.setAssets(buildAssetsById({"afib-01", "auv-bel-01"}));
+  RosterFixture fixture(buildAssetsById({"afib-01", "auv-bel-01"}));
+  auto& widget = fixture.roster;
 
-  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  auto* assetList = fixture.list();
   auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
 
   QVERIFY(assetList != nullptr);
   QVERIFY(filterTabs != nullptr);
 
   filterTabs->setCurrentIndex(2);
-  widget.addAsset({"UAV-BRAVO-02", "uav", 7, "UDP", "10.0.0.42", 14551});
+  fixture.service.addAsset({"UAV-BRAVO-02", "uav", 7, "UDP", "10.0.0.42", 14551, "uav-bravo-02"});
 
-  QCOMPARE(assetList->count(), 3);
+  QCOMPARE(visibleRosterRows(assetList).size(), 3);
   QCOMPARE(filterTabs->currentIndex(), 0);
-  QCOMPARE(assetList->item(0)->text(), QString("UAV-BRAVO-02"));
+  QCOMPARE(visibleRosterRows(assetList).constFirst(), QString("UAV-BRAVO-02"));
 
   filterTabs->setCurrentIndex(1);
-  QCOMPARE(assetList->count(), 1);
-  QCOMPARE(assetList->item(0)->text(), QString("UAV-BRAVO-02"));
+  QCOMPARE(visibleRosterRows(assetList), QStringList{"UAV-BRAVO-02"});
 
   const auto selectedAsset = widget.selectedAsset();
   QVERIFY(selectedAsset.has_value());
@@ -312,27 +350,38 @@ void ShellWidgetTests::assetRosterEmitsAddAssetRequested() {
 }
 
 void ShellWidgetTests::assetRosterUpdatesSelectedAssetVideoFeed() {
-  e2c::ui::panels::AssetRosterPanel widget;
-  widget.setAssets(buildAssetsById({"uav-varuna"}));
+  qRegisterMetaType<e2c::ui::models::AssetLink>();
 
-  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  RosterFixture fixture(buildAssetsById({"uav-varuna"}));
+  auto& widget = fixture.roster;
+
+  auto* assetList = fixture.list();
 
   QVERIFY(assetList != nullptr);
   QVERIFY(widget.findChild<QPushButton*>("configureVideoStreamButton") == nullptr);
 
-  QVERIFY(widget.updateAssetVideoStream("uav-varuna", "srt://relay.example.com:9000?streamid=uav"));
+  QSignalSpy changedSpy(&widget, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
+  QVERIFY(
+      fixture.service.updateVideoStream("uav-varuna", "srt://relay.example.com:9000?streamid=uav"));
 
   const auto selectedAsset = widget.selectedAsset();
   QVERIFY(selectedAsset.has_value());
   QCOMPARE(selectedAsset->videoStreamUrl, QString("srt://relay.example.com:9000?streamid=uav"));
-  QVERIFY(assetList->item(0)->toolTip().contains("srt://relay.example.com:9000?streamid=uav"));
+  QCOMPARE(changedSpy.count(), 1);
+  QCOMPARE(qvariant_cast<e2c::ui::models::AssetLink>(changedSpy.takeFirst().at(0)).videoStreamUrl,
+           QString("srt://relay.example.com:9000?streamid=uav"));
+  QVERIFY(assetList->model()
+              ->index(0, 0)
+              .data(Qt::ToolTipRole)
+              .toString()
+              .contains("srt://relay.example.com:9000?streamid=uav"));
 }
 
 void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
   qRegisterMetaType<e2c::ui::models::AssetLink>();
 
-  e2c::ui::panels::AssetRosterPanel assetRoster;
-  assetRoster.setAssets(buildDefaultAssets());
+  RosterFixture fixture(buildDefaultAssets());
+  auto& assetRoster = fixture.roster;
   e2c::ui::panels::RightSidebar sidebar;
   QSignalSpy selectionSpy(&assetRoster, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
 
@@ -343,7 +392,7 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
     sidebar.setSelectedAsset(*selectedAsset);
   }
 
-  auto* assetList = assetRoster.findChild<QListWidget*>("assetRosterList");
+  auto* assetList = fixture.list();
   auto* selectedVehicleLabel = sidebar.findChild<QLabel*>("selectedVehicleLabel");
   auto* selectedVehicleTypeLabel = sidebar.findChild<QLabel*>("selectedVehicleTypeLabel");
 
@@ -358,17 +407,17 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
            QString("Type: %1")
                .arg(e2c::ui::helpers::assetTypeDisplayName(initialSelection->assetTypeId)));
 
-  QListWidgetItem* nextItem = nullptr;
-  for (int index = 0; index < assetList->count(); ++index) {
-    auto* candidate = assetList->item(index);
-    if (candidate != nullptr && candidate->text() != initialSelection->callsign) {
+  QModelIndex nextItem;
+  for (int row = 0; row < assetList->model()->rowCount(); ++row) {
+    const auto candidate = assetList->model()->index(row, 0);
+    if (candidate.data().toString() != initialSelection->callsign) {
       nextItem = candidate;
       break;
     }
   }
 
-  QVERIFY(nextItem != nullptr);
-  assetList->setCurrentItem(nextItem);
+  QVERIFY(nextItem.isValid());
+  assetList->setCurrentIndex(nextItem);
 
   QCOMPARE(selectionSpy.count(), 1);
   const auto emittedAsset =
@@ -386,16 +435,18 @@ void ShellWidgetTests::assetRosterUpdatesSelectedVehicle() {
 void ShellWidgetTests::assetRosterClickingSelectedAssetTogglesSelectionOff() {
   qRegisterMetaType<e2c::ui::models::AssetLink>();
 
-  e2c::ui::panels::AssetRosterPanel widget;
-  widget.setAssets(buildAssetsById({"uav-varuna", "afib-01"}));
-  auto* assetList = widget.findChild<QListWidget*>("assetRosterList");
+  RosterFixture fixture(buildAssetsById({"uav-varuna", "afib-01"}));
+  auto& widget = fixture.roster;
+  widget.show();
+  QVERIFY(QTest::qWaitForWindowExposed(&widget));
+  auto* assetList = fixture.list();
   QVERIFY(assetList != nullptr);
-  QVERIFY(assetList->currentItem() != nullptr);
+  QVERIFY(assetList->currentIndex().isValid());
 
   QSignalSpy clearedSpy(&widget, &e2c::ui::panels::AssetRosterPanel::selectedAssetCleared);
   QSignalSpy changedSpy(&widget, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
 
-  const QRect selectedItemRect = assetList->visualItemRect(assetList->currentItem());
+  const QRect selectedItemRect = assetList->visualRect(assetList->currentIndex());
   QVERIFY(selectedItemRect.isValid());
 
   QTest::mouseClick(assetList->viewport(), Qt::LeftButton, Qt::NoModifier,
@@ -403,13 +454,13 @@ void ShellWidgetTests::assetRosterClickingSelectedAssetTogglesSelectionOff() {
 
   QCOMPARE(clearedSpy.count(), 1);
   QVERIFY(!widget.selectedAsset().has_value());
-  QVERIFY(assetList->currentItem() == nullptr);
+  QVERIFY(!assetList->currentIndex().isValid());
   QCOMPARE(changedSpy.count(), 0);
 
-  auto* firstItem = assetList->item(0);
-  QVERIFY(firstItem != nullptr);
+  const auto firstItem = assetList->model()->index(0, 0);
+  QVERIFY(firstItem.isValid());
 
-  const QRect firstItemRect = assetList->visualItemRect(firstItem);
+  const QRect firstItemRect = assetList->visualRect(firstItem);
   QVERIFY(firstItemRect.isValid());
 
   QTest::mouseClick(assetList->viewport(), Qt::LeftButton, Qt::NoModifier, firstItemRect.center());
@@ -421,7 +472,57 @@ void ShellWidgetTests::assetRosterClickingSelectedAssetTogglesSelectionOff() {
   const auto selectedAsset = widget.selectedAsset();
   QVERIFY(selectedAsset.has_value());
   QCOMPARE(selectedAsset->id, reselectedAsset.id);
-  QVERIFY(assetList->currentItem() != nullptr);
+  QVERIFY(assetList->currentIndex().isValid());
+}
+
+void ShellWidgetTests::assetRosterSelectsNeighbourOfRemovedAsset() {
+  qRegisterMetaType<e2c::ui::models::AssetLink>();
+
+  RosterFixture fixture(buildDefaultAssets());
+  auto& widget = fixture.roster;
+  QSignalSpy clearedSpy(&widget, &e2c::ui::panels::AssetRosterPanel::selectedAssetCleared);
+  QSignalSpy changedSpy(&widget, &e2c::ui::panels::AssetRosterPanel::selectedAssetChanged);
+  QSignalSpy countSpy(&widget, &e2c::ui::panels::AssetRosterPanel::assetCountChanged);
+
+  // Removing an unselected asset keeps the selection and reports no selection change.
+  QCOMPARE(widget.selectedAsset()->id, QString("uav-varuna"));
+  QVERIFY(fixture.service.removeAsset(buildAssetsById({"auv-bel-01"}).front()) != nullptr);
+  QCOMPARE(widget.selectedAsset()->id, QString("uav-varuna"));
+  QCOMPARE(changedSpy.count(), 0);
+  QCOMPARE(countSpy.takeLast().at(0).toInt(), 2);
+
+  // Removing the selected asset selects the one that took its place, with a single change signal.
+  QVERIFY(fixture.service.removeAsset(buildAssetsById({"uav-varuna"}).front()) != nullptr);
+  QCOMPARE(changedSpy.count(), 1);
+  QCOMPARE(qvariant_cast<e2c::ui::models::AssetLink>(changedSpy.takeFirst().at(0)).id,
+           QString("afib-01"));
+  QCOMPARE(widget.selectedAsset()->id, QString("afib-01"));
+  QCOMPARE(clearedSpy.count(), 0);
+
+  // Removing the last asset clears the selection.
+  QVERIFY(fixture.service.removeAsset(buildAssetsById({"afib-01"}).front()) != nullptr);
+  QCOMPARE(clearedSpy.count(), 1);
+  QCOMPARE(changedSpy.count(), 0);
+  QVERIFY(!widget.selectedAsset().has_value());
+  QCOMPARE(countSpy.takeLast().at(0).toInt(), 0);
+  auto* emptyStateLabel = widget.findChild<QLabel*>("assetRosterEmptyStateLabel");
+  QVERIFY(emptyStateLabel != nullptr && !emptyStateLabel->isHidden());
+}
+
+void ShellWidgetTests::assetRosterClearsSelectionFilteredOutOfView() {
+  qRegisterMetaType<e2c::ui::models::AssetLink>();
+
+  RosterFixture fixture(buildDefaultAssets());
+  auto& widget = fixture.roster;
+  auto* filterTabs = widget.findChild<QTabBar*>("assetFilterTabs");
+  QVERIFY(filterTabs != nullptr);
+  QSignalSpy clearedSpy(&widget, &e2c::ui::panels::AssetRosterPanel::selectedAssetCleared);
+
+  // UAV-VARUNA is selected; the USV filter hides it, which clears the shared selection.
+  filterTabs->setCurrentIndex(2);
+  QCOMPARE(clearedSpy.count(), 1);
+  QVERIFY(!widget.selectedAsset().has_value());
+  QVERIFY(!fixture.selection.hasSelection());
 }
 
 void ShellWidgetTests::addAssetDialogShowsDefaultConnectionForm() {

@@ -21,6 +21,7 @@
 #include "ui/dialogs/CreateSwarmDialog.h"
 #include "ui/helpers/GotoTargetSelection.h"
 #include "ui/main_window/InitialWindowGeometry.h"
+#include "ui/models/FleetListModel.h"
 #include "ui/models/VehicleControlProfile.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/VoiceAssistantPanel.h"
@@ -46,6 +47,7 @@
 #include <QSoundEffect>
 #include <QStandardPaths>
 #include <QInputDialog>
+#include <QItemSelectionModel>
 #include <QLabel>
 #include <QMessageBox>
 #include <QSet>
@@ -358,8 +360,11 @@ buildMissionItemsForDraft(const panels::MissionSidebarDraft& missionDraft,
 } // namespace
 
 MainWindow::MainWindow(QWidget* parent)
-    : QMainWindow(parent), currentWorkspaceId_(QString::fromLatin1(shell::view_ids::kFlyView)) {
+    : QMainWindow(parent), currentWorkspaceId_(QString::fromLatin1(shell::view_ids::kFlyView)),
+      fleetService_(std::make_unique<application::fleet::FleetService>()) {
   setWindowTitle("e2c");
+  fleetModel_ = new models::FleetListModel(fleetService_.get(), this);
+  fleetSelection_ = new QItemSelectionModel(fleetModel_, this);
   setCentralWidget(buildCentralShell());
   setupVoiceAssistant();
   applyInitialGeometry();
@@ -468,29 +473,29 @@ void MainWindow::setupVoiceAssistant() {
       [this]() {
         std::vector<application::voice::VoiceAssetInfo> infos;
         const auto selected = assetPanel_ != nullptr ? assetPanel_->selectedAsset() : std::nullopt;
-        for (const auto& connection : assetConnections_) {
+        for (const auto& connection : fleetService_->assets()) {
           application::voice::VoiceAssetInfo info;
-          info.assetId = connection.asset.id;
-          info.callsign = connection.asset.callsign;
-          info.assetTypeId = connection.asset.assetTypeId;
-          info.isSelected = selected.has_value() && selected->id == connection.asset.id;
-          info.isConnected = connection.api != nullptr && connection.api->isConnected();
-          info.supportedActionIds = voiceActionIdsForAssetType(connection.asset.assetTypeId);
+          info.assetId = connection->asset.id;
+          info.callsign = connection->asset.callsign;
+          info.assetTypeId = connection->asset.assetTypeId;
+          info.isSelected = selected.has_value() && selected->id == connection->asset.id;
+          info.isConnected = connection->api != nullptr && connection->api->isConnected();
+          info.supportedActionIds = voiceActionIdsForAssetType(connection->asset.assetTypeId);
           if (swarmController_ != nullptr &&
-              swarmController_->isAssetControlled(connection.asset.id)) {
+              swarmController_->isAssetControlled(connection->asset.id)) {
             info.supportedActionIds = {"get_vehicle_status"};
           }
-          if (connection.api != nullptr) {
-            info.telemetry = connection.api->latestTelemetry();
+          if (connection->api != nullptr) {
+            info.telemetry = connection->api->latestTelemetry();
           }
           infos.push_back(std::move(info));
         }
         return infos;
       },
       [this](const QString& callsign) -> application::vehicle::VehicleCommandApi* {
-        for (auto& connection : assetConnections_) {
-          if (connection.asset.callsign == callsign) {
-            return connection.api.get();
+        for (auto& connection : fleetService_->assets()) {
+          if (connection->asset.callsign == callsign) {
+            return connection->api.get();
           }
         }
         return nullptr;
@@ -571,8 +576,8 @@ void MainWindow::setupVoiceAssistant() {
     // Bias whisper towards the command vocabulary and the connected callsigns; this is the
     // main lever for recognizing accented speech over a fixed command set.
     QStringList callsigns;
-    for (const auto& connection : assetConnections_) {
-      callsigns << connection.asset.callsign;
+    for (const auto& connection : fleetService_->assets()) {
+      callsigns << connection->asset.callsign;
     }
     speechTranscriber_->setInitialPrompt(application::voice::buildTranscriptionPrompt(callsigns));
     voiceDock_->show();
@@ -643,11 +648,11 @@ void MainWindow::setupSwarmControls() {
 
   swarmController_ = std::make_unique<application::swarm::SwarmController>(
       [this](const QString& assetId) -> std::optional<application::swarm::SwarmAssetHandle> {
-        for (auto& connection : assetConnections_) {
-          if (connection.asset.id == assetId) {
+        for (auto& connection : fleetService_->assets()) {
+          if (connection->asset.id == assetId) {
             return application::swarm::SwarmAssetHandle{
-                connection.asset.id, connection.asset.callsign, connection.asset.assetTypeId,
-                connection.api.get()};
+                connection->asset.id, connection->asset.callsign, connection->asset.assetTypeId,
+                connection->api.get()};
           }
         }
         return std::nullopt;
@@ -661,12 +666,8 @@ void MainWindow::setupSwarmControls() {
     QStringList memberNames;
     for (const auto& assetId : group.memberAssetIds) {
       const QString assetIdString = QString::fromStdString(assetId);
-      const auto connection = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
-                                           [&assetIdString](const AssetConnection& value) {
-                                             return value.asset.id == assetIdString;
-                                           });
-      memberNames.append(connection != assetConnections_.cend() ? connection->asset.callsign
-                                                                : assetIdString);
+      const auto* connection = fleetService_->find(assetIdString);
+      memberNames.append(connection != nullptr ? connection->asset.callsign : assetIdString);
     }
     QString summary = QString("%1 %2?\n\nMembers: %3")
                           .arg(action, QString::fromStdString(group.name), memberNames.join(", "));
@@ -846,11 +847,11 @@ void MainWindow::showCreateSwarmDialog() {
     return;
   }
   std::vector<models::AssetLink> eligibleAssets;
-  for (const auto& connection : assetConnections_) {
-    if (connection.api != nullptr && connection.api->isConnected() &&
-        (connection.asset.assetTypeId == "uav" || connection.asset.assetTypeId == "usv") &&
-        swarmController_->activeGroupForAsset(connection.asset.id).isEmpty()) {
-      eligibleAssets.push_back(connection.asset);
+  for (const auto& connection : fleetService_->assets()) {
+    if (connection->api != nullptr && connection->api->isConnected() &&
+        (connection->asset.assetTypeId == "uav" || connection->asset.assetTypeId == "usv") &&
+        swarmController_->activeGroupForAsset(connection->asset.id).isEmpty()) {
+      eligibleAssets.push_back(connection->asset);
     }
   }
   if (eligibleAssets.size() < 3) {
@@ -879,9 +880,9 @@ void MainWindow::refreshSwarmPanel() {
     return;
   }
   QHash<QString, const AssetConnection*> connectionsByAssetId;
-  connectionsByAssetId.reserve(static_cast<qsizetype>(assetConnections_.size()));
-  for (const auto& connection : assetConnections_) {
-    connectionsByAssetId.insert(connection.asset.id, &connection);
+  connectionsByAssetId.reserve(static_cast<qsizetype>(fleetService_->assetCount()));
+  for (const auto& connection : fleetService_->assets()) {
+    connectionsByAssetId.insert(connection->asset.id, connection.get());
   }
   std::vector<panels::SwarmGroupView> views;
   for (const auto& group : swarmController_->groups()) {
@@ -1031,14 +1032,17 @@ QWidget* MainWindow::buildCentralShell() {
   if (assetPanel_ != nullptr) {
     connect(assetPanel_, &panels::AssetRosterPanel::assetCountChanged, statusStrip_,
             &shell::StatusStripWidget::setAssetCount);
-    statusStrip_->setAssetCount(static_cast<int>(assetPanel_->assets().size()));
+    statusStrip_->setAssetCount(fleetService_->assetCount());
   }
   layout->addWidget(statusStrip_);
   updateLinkStatus();
 
   telemetryRefreshTimer_ = new QTimer(root);
   telemetryRefreshTimer_->setInterval(500);
-  connect(telemetryRefreshTimer_, &QTimer::timeout, this, &MainWindow::refreshTelemetryPanel);
+  connect(telemetryRefreshTimer_, &QTimer::timeout, this, [this]() {
+    fleetService_->refresh();
+    refreshTelemetryPanel();
+  });
   telemetryRefreshTimer_->start();
 
   return root;
@@ -1112,7 +1116,6 @@ QWidget* MainWindow::buildPlaceholderWorkspace(const QString& title, const QStri
 QWidget* MainWindow::buildWorkspace() {
   auto* workspaceSplitter = new QSplitter(Qt::Horizontal, this);
   assetPanel_ = new panels::AssetRosterPanel(workspaceSplitter);
-  assetPanel_->setAssets({});
   workspaceStack_ = new QStackedWidget(workspaceSplitter);
   workspaceStack_->setObjectName("workspaceStack");
 
@@ -1140,16 +1143,19 @@ QWidget* MainWindow::buildWorkspace() {
   workspaceSplitter->setCollapsible(1, false);
   workspaceSplitter_ = workspaceSplitter;
 
+  // Panels observe the fleet model and share its selection. The map subscribes before the roster
+  // so it has the newly selected asset by the time the roster reports the selection change.
+  if (mapWorkspacePanel_ != nullptr) {
+    mapWorkspacePanel_->setFleetModel(fleetModel_, fleetSelection_);
+  }
+  assetPanel_->setFleetModel(fleetModel_, fleetSelection_);
+
   connect(assetPanel_, &panels::AssetRosterPanel::addAssetRequested, this,
           &MainWindow::showAddAssetDialog);
   connect(assetPanel_, &panels::AssetRosterPanel::removeAssetRequested, this,
           &MainWindow::removeAsset);
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, rightSidebar_,
           &panels::RightSidebar::setSelectedAsset);
-  if (mapWorkspacePanel_ != nullptr) {
-    connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, mapWorkspacePanel_,
-            &panels::MapWorkspacePanel::setSelectedAsset);
-  }
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetChanged, this,
           [this](const models::AssetLink&) {
             clearPendingMapSelection();
@@ -1180,7 +1186,7 @@ QWidget* MainWindow::buildWorkspace() {
   connect(rightSidebar_, &panels::RightSidebar::modeChangeRequested, this,
           &MainWindow::handleModeChange);
   if (missionSidebar_ != nullptr) {
-    missionSidebar_->setAvailableAssets(assetPanel_->assets());
+    missionSidebar_->setFleetModel(fleetModel_);
     connect(missionSidebar_, &panels::MissionSidebar::draftChanged, this, [this]() {
       refreshMissionDraftOverlay();
       syncMapInteractionState();
@@ -1201,7 +1207,7 @@ QWidget* MainWindow::buildWorkspace() {
             &MainWindow::handleMapPlotModeChanged);
   }
   if (videoWorkspacePanel_ != nullptr) {
-    videoWorkspacePanel_->setAssets(assetPanel_->assets());
+    videoWorkspacePanel_->setFleetModel(fleetModel_);
     connect(videoWorkspacePanel_, &panels::VideoWorkspacePanel::addExternalCameraRequested, this,
             &MainWindow::showAddExternalCameraDialog);
   }
@@ -1345,12 +1351,6 @@ bool MainWindow::stopManagedPlatforms(int timeoutMilliseconds) {
 }
 
 void MainWindow::showAddAssetDialog() {
-  if (pendingConnectionApi_ != nullptr) {
-    QMessageBox::information(this, "Connection In Progress",
-                             "Wait for the current vehicle connection to finish first.");
-    return;
-  }
-
   const bool hasManagedRuntime = ensurePlatformRuntime();
   const auto managedPlatforms = hasManagedRuntime
                                     ? platformRuntime_->listPlatforms()
@@ -1359,17 +1359,23 @@ void MainWindow::showAddAssetDialog() {
   QSet<QString> unavailableNetworkEndpoints;
   QSet<int> unavailableMavlinkPorts;
   QSet<int> unavailableSysIds;
-  if (assetPanel_ != nullptr) {
-    for (const auto& asset : assetPanel_->assets()) {
-      unavailableSysIds.insert(asset.sysId);
-      if (models::requiresTargetEndpoint(asset.linkType)) {
-        unavailableNetworkEndpoints.insert(models::networkEndpointKey(asset));
-      }
+  // Assets still connecting hold their SysID, endpoint and MAVLink port too.
+  auto knownAssets = fleetService_->assetLinks();
+  for (const auto& pendingConnection : fleetService_->pendingConnections()) {
+    knownAssets.push_back(pendingConnection->asset);
+  }
+  for (const auto& asset : knownAssets) {
+    unavailableSysIds.insert(asset.sysId);
+    if (models::requiresTargetEndpoint(asset.linkType)) {
+      unavailableNetworkEndpoints.insert(models::networkEndpointKey(asset));
     }
   }
-  for (const auto& connection : assetConnections_) {
-    if (connection.platformRuntime.has_value() && connection.platformRuntime->mavlinkHostPort > 0) {
-      unavailableMavlinkPorts.insert(connection.platformRuntime->mavlinkHostPort);
+  for (const auto* connections : {&fleetService_->assets(), &fleetService_->pendingConnections()}) {
+    for (const auto& connection : *connections) {
+      if (connection->platformRuntime.has_value() &&
+          connection->platformRuntime->mavlinkHostPort > 0) {
+        unavailableMavlinkPorts.insert(connection->platformRuntime->mavlinkHostPort);
+      }
     }
   }
   dialog.setUnavailableNetworkEndpoints(unavailableNetworkEndpoints);
@@ -1389,7 +1395,7 @@ void MainWindow::showAddAssetDialog() {
     platformRequest.serialDevice = dialog.serialDevice();
     platformRequest.serialBaudRate = dialog.serialBaudRate();
   }
-  if (const auto* existingAsset = assetUsingSysId(assetPanel_->assets(), asset.sysId);
+  if (const auto* existingAsset = assetUsingSysId(knownAssets, asset.sysId);
       existingAsset != nullptr) {
     QMessageBox::warning(
         this, "SysID Already in Use",
@@ -1399,7 +1405,7 @@ void MainWindow::showAddAssetDialog() {
     return;
   }
   if (!provisionManaged && models::requiresTargetEndpoint(asset.linkType)) {
-    if (const auto* existingAsset = assetUsingNetworkEndpoint(assetPanel_->assets(), asset);
+    if (const auto* existingAsset = assetUsingNetworkEndpoint(knownAssets, asset);
         existingAsset != nullptr) {
       QMessageBox::warning(this, "Endpoint Already in Use",
                            QString("Endpoint %1:%2 is already assigned to %3.")
@@ -1475,41 +1481,8 @@ void MainWindow::showAddAssetDialog() {
             progressGuard->setLabelText(QString("Connecting to %1...").arg(asset.callsign));
           }
 
-          auto* grpcVehicleCommandApi =
-              new infrastructure::vehicle::QGrpcVehicleCommandApi(asset.assetTypeId);
-          pendingConnectionApi_.reset(grpcVehicleCommandApi);
-          grpcVehicleCommandApi->connectAsync(
-              runtimeResult.handle.grpcEndpoint.toStdString(), this,
-              [this, asset, runtimeHandle = runtimeResult.handle,
-               progressGuard](application::vehicle::CommandResult connectionResult) mutable {
-                if (progressGuard != nullptr) {
-                  progressGuard->close();
-                  progressGuard->deleteLater();
-                }
-                auto vehicleCommandApi = std::move(pendingConnectionApi_);
-                if (!connectionResult.accepted) {
-                  if (platformRuntime_ != nullptr) {
-                    platformRuntime_->stop(runtimeHandle, this, [](auto) {});
-                  }
-                  QMessageBox::warning(this, "Connection Failed",
-                                       QString::fromStdString(connectionResult.message));
-                  updateLinkStatus();
-                  return;
-                }
-                if (assetPanel_ == nullptr) {
-                  return;
-                }
-                assetPanel_->addAsset(asset);
-                if (missionSidebar_ != nullptr) {
-                  missionSidebar_->setAvailableAssets(assetPanel_->assets());
-                }
-                if (videoWorkspacePanel_ != nullptr) {
-                  videoWorkspacePanel_->setAssets(assetPanel_->assets());
-                }
-                assetConnections_.push_back({asset, std::move(vehicleCommandApi), runtimeHandle});
-                updateLinkStatus();
-                refreshTelemetryPanel();
-              });
+          connectAsset(asset, runtimeResult.handle.grpcEndpoint, runtimeResult.handle,
+                       progressGuard);
         });
     return;
   }
@@ -1525,55 +1498,59 @@ void MainWindow::showAddAssetDialog() {
     progressDialog->setAutoReset(false);
     progressDialog->show();
 
-    auto* grpcVehicleCommandApi =
-        new infrastructure::vehicle::QGrpcVehicleCommandApi(asset.assetTypeId);
-    pendingConnectionApi_.reset(grpcVehicleCommandApi);
-
-    QPointer<QProgressDialog> progressDialogGuard(progressDialog);
-    grpcVehicleCommandApi->connectAsync(
-        grpcEndpointForAsset(asset).toStdString(), this,
-        [this, asset, progressDialogGuard](application::vehicle::CommandResult connectionResult) {
-          if (progressDialogGuard != nullptr) {
-            progressDialogGuard->close();
-            progressDialogGuard->deleteLater();
-          }
-
-          auto vehicleCommandApi = std::move(pendingConnectionApi_);
-          if (!connectionResult.accepted) {
-            QMessageBox::warning(this, "Connection Failed",
-                                 QString::fromStdString(connectionResult.message));
-            updateLinkStatus();
-            return;
-          }
-
-          if (assetPanel_ == nullptr) {
-            return;
-          }
-
-          assetPanel_->addAsset(asset);
-          if (missionSidebar_ != nullptr) {
-            missionSidebar_->setAvailableAssets(assetPanel_->assets());
-          }
-          if (videoWorkspacePanel_ != nullptr) {
-            videoWorkspacePanel_->setAssets(assetPanel_->assets());
-          }
-          assetConnections_.push_back({asset, std::move(vehicleCommandApi)});
-          updateLinkStatus();
-          refreshTelemetryPanel();
-        });
+    connectAsset(asset, grpcEndpointForAsset(asset), std::nullopt, progressDialog);
     return;
   }
 
-  assetPanel_->addAsset(asset);
-  if (missionSidebar_ != nullptr) {
-    missionSidebar_->setAvailableAssets(assetPanel_->assets());
-  }
-  if (videoWorkspacePanel_ != nullptr) {
-    videoWorkspacePanel_->setAssets(assetPanel_->assets());
-  }
-  assetConnections_.push_back({asset, nullptr});
+  fleetService_->addAsset(asset);
   updateLinkStatus();
   refreshTelemetryPanel();
+}
+
+void MainWindow::connectAsset(const models::AssetLink& asset, const QString& endpoint,
+                              std::optional<application::platform::PlatformRuntimeHandle> runtime,
+                              QPointer<QProgressDialog> progressDialog) {
+  auto vehicleCommandApi =
+      std::make_unique<infrastructure::vehicle::QGrpcVehicleCommandApi>(asset.assetTypeId);
+  auto* grpcVehicleCommandApi = vehicleCommandApi.get();
+  if (fleetService_->beginConnection(asset, std::move(vehicleCommandApi), runtime) == nullptr) {
+    if (progressDialog != nullptr) {
+      progressDialog->close();
+      progressDialog->deleteLater();
+    }
+    if (runtime.has_value() && platformRuntime_ != nullptr) {
+      platformRuntime_->stop(*runtime, this, [](auto) {});
+    }
+    QMessageBox::warning(this, "Connection Failed",
+                         QString("%1 is already connected or connecting.").arg(asset.callsign));
+    return;
+  }
+
+  grpcVehicleCommandApi->connectAsync(
+      endpoint.toStdString(), this,
+      [this, assetId = asset.id,
+       progressDialog](application::vehicle::CommandResult connectionResult) {
+        if (progressDialog != nullptr) {
+          progressDialog->close();
+          progressDialog->deleteLater();
+        }
+
+        if (!connectionResult.accepted) {
+          const auto failedConnection = fleetService_->failConnection(assetId);
+          if (failedConnection != nullptr && failedConnection->platformRuntime.has_value() &&
+              platformRuntime_ != nullptr) {
+            platformRuntime_->stop(*failedConnection->platformRuntime, this, [](auto) {});
+          }
+          QMessageBox::warning(this, "Connection Failed",
+                               QString::fromStdString(connectionResult.message));
+          updateLinkStatus();
+          return;
+        }
+
+        fleetService_->completeConnection(assetId);
+        updateLinkStatus();
+        refreshTelemetryPanel();
+      });
 }
 
 void MainWindow::showConfigureVideoStreamDialog(const models::AssetLink& asset) {
@@ -1603,20 +1580,10 @@ void MainWindow::showConfigureVideoStreamDialog(const models::AssetLink& asset) 
     return;
   }
 
-  if (!assetPanel_->updateAssetVideoStream(asset.id, trimmedVideoStreamUrl)) {
+  if (!fleetService_->updateVideoStream(asset.id, trimmedVideoStreamUrl)) {
     QMessageBox::warning(this, "Stream Feed Update Failed",
                          "The selected drone could not be updated.");
     return;
-  }
-
-  for (auto& assetConnection : assetConnections_) {
-    if (assetConnection.asset.id == asset.id) {
-      assetConnection.asset.videoStreamUrl = trimmedVideoStreamUrl;
-    }
-  }
-
-  if (videoWorkspacePanel_ != nullptr) {
-    videoWorkspacePanel_->setAssets(assetPanel_->assets());
   }
 
   refreshTelemetryPanel();
@@ -1678,29 +1645,38 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
     }
   }
 
-  if (!assetPanel_->removeAsset(asset)) {
+  if (findConnection(asset) == nullptr) {
     return;
   }
 
+  // Leave the swarm while the asset is still in the fleet, so stopping its group can still reach
+  // every member's command link.
+  bool swarmGroupDeleted = false;
   if (swarmController_ != nullptr) {
     swarmController_->removeAsset(asset.id);
-    if (!swarmGroupId.isEmpty() && !swarmController_->group(swarmGroupId).has_value()) {
-      if (pendingMapSelection_.kind == MapSelectionKind::SwarmDestination &&
-          pendingMapSelection_.swarmGroupId == swarmGroupId) {
-        clearPendingMapSelection();
-      }
-      if (mapWorkspacePanel_ != nullptr) {
-        mapWorkspacePanel_->clearSwarmDestination(swarmGroupId);
-      }
-      QMessageBox::information(
-          this, "Swarm Group Removed",
-          "The swarm group was deleted because fewer than three members remain.");
+    swarmGroupDeleted =
+        !swarmGroupId.isEmpty() && !swarmController_->group(swarmGroupId).has_value();
+  }
+
+  // Removing the asset from the fleet updates the roster selection, map, and sidebars.
+  const auto removedConnection = fleetService_->removeAsset(asset);
+
+  if (swarmGroupDeleted) {
+    if (pendingMapSelection_.kind == MapSelectionKind::SwarmDestination &&
+        pendingMapSelection_.swarmGroupId == swarmGroupId) {
+      clearPendingMapSelection();
     }
+    if (mapWorkspacePanel_ != nullptr) {
+      mapWorkspacePanel_->clearSwarmDestination(swarmGroupId);
+    }
+    QMessageBox::information(
+        this, "Swarm Group Removed",
+        "The swarm group was deleted because fewer than three members remain.");
   }
 
   std::optional<application::vehicle::CommandResult> disconnectResult;
-  if (connection != nullptr && connection->api != nullptr) {
-    disconnectResult = connection->api->disconnect();
+  if (removedConnection != nullptr && removedConnection->api != nullptr) {
+    disconnectResult = removedConnection->api->disconnect();
   }
 
   if (managedRuntime.has_value() && platformRuntime_ != nullptr) {
@@ -1715,27 +1691,11 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
         });
   }
 
-  assetConnections_.erase(std::remove_if(assetConnections_.begin(), assetConnections_.end(),
-                                         [&asset](const AssetConnection& assetConnection) {
-                                           return assetLinksMatch(assetConnection.asset, asset);
-                                         }),
-                          assetConnections_.end());
   uploadedMissionStatesByAssetId_.remove(asset.id);
 
   if (pendingMapSelection_.asset.has_value() &&
       assetLinksMatch(*pendingMapSelection_.asset, asset)) {
     clearPendingMapSelection();
-  }
-
-  if (mapWorkspacePanel_ != nullptr) {
-    mapWorkspacePanel_->removeAsset(asset);
-  }
-
-  if (missionSidebar_ != nullptr) {
-    missionSidebar_->setAvailableAssets(assetPanel_->assets());
-  }
-  if (videoWorkspacePanel_ != nullptr) {
-    videoWorkspacePanel_->setAssets(assetPanel_->assets());
   }
 
   refreshMissionDraftOverlay();
@@ -2457,27 +2417,25 @@ void MainWindow::handleMissionUploadRequested() {
   std::vector<PendingMissionUpload> pendingUploads;
 
   for (const auto& assetId : missionDraft.assignedAssetIds) {
-    const auto assetIt = std::find_if(
-        assetPanel_->assets().cbegin(), assetPanel_->assets().cend(),
-        [&assetId](const models::AssetLink& candidate) { return candidate.id == assetId; });
-    if (assetIt == assetPanel_->assets().cend()) {
+    AssetConnection* connection = fleetService_->find(assetId);
+    if (connection == nullptr) {
       resultLines.append(QString("%1: asset is no longer available.").arg(assetId));
       continue;
     }
 
-    if (swarmController_ != nullptr && swarmController_->isAssetControlled(assetIt->id)) {
-      const QString groupId = swarmController_->activeGroupForAsset(assetIt->id);
+    if (swarmController_ != nullptr && swarmController_->isAssetControlled(connection->asset.id)) {
+      const QString groupId = swarmController_->activeGroupForAsset(connection->asset.id);
       const auto group = swarmController_->group(groupId);
-      resultLines.append(QString("%1: upload blocked while assigned to swarm group %2.")
-                             .arg(assetIt->callsign, group.has_value()
-                                                         ? QString::fromStdString(group->name)
-                                                         : groupId));
+      resultLines.append(
+          QString("%1: upload blocked while assigned to swarm group %2.")
+              .arg(connection->asset.callsign,
+                   group.has_value() ? QString::fromStdString(group->name) : groupId));
       continue;
     }
 
-    AssetConnection* connection = findConnection(*assetIt);
-    if (connection == nullptr || connection->api == nullptr) {
-      resultLines.append(QString("%1: no live command link is available.").arg(assetIt->callsign));
+    if (connection->api == nullptr) {
+      resultLines.append(
+          QString("%1: no live command link is available.").arg(connection->asset.callsign));
       continue;
     }
 
@@ -2488,12 +2446,13 @@ void MainWindow::handleMissionUploadRequested() {
 
     auto missionItems = buildMissionItemsForDraft(missionDraft, missionStartAnchor);
     if (std::holds_alternative<QString>(missionItems)) {
-      resultLines.append(QString("%1: %2").arg(assetIt->callsign, std::get<QString>(missionItems)));
+      resultLines.append(
+          QString("%1: %2").arg(connection->asset.callsign, std::get<QString>(missionItems)));
       continue;
     }
 
     pendingUploads.push_back(
-        {assetId, assetIt->callsign, connection->api.get(),
+        {assetId, connection->asset.callsign, connection->api.get(),
          std::get<std::vector<domain::mission::MissionItem>>(std::move(missionItems))});
   }
 
@@ -2749,26 +2708,26 @@ void MainWindow::refreshTelemetryPanel() {
   }
 
   if (mapWorkspacePanel_ != nullptr) {
-    for (const auto& assetConnection : assetConnections_) {
-      if (assetConnection.api == nullptr) {
+    for (const auto& assetConnection : fleetService_->assets()) {
+      if (assetConnection->api == nullptr) {
         continue;
       }
 
-      const auto telemetry = assetConnection.api->latestTelemetry();
+      const auto telemetry = assetConnection->api->latestTelemetry();
       if (!telemetry.has_value() || !telemetry->latitudeDeg.has_value() ||
           !telemetry->longitudeDeg.has_value()) {
         continue;
       }
 
-      mapWorkspacePanel_->setAssetLocation(assetConnection.asset, *telemetry->latitudeDeg,
+      mapWorkspacePanel_->setAssetLocation(assetConnection->asset, *telemetry->latitudeDeg,
                                            *telemetry->longitudeDeg, telemetry->headingDeg);
 
       if (application::vehicle::vehicleAssertsValidHome(*telemetry) &&
           telemetry->homeLatitudeDeg.has_value() && telemetry->homeLongitudeDeg.has_value()) {
-        mapWorkspacePanel_->setAssetHomeLocation(assetConnection.asset, *telemetry->homeLatitudeDeg,
-                                                 *telemetry->homeLongitudeDeg);
+        mapWorkspacePanel_->setAssetHomeLocation(
+            assetConnection->asset, *telemetry->homeLatitudeDeg, *telemetry->homeLongitudeDeg);
       } else {
-        mapWorkspacePanel_->clearAssetHomeLocation(assetConnection.asset);
+        mapWorkspacePanel_->clearAssetHomeLocation(assetConnection->asset);
       }
     }
   }
@@ -2798,42 +2757,22 @@ bool MainWindow::hasAssetConnection(const models::AssetLink& asset) const {
 }
 
 bool MainWindow::hasAssetConnection(const QString& assetId) const {
-  if (assetId.isEmpty()) {
-    return false;
-  }
-
-  const auto assetConnectionIt = std::find_if(assetConnections_.cbegin(), assetConnections_.cend(),
-                                              [&assetId](const AssetConnection& assetConnection) {
-                                                return assetConnection.asset.id == assetId;
-                                              });
-  return assetConnectionIt != assetConnections_.cend();
+  return fleetService_->find(assetId) != nullptr;
 }
 
 MainWindow::AssetConnection* MainWindow::findConnection(const models::AssetLink& asset) {
-  for (auto& assetConnection : assetConnections_) {
-    if (assetLinksMatch(assetConnection.asset, asset)) {
-      return &assetConnection;
-    }
-  }
-
-  return nullptr;
+  return fleetService_->find(asset);
 }
 
 const MainWindow::AssetConnection*
 MainWindow::findConnection(const models::AssetLink& asset) const {
-  for (const auto& assetConnection : assetConnections_) {
-    if (assetLinksMatch(assetConnection.asset, asset)) {
-      return &assetConnection;
-    }
-  }
-
-  return nullptr;
+  return fleetService_->find(asset);
 }
 
 void MainWindow::updateLinkStatus() {
   int connectedCount = 0;
-  for (const auto& assetConnection : assetConnections_) {
-    if (assetConnection.api != nullptr && assetConnection.api->isConnected()) {
+  for (const auto& assetConnection : fleetService_->assets()) {
+    if (assetConnection->api != nullptr && assetConnection->api->isConnected()) {
       ++connectedCount;
     }
   }
@@ -2857,9 +2796,7 @@ void MainWindow::updateLinkStatus() {
     return;
   }
 
-  const int trackedAssetCount = assetPanel_ != nullptr
-                                    ? static_cast<int>(assetPanel_->assets().size())
-                                    : static_cast<int>(assetConnections_.size());
+  const int trackedAssetCount = fleetService_->assetCount();
   if (connectedCount <= 0) {
     statusStrip_->setHealthState(shell::StatusStripWidget::HealthState::Offline);
     statusStrip_->setStatusMessage(trackedAssetCount <= 0 ? "No assets connected"
