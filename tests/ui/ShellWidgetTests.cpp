@@ -14,6 +14,8 @@
 #include "ui/shell/TopBarWidget.h"
 #include "ui/widgets/ActionButtonGroup.h"
 
+#include <limits>
+
 #include <QApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -117,6 +119,7 @@ private slots:
   void mainWindowSwitchesToMissionWorkspace();
   void missionSidebarShowsMissionLibraryPlaceholders();
   void missionSidebarOpensTemplateEditorAndTracksWaypoints();
+  void missionSidebarRejectsInvalidWaypointCoordinates();
   void missionSidebarKeepsSelectedWaypointWhileEditing();
   void videoWorkspaceShowsMultiStreamPlaceholders();
   void telemetryPanelShowsTelemetryPlaceholders();
@@ -980,6 +983,36 @@ void ShellWidgetTests::missionSidebarOpensTemplateEditorAndTracksWaypoints() {
 
   widget.setPlotModeEnabled(true);
   QCOMPARE(plotToggleButton->text(), QString("[ ON ] Click Map To Add Waypoints"));
+}
+
+void ShellWidgetTests::missionSidebarRejectsInvalidWaypointCoordinates() {
+  e2c::ui::panels::MissionSidebar widget;
+  widget.setMissionTemplates({makeNewTacticalRouteTemplate()});
+
+  auto* templateButton = widget.findChild<QPushButton*>("missionLibraryCard_new-tactical-route");
+  QVERIFY(templateButton != nullptr);
+  templateButton->click();
+
+  QSignalSpy draftChangedSpy(&widget, &e2c::ui::panels::MissionSidebar::draftChanged);
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const double inf = std::numeric_limits<double>::infinity();
+
+  widget.addWaypoint(nan, 74.0);
+  widget.addWaypoint(14.0, nan);
+  widget.addWaypoint(inf, 74.0);
+  widget.addWaypoint(14.0, -inf);
+  widget.addWaypoint(90.5, 74.0);
+  widget.addWaypoint(-90.5, 74.0);
+  widget.addWaypoint(14.0, 180.5);
+  widget.addWaypoint(14.0, -180.5);
+
+  QCOMPARE(widget.draft().waypoints.size(), 0);
+  QCOMPARE(draftChangedSpy.count(), 0);
+
+  widget.addWaypoint(90.0, 180.0);
+  widget.addWaypoint(-90.0, -180.0);
+  QCOMPARE(widget.draft().waypoints.size(), 2);
+  QCOMPARE(draftChangedSpy.count(), 2);
 }
 
 void ShellWidgetTests::missionSidebarKeepsSelectedWaypointWhileEditing() {
