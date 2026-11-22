@@ -35,9 +35,10 @@ QString appliedStyleName();
 ThemeTokens currentThemeTokens();
 ThemeTokens themeTokens(ThemeId theme, const QPalette& nativePalette);
 
-// The stylesheet generated from `tokens`. Dark and Day also style surfaces through the palette;
-// the stylesheet carries the token-driven state rules (tones, voice states, overlays).
-QString buildStyleSheet(const ThemeTokens& tokens);
+// The stylesheet generated from `tokens`: the token-driven state rules (tones, voice states,
+// overlays), plus surface rules such as tooltips when `styleSurfaces` (Dark and Day; System
+// leaves surfaces native). Dark and Day also colour surfaces through buildPalette().
+QString buildStyleSheet(const ThemeTokens& tokens, bool styleSurfaces);
 QPalette buildPalette(const ThemeTokens& tokens);
 
 ThemeId loadThemePreference(const QSettings& settings);

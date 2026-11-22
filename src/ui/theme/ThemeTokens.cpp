@@ -7,7 +7,9 @@ namespace e2c::ui::theme {
 
 namespace {
 
-QColor hex(const char* value) { return QColor(QString::fromLatin1(value)); }
+QColor hex(const char* value) {
+  return QColor(QString::fromLatin1(value));
+}
 
 double linearChannel(double channel) {
   return channel <= 0.04045 ? channel / 12.92 : std::pow((channel + 0.055) / 1.055, 2.4);

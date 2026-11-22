@@ -15,6 +15,7 @@
 #include "ui/shell/StatusStripWidget.h"
 #include "ui/shell/TopBarWidget.h"
 #include "ui/theme/Theme.h"
+#include "ui/theme/UiTokens.h"
 #include "ui/widgets/ActionButtonGroup.h"
 
 #include <limits>
@@ -141,6 +142,7 @@ private slots:
   void statusStripShowsShellStatus();
   void statusStripTonesHealthIndicator();
   void topBarMarksVoiceStateForTheme();
+  void commandButtonsMeetTouchTarget();
   void mainWindowThemeMenuAppliesAndSavesTheme();
   void mainWindowInitializesStatusStripFromLinkState();
   void assetRosterListsSeedAssets();
@@ -243,6 +245,21 @@ void ShellWidgetTests::topBarMarksVoiceStateForTheme() {
   topBar.setVoiceState(VoiceSessionState::Idle);
   QVERIFY(!mic->property("voiceState").isValid());
   QVERIFY(mic->styleSheet().isEmpty());
+}
+
+void ShellWidgetTests::commandButtonsMeetTouchTarget() {
+  e2c::ui::panels::SwarmPanel swarmPanel;
+  for (const char* name :
+       {"armSwarmButton", "takeoffSwarmButton", "landSwarmButton", "disarmSwarmButton",
+        "startSwarmButton", "returnSwarmButton", "stopSwarmButton", "retrySwarmHoldButton"}) {
+    auto* button = swarmPanel.findChild<QPushButton*>(name);
+    QVERIFY2(button != nullptr, name);
+    QVERIFY2(button->minimumHeight() >= e2c::ui::theme::kCommandButtonMinHeight, name);
+  }
+
+  e2c::ui::widgets::ActionButtonGroup group({{"arm", "Arm", true}}, 1);
+  QVERIFY(group.button("arm")->minimumHeight() >= e2c::ui::theme::kCommandButtonMinHeight);
+  QVERIFY(e2c::ui::theme::kCommandButtonMinHeight >= 40);
 }
 
 void ShellWidgetTests::mainWindowThemeMenuAppliesAndSavesTheme() {

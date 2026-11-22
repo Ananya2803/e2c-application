@@ -156,6 +156,10 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   connect(retryHoldButton_, &QPushButton::clicked, this,
           [this]() { emit retryHoldRequested(selectedGroupId()); });
   layout->addWidget(retryHoldButton_);
+  for (auto* commandButton : {armButton_, takeoffButton_, landButton_, disarmButton_, startButton_,
+                              returnToLaunchButton_, stopButton_, retryHoldButton_}) {
+    commandButton->setMinimumHeight(theme::kCommandButtonMinHeight);
+  }
   layout->addStretch();
   refreshSelectedGroup();
 }

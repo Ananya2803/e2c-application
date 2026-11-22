@@ -70,6 +70,13 @@ QString rgba(const QColor& color) {
       .arg(color.alpha());
 }
 
+// Black or white, whichever reads better on `fill`.
+QColor readableOn(const QColor& fill) {
+  const QColor black(Qt::black);
+  const QColor white(Qt::white);
+  return contrastRatio(black, fill) >= contrastRatio(white, fill) ? black : white;
+}
+
 QString toneRule(Tone tone, const QColor& color) {
   return QString("*[%1=\"%2\"] { color: %3; }\n")
       .arg(QString::fromLatin1(kTonePropertyName), toneName(tone), rgba(color));
@@ -120,10 +127,12 @@ QPalette buildPalette(const ThemeTokens& tokens) {
   return palette;
 }
 
-QString buildStyleSheet(const ThemeTokens& tokens) {
+QString buildStyleSheet(const ThemeTokens& tokens, bool styleSurfaces) {
   QString sheet;
-  sheet += QString("QToolTip { color: %1; background-color: %2; border: 1px solid %3; }\n")
-               .arg(rgba(tokens.textPrimary), rgba(tokens.raisedSurface), rgba(tokens.border));
+  if (styleSurfaces) {
+    sheet += QString("QToolTip { color: %1; background-color: %2; border: 1px solid %3; }\n")
+                 .arg(rgba(tokens.textPrimary), rgba(tokens.raisedSurface), rgba(tokens.border));
+  }
 
   sheet += toneRule(Tone::Nominal, tokens.statusNominal);
   sheet += toneRule(Tone::Caution, tokens.statusCaution);
@@ -133,10 +142,13 @@ QString buildStyleSheet(const ThemeTokens& tokens) {
 
   const QString micRule =
       "QToolButton#voiceMicButton[voiceState=\"%1\"] { %2; border-radius: 4px; }\n";
-  sheet += micRule.arg("recording", "background-color: " + rgba(tokens.statusCritical));
-  sheet += micRule.arg("busy", "background-color: " + rgba(tokens.statusCaution));
-  sheet += micRule.arg("confirm", "background-color: " + rgba(tokens.accent));
-  sheet += micRule.arg("executing", "background-color: " + rgba(tokens.statusNominal));
+  const auto filled = [](const QColor& fill) {
+    return QString("background-color: %1; color: %2").arg(rgba(fill), rgba(readableOn(fill)));
+  };
+  sheet += micRule.arg("recording", filled(tokens.statusCritical));
+  sheet += micRule.arg("busy", filled(tokens.statusCaution));
+  sheet += micRule.arg("confirm", filled(tokens.accent));
+  sheet += micRule.arg("executing", filled(tokens.statusNominal));
   sheet += micRule.arg("error", "border: 1px solid " + rgba(tokens.statusCritical));
 
   sheet += QString("QFrame#voiceConfirmCard { border: 1px solid %1; border-radius: 4px; }\n")
@@ -154,7 +166,8 @@ void applyTheme(ThemeId theme) {
   captureNativeLook();
   const auto& look = nativeLook();
 
-  if (theme == ThemeId::System) {
+  const bool system = theme == ThemeId::System;
+  if (system) {
     setApplicationStyle(look.styleName);
     // A default-constructed palette drops the override, so the platform palette (including its
     // own light/dark switching) applies again.
@@ -163,17 +176,22 @@ void applyTheme(ThemeId theme) {
     setApplicationStyle(QString::fromLatin1(kFusionStyleName));
     QApplication::setPalette(buildPalette(themeTokens(theme, look.palette)));
   }
-  qApp->setStyleSheet(buildStyleSheet(themeTokens(theme, look.palette)));
+  // System leaves surfaces such as tooltips native and takes its accent from the live palette.
+  const QPalette& nativePalette = system ? QApplication::palette() : look.palette;
+  qApp->setStyleSheet(buildStyleSheet(themeTokens(theme, nativePalette), !system));
   appliedTheme() = theme;
 }
 
-ThemeId currentTheme() { return appliedTheme(); }
+ThemeId currentTheme() {
+  return appliedTheme();
+}
 
-QString appliedStyleName() { return baseStyleName(); }
+QString appliedStyleName() {
+  return baseStyleName();
+}
 
 ThemeTokens currentThemeTokens() {
-  const auto& look = nativeLook();
-  return themeTokens(appliedTheme(), look.captured ? look.palette : QApplication::palette());
+  return themeTokens(appliedTheme(), QApplication::palette());
 }
 
 ThemeId loadThemePreference(const QSettings& settings) {

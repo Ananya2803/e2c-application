@@ -28,6 +28,7 @@ private slots:
   void switchingThemesRestylesOpenWidgets();
   void systemThemeRestoresNativeLook();
   void toneDrivesTokenColour();
+  void styleSheetKeepsFilledStatesReadable();
 };
 
 namespace {
@@ -212,6 +213,22 @@ void WidgetStylingTests::toneDrivesTokenColour() {
   QVERIFY(!label.property(e2c::ui::theme::kTonePropertyName).isValid());
   QCOMPARE(label.palette().color(QPalette::WindowText),
            e2c::ui::theme::darkThemeTokens().textPrimary);
+}
+
+void WidgetStylingTests::styleSheetKeepsFilledStatesReadable() {
+  const ThemeTokens day = e2c::ui::theme::dayThemeTokens();
+  const QString daySheet = e2c::ui::theme::buildStyleSheet(day, true);
+  QVERIFY(daySheet.contains(
+      QString("background-color: %1; color: #ffffff").arg(day.statusCritical.name())));
+  QVERIFY(daySheet.contains("QToolTip"));
+
+  const ThemeTokens dark = e2c::ui::theme::darkThemeTokens();
+  QVERIFY(e2c::ui::theme::buildStyleSheet(dark, true)
+              .contains(
+                  QString("background-color: %1; color: #000000").arg(dark.statusCaution.name())));
+
+  // System leaves surfaces such as tooltips to the platform.
+  QVERIFY(!e2c::ui::theme::buildStyleSheet(tokensFor(ThemeId::System), false).contains("QToolTip"));
 }
 
 QTEST_MAIN(WidgetStylingTests)
