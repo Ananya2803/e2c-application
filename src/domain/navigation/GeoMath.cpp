@@ -13,6 +13,19 @@ double radiansToDegrees(double radians) {
   return radians * 180.0 / kPi;
 }
 
+double normalizedLongitudeDegrees(double longitude) {
+  if (!std::isfinite(longitude) || (longitude >= -180.0 && longitude <= 180.0)) {
+    return longitude;
+  }
+  double wrapped = std::fmod(longitude, 360.0);
+  if (wrapped > 180.0) {
+    wrapped -= 360.0;
+  } else if (wrapped < -180.0) {
+    wrapped += 360.0;
+  }
+  return wrapped;
+}
+
 double wrappedLongitudeDeltaDegrees(double longitude, double referenceLongitude) {
   double delta = std::fmod(longitude - referenceLongitude + 540.0, 360.0) - 180.0;
   if (delta == -180.0 && longitude - referenceLongitude > 0.0) {
