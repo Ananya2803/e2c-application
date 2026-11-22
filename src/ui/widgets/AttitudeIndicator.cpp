@@ -21,6 +21,13 @@ constexpr double kAnimationSettledDeg = 0.05;
 constexpr double kPitchLadderSpanDeg = 45.0;
 constexpr double kMaximumDialSide = 340.0;
 
+std::optional<double> finiteOrNullopt(std::optional<double> value) {
+  if (value.has_value() && !std::isfinite(*value)) {
+    return std::nullopt;
+  }
+  return value;
+}
+
 const QColor kBezelFill(13, 17, 23);
 const QColor kBezelEdge(58, 66, 78);
 const QColor kCompassBand(22, 27, 34);
@@ -361,9 +368,9 @@ void AttitudeIndicator::setAttitude(std::optional<double> rollDeg, std::optional
                                     std::optional<double> yawDeg) {
   const bool hadAttitude = hasAttitude();
 
-  rollDeg_ = rollDeg;
-  pitchDeg_ = pitchDeg;
-  yawDeg_ = yawDeg;
+  rollDeg_ = finiteOrNullopt(rollDeg);
+  pitchDeg_ = finiteOrNullopt(pitchDeg);
+  yawDeg_ = finiteOrNullopt(yawDeg);
 
   startAnimation(!hadAttitude);
 }
