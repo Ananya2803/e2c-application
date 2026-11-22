@@ -28,18 +28,6 @@ namespace {
 
 constexpr int kMinimumFeedCardWidth = 420;
 
-QFont makeScaledFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta, bool bold) {
-  font.setBold(bold);
-
-  if (font.pointSizeF() > 0.0) {
-    font.setPointSizeF(font.pointSizeF() + pointSizeDelta);
-  } else if (font.pixelSize() > 0) {
-    font.setPixelSize(font.pixelSize() + pixelSizeDelta);
-  }
-
-  return font;
-}
-
 struct FeedCardData {
   QString id;
   QString title;
@@ -63,11 +51,11 @@ QFrame* makeFeedCard(const FeedCardData& feed, QWidget* parent) {
   headerRow->setSpacing(theme::kPanelContentSpacing);
 
   auto* titleLabel = new QLabel(feed.title, card);
-  titleLabel->setFont(makeScaledFont(titleLabel->font(), 1.0, 1, true));
+  titleLabel->setFont(helpers::makeScaledBoldFont(titleLabel->font(), 1.0, 1));
   titleLabel->setWordWrap(true);
 
   auto* statusLabel = new QLabel("OFFLINE", card);
-  statusLabel->setFont(makeScaledFont(statusLabel->font(), 0.0, 0, true));
+  statusLabel->setFont(helpers::makeScaledBoldFont(statusLabel->font(), 0.0, 0));
   statusLabel->setAlignment(Qt::AlignTop | Qt::AlignRight);
 
   headerRow->addWidget(titleLabel, 1);

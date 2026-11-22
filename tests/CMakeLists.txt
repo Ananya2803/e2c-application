@@ -23,6 +23,7 @@ set(E2C_TEST_SOURCES
     ui/VideoFeedSurfaceTests.cpp
     ui/VideoWorkspacePanelTests.cpp
     ui/VoiceAssistantPanelTests.cpp
+    ui/WidgetStylingTests.cpp
 )
 
 foreach(test_source IN LISTS E2C_TEST_SOURCES)

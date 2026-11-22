@@ -8,8 +8,6 @@
 
 namespace e2c::ui::helpers {
 
-namespace {
-
 QFont makeScaledBoldFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta) {
   font.setBold(true);
 
@@ -21,8 +19,6 @@ QFont makeScaledBoldFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta) {
 
   return font;
 }
-
-} // namespace
 
 QLabel* makeSectionHeading(const QString& text, QWidget* parent) {
   auto* label = new QLabel(text, parent);
