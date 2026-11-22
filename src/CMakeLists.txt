@@ -81,6 +81,7 @@ set(E2C_LIBRARY_HEADERS
     ui/dialogs/CreateSwarmDialog.h
     ui/dialogs/VoiceSettingsDialog.h
     ui/helpers/AssetDisplay.h
+    ui/helpers/GotoTargetSelection.h
     ui/helpers/WidgetStyling.h
     ui/icons/AppIcon.h
     ui/main_window/InitialWindowGeometry.h

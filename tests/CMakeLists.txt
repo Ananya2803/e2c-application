@@ -9,6 +9,7 @@ set(E2C_TEST_SOURCES
     unit/OllamaMessageCodecTests.cpp
     unit/MapLoadRetryPolicyTests.cpp
     unit/TelemetryUtilsTests.cpp
+    unit/GotoTargetSelectionTests.cpp
     unit/TelemetryNavigationTests.cpp
     unit/GrpcEndpointTests.cpp
     unit/VoiceCommandDispatcherTests.cpp
