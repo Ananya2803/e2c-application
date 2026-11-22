@@ -111,6 +111,8 @@ private slots:
   void systemPromptListsAssetsAndSelection();
   void llmErrorFailsSession();
   void pttFlowTranscribesThenRunsSession();
+  void pttTranscriptSnapsMisheardCallsign();
+  void typedCommandIsNotSnapped();
   void unattendedConfirmationTimesOut();
 };
 
@@ -280,6 +282,31 @@ void VoiceControllerTests::pttFlowTranscribesThenRunsSession() {
   QCOMPARE(transcriptSpy.first().first().toString(), QString("hold position"));
   QCOMPARE(fixture.uavApi.lastCommand, QString("setHoldMode"));
   QVERIFY(fixture.controller->state() == VoiceSessionState::Idle);
+}
+
+void VoiceControllerTests::pttTranscriptSnapsMisheardCallsign() {
+  ControllerFixture fixture;
+  fixture.transcriber.nextResult = {true, "Falcon won, hold position.", {}};
+  fixture.llm.scriptedResponses = {textResponse("Holding.")};
+  QSignalSpy transcriptSpy(&*fixture.controller, &VoiceCommandController::transcriptReady);
+
+  fixture.controller->beginPttSession();
+  fixture.controller->finishPttSession(std::vector<float>(16000, 0.1F));
+
+  QCOMPARE(transcriptSpy.count(), 1);
+  QCOMPARE(transcriptSpy.first().first().toString(), QString("FALCON-1, hold position."));
+  QCOMPARE(fixture.llm.receivedConversations.first().last().content,
+           QString("FALCON-1, hold position."));
+}
+
+void VoiceControllerTests::typedCommandIsNotSnapped() {
+  ControllerFixture fixture;
+  fixture.llm.scriptedResponses = {textResponse("Which vehicle?")};
+  QSignalSpy transcriptSpy(&*fixture.controller, &VoiceCommandController::transcriptReady);
+
+  fixture.controller->submitTextCommand("falcon won, hold position");
+
+  QCOMPARE(transcriptSpy.first().first().toString(), QString("falcon won, hold position"));
 }
 
 void VoiceControllerTests::unattendedConfirmationTimesOut() {

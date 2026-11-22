@@ -13,7 +13,8 @@ namespace e2c::infrastructure::voice {
 
 // Push-to-talk microphone capture. Prefers 16 kHz mono float (whisper's input format); when
 // the device refuses that, captures at the device's native rate/channels and downmixes plus
-// linearly resamples in stop(). Capture is capped at ~30 s.
+// band-limited resamples in stop(), which also conditions the clip (AudioConditioning.h).
+// Capture is capped at ~30 s.
 class MicrophoneCapture : public QObject {
   Q_OBJECT
 

@@ -1,5 +1,7 @@
 #include "application/voice/VoiceCommandController.h"
 
+#include "application/voice/TranscriptCorrection.h"
+
 #include <QJsonArray>
 #include <QStringList>
 
@@ -104,7 +106,8 @@ void VoiceCommandController::finishPttSession(std::vector<float> pcm16kMono) {
           failSession("Didn't catch that — no speech recognized.");
           return;
         }
-        startSession(utterance);
+        // Speech only: a typed command already spells the callsign the operator meant.
+        startSession(snapCallsigns(utterance, knownCallsigns()));
       });
 }
 
@@ -280,6 +283,14 @@ void VoiceCommandController::finishToolRound() {
 void VoiceCommandController::failSession(const QString& error) {
   emit sessionFailed(error);
   setState(VoiceSessionState::Error);
+}
+
+QStringList VoiceCommandController::knownCallsigns() const {
+  QStringList callsigns;
+  for (const auto& asset : assets_.listAssets()) {
+    callsigns.append(asset.callsign);
+  }
+  return callsigns;
 }
 
 QSet<QString> VoiceCommandController::connectedActionIds() const {
