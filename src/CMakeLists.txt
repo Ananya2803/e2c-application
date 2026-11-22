@@ -11,6 +11,7 @@ set(E2C_LIBRARY_SOURCES
     application/vehicle/TelemetryNavigation.cpp
     application/vehicle/VehicleCommandSupport.cpp
     application/voice/VoiceCommandController.cpp
+    application/voice/TranscriptCorrection.cpp
     application/voice/VoiceCommandDispatcher.cpp
     application/voice/VoiceSettings.cpp
     application/voice/VoiceToolCatalog.cpp
@@ -19,9 +20,11 @@ set(E2C_LIBRARY_SOURCES
     domain/navigation/GeoMath.cpp
     domain/swarm/Boids.cpp
     infrastructure/vehicle/QGrpcVehicleCommandApi.cpp
+    infrastructure/voice/AudioConditioning.cpp
     infrastructure/voice/MicrophoneCapture.cpp
     infrastructure/voice/OllamaChatClient.cpp
     infrastructure/voice/OllamaMessageCodec.cpp
+    infrastructure/voice/TranscriptFilters.cpp
     infrastructure/vehicle/RawTelemetryDecoder.cpp
     infrastructure/vehicle/TelemetryUtils.cpp
     ui/dialogs/AddAssetDialog.cpp
@@ -59,6 +62,7 @@ set(E2C_LIBRARY_HEADERS
     application/voice/AssetDirectory.h
     application/voice/LlmToolClient.h
     application/voice/SpeechTranscriber.h
+    application/voice/TranscriptCorrection.h
     application/voice/VoiceCommandController.h
     application/voice/VoiceCommandDispatcher.h
     application/voice/VoiceSettings.h
@@ -74,9 +78,11 @@ set(E2C_LIBRARY_HEADERS
     infrastructure/platform/DockerPlatformRuntime.h
     infrastructure/vehicle/RawTelemetryDecoder.h
     infrastructure/vehicle/TelemetryUtils.h
+    infrastructure/voice/AudioConditioning.h
     infrastructure/voice/MicrophoneCapture.h
     infrastructure/voice/OllamaChatClient.h
     infrastructure/voice/OllamaMessageCodec.h
+    infrastructure/voice/TranscriptFilters.h
     ui/dialogs/AddAssetDialog.h
     ui/dialogs/CreateSwarmDialog.h
     ui/dialogs/VoiceSettingsDialog.h

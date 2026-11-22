@@ -1,6 +1,7 @@
 #include "ui/main_window/MainWindow.h"
 
 #include "application/voice/SpeechTranscriber.h"
+#include "application/voice/TranscriptCorrection.h"
 #include "application/voice/VoiceCommandController.h"
 #include "application/voice/VoiceCommandDispatcher.h"
 #include "application/voice/VoiceSettings.h"
@@ -573,11 +574,7 @@ void MainWindow::setupVoiceAssistant() {
     for (const auto& connection : assetConnections_) {
       callsigns << connection.asset.callsign;
     }
-    speechTranscriber_->setInitialPrompt(
-        QString("Ground control station voice commands. Vehicles: %1. Commands: arm, disarm, "
-                "take off to twenty meters, land, return home, hold position, go to location, "
-                "start mission, pause mission, resume mission, vehicle status.")
-            .arg(callsigns.isEmpty() ? QString("none") : callsigns.join(", ")));
+    speechTranscriber_->setInitialPrompt(application::voice::buildTranscriptionPrompt(callsigns));
     voiceDock_->show();
     voiceController_->beginPttSession();
     microphoneCapture_->start(voiceSettings_->inputDeviceId());

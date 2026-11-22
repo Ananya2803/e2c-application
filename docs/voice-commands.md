@@ -35,6 +35,21 @@ work.
   `base.en` is much faster: `./scripts/setup-whisper.sh --model base.en`.
 - Ollama can run on a more powerful machine; point E2C at its URL.
 
+## Recognition accuracy
+
+- Before transcription, the clip is resampled to 16 kHz with an anti-aliasing filter. A high-pass
+  filter then removes DC offset and rumble, and the silence before and after the speech is
+  trimmed. A push-to-talk key click does not count as speech.
+- whisper decodes with beam search. Its prompt is a set of example commands that use the
+  connected callsigns, so callsigns come out with the right spelling and numbers come out as
+  digits.
+- Common whisper hallucinations are dropped: "Thank you.", `[BLANK_AUDIO]`, a phrase repeated in
+  a loop, and the prompt read back.
+- Misheard callsigns are corrected to the nearest connected callsign before the LLM sees them.
+  For example, "Falcon won" and "falcon one" both become `FALCON-1`. Typed commands are left
+  as typed.
+- Use the playback button in the Voice Assistant panel to hear what the microphone captured.
+
 ## Settings
 
 The gear icon in the Voice Assistant panel sets the Ollama URL and model, the push-to-talk key,

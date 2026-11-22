@@ -9,6 +9,7 @@
 
 #include <QObject>
 #include <QString>
+#include <QStringList>
 #include <QTimer>
 #include <QVector>
 
@@ -75,6 +76,7 @@ private:
   void failSession(const QString& error);
   QString buildSystemPrompt() const;
   QSet<QString> connectedActionIds() const;
+  QStringList knownCallsigns() const;
 
   SpeechTranscriber& transcriber_;
   LlmToolClient& llm_;

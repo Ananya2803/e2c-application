@@ -6,6 +6,9 @@ set(E2C_TEST_SOURCES
     unit/SwarmControllerTests.cpp
     unit/RawTelemetryDecoderTests.cpp
     unit/MicrophoneCaptureTests.cpp
+    unit/AudioConditioningTests.cpp
+    unit/TranscriptCorrectionTests.cpp
+    unit/TranscriptFiltersTests.cpp
     unit/PlatformRuntimeTests.cpp
     unit/OllamaMessageCodecTests.cpp
     unit/MapLoadRetryPolicyTests.cpp

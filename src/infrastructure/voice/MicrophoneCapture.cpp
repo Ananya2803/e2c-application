@@ -1,5 +1,7 @@
 #include "infrastructure/voice/MicrophoneCapture.h"
 
+#include "infrastructure/voice/AudioConditioning.h"
+
 #include <QAudioDevice>
 #include <QAudioSource>
 #include <QDataStream>
@@ -15,7 +17,7 @@ namespace e2c::infrastructure::voice {
 
 namespace {
 
-constexpr int kTargetSampleRate = 16000;
+constexpr int kTargetSampleRate = kWhisperSampleRate;
 constexpr int kMaxCaptureSeconds = 30;
 
 QAudioDevice inputDeviceForId(const QString& preferredDeviceId) {
@@ -40,28 +42,6 @@ QAudioFormat pickCaptureFormat(const QAudioDevice& device) {
     }
   }
   return device.preferredFormat();
-}
-
-std::vector<float> resampleLinear(const std::vector<float>& input, int inputRate, int outputRate) {
-  if (input.empty() || inputRate == outputRate) {
-    return input;
-  }
-  const double ratio = static_cast<double>(inputRate) / outputRate;
-  const auto outputSize = static_cast<std::size_t>(static_cast<double>(input.size()) / ratio);
-  std::vector<float> output;
-  output.reserve(outputSize);
-  for (std::size_t i = 0; i < outputSize; ++i) {
-    const double sourcePosition = static_cast<double>(i) * ratio;
-    const auto index = static_cast<std::size_t>(sourcePosition);
-    if (index + 1 >= input.size()) {
-      output.push_back(input.back());
-      break;
-    }
-    const double fraction = sourcePosition - static_cast<double>(index);
-    output.push_back(
-        static_cast<float>((1.0 - fraction) * input[index] + fraction * input[index + 1]));
-  }
-  return output;
 }
 
 } // namespace
@@ -113,24 +93,24 @@ std::vector<float> MicrophoneCapture::stop() {
   delete source_;
   source_ = nullptr;
 
-  std::vector<float> samples =
-      resampleLinear(monoSamples_, captureFormat_.sampleRate(), kTargetSampleRate);
+  std::vector<float> samples = resampleTo16kHz(monoSamples_, captureFormat_.sampleRate());
   monoSamples_.clear();
   lastCapture_ = samples;
   emit levelChanged(0.0F);
 
-  // Whisper hallucinates on near-silence, so gate clips with no usable speech energy and
-  // normalize quiet-but-real speech to a healthy level before transcription.
-  double sumSquares = 0.0;
+  // Remove DC offset and low-frequency rumble before gating: a mic with a DC bias would
+  // otherwise pass the energy gate on pure silence.
+  applyHighPass(samples, kTargetSampleRate);
+
+  // Whisper hallucinates on near-silence, so gate clips with no usable speech energy, cut the
+  // dead air around the speech, and normalize quiet-but-real speech to a healthy level.
+  if (rootMeanSquare(samples) < 0.0015) { // ~-56 dBFS: background hum, not speech
+    return {};
+  }
+  samples = trimSilence(samples, kTargetSampleRate);
   float peak = 0.0F;
   for (const float sample : samples) {
-    sumSquares += static_cast<double>(sample) * sample;
     peak = std::max(peak, std::fabs(sample));
-  }
-  const double rms =
-      samples.empty() ? 0.0 : std::sqrt(sumSquares / static_cast<double>(samples.size()));
-  if (rms < 0.0015) { // ~-56 dBFS: background hum, not speech
-    return {};
   }
   if (peak > 0.0F && peak < 0.9F) {
     const float gain = std::min(0.9F / peak, 10.0F);

@@ -1,5 +1,7 @@
 #include "infrastructure/voice/WhisperTranscriber.h"
 
+#include "infrastructure/voice/TranscriptFilters.h"
+
 #include <QFileInfo>
 #include <QMetaObject>
 #include <QObject>
@@ -140,7 +142,11 @@ TranscriptionResult WhisperTranscriber::runTranscription(const std::vector<float
     paddedPcm.resize(16000 * 11 / 10, 0.0F);
   }
 
-  whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+  // Beam search over a short command clip costs little extra (the decoder is tiny next to the
+  // encoder, especially for the turbo models) and is markedly more robust than greedy decoding
+  // on rare words such as callsigns and on accented speech.
+  whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_BEAM_SEARCH);
+  params.beam_search.beam_size = 5;
   params.language = "en";
   params.translate = false;
   params.no_timestamps = true;
@@ -186,7 +192,7 @@ TranscriptionResult WhisperTranscriber::runTranscription(const std::vector<float
     }
     text += segment;
   }
-  return {true, text.trimmed(), {}};
+  return {true, cleanWhisperTranscript(text, QString::fromStdString(initialPrompt)), {}};
 }
 
 } // namespace e2c::infrastructure::voice
