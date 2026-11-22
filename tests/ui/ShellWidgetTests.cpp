@@ -108,14 +108,15 @@ e2c::ui::panels::MissionLibraryEntry makeNewTacticalRouteTemplate() {
 }
 
 // Clicks the dialog's Connect button and closes any warning box accept() raises. Returns the
-// warning's title and text, or an empty string when no warning was shown.
+// warning's text, or an empty string when no warning was shown. The title is not captured:
+// QMessageBox ignores window titles on macOS, so assertions must key off the message text.
 QString clickConnectAndCaptureWarning(QDialogButtonBox* buttonBox) {
   QString warning;
   QTimer closer;
   closer.setInterval(10);
   QObject::connect(&closer, &QTimer::timeout, [&warning]() {
     if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
-      warning = box->windowTitle() + "\n" + box->text();
+      warning = box->text();
       box->close();
     }
   });
@@ -801,8 +802,8 @@ void ShellWidgetTests::addAssetDialogDoesNotOfferUnsupportedUuv() {
   for (const QString& link : {QString("TCP"), QString("UDP"), QString("Serial")}) {
     linkType->setCurrentText(link);
     const QString warning = clickConnectAndCaptureWarning(buttonBox);
-    QVERIFY2(warning.startsWith("Unsupported Asset Type"), qPrintable(link + ": " + warning));
-    QVERIFY(warning.contains("UUV assets have no vehicle command backend"));
+    QVERIFY2(warning.startsWith("UUV assets have no vehicle command backend"),
+             qPrintable(link + ": " + warning));
     QCOMPARE(dialog.result(), int(QDialog::Rejected));
   }
 }
@@ -877,8 +878,7 @@ void ShellWidgetTests::addAssetDialogRejectsManagedServerForAssetTypeWithoutComm
   QVERIFY(buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
 
   const QString warning = clickConnectAndCaptureWarning(buttonBox);
-  QVERIFY2(warning.startsWith("Unsupported Asset Type"), qPrintable(warning));
-  QVERIFY(warning.contains("UUV assets have no vehicle command backend"));
+  QVERIFY2(warning.startsWith("UUV assets have no vehicle command backend"), qPrintable(warning));
   QVERIFY(warning.contains("Supported asset types: UAV, USV."));
   QCOMPARE(dialog.result(), int(QDialog::Rejected));
 }
