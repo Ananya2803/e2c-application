@@ -7,9 +7,11 @@
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QWebChannel>
 #include <QWebEngineSettings>
 #include <QString>
+#include <QTimer>
 
 namespace e2c::ui::widgets {
 
@@ -1069,6 +1071,9 @@ QString buildMapHtml(double latitude, double longitude) {
           mapWidgetBridge = channel.objects.mapWidgetBridge ?? null;
         });
       }
+
+      // Set only if every statement above ran, so a failed Leaflet fetch is detectable.
+      window.e2cMapReady = true;
     </script>
   </body>
 </html>
@@ -1088,16 +1093,32 @@ MapWidget::MapWidget(QWidget* parent)
   webChannel_->registerObject(QStringLiteral("mapWidgetBridge"), this);
   page()->setWebChannel(webChannel_);
 
+  // Child of this widget, so a pending retry can never fire after destruction. Single-shot, so at
+  // most one retry is pending at a time.
+  retryTimer_ = new QTimer(this);
+  retryTimer_->setSingleShot(true);
+  connect(retryTimer_, &QTimer::timeout, this, [this]() { initializeMap(); });
+
   connect(this, &QWebEngineView::loadFinished, this, [this](bool ok) {
-    mapReady_ = ok;
-    if (ok) {
-      syncActiveAsset();
-      syncAllAssetLocations();
-      syncAllReferenceMarkers();
-      syncMissionDraftWaypoints();
-      syncActiveMissionWaypoints();
-      syncPlotModeEnabled();
+    mapReady_ = false;
+    if (!ok) {
+      scheduleReloadRetry();
+      return;
     }
+    // loadFinished only reflects the main frame; a failed Leaflet fetch still reports ok.
+    // Confirm the page script actually finished initialising before treating the map as ready.
+    QPointer<MapWidget> self(this);
+    page()->runJavaScript(QStringLiteral("window.e2cMapReady === true"),
+                          [self](const QVariant& result) {
+                            if (!self) {
+                              return;
+                            }
+                            if (!result.toBool()) {
+                              self->scheduleReloadRetry();
+                              return;
+                            }
+                            self->onMapInitialized();
+                          });
   });
 
   initializeMap();
@@ -1427,6 +1448,31 @@ void MapWidget::onGotoTargetCleared(const QString& assetId) {
 void MapWidget::onPlotModeChanged(bool enabled) {
   plotModeEnabled_ = enabled;
   emit plotModeChanged(enabled);
+}
+
+void MapWidget::onMapInitialized() {
+  mapReady_ = true;
+  retryTimer_->stop();
+  if (retryPolicy_.attempts() > 0) {
+    qInfo() << "MapWidget map page loaded after" << retryPolicy_.attempts() << "retries";
+  }
+  retryPolicy_.reset();
+  syncActiveAsset();
+  syncAllAssetLocations();
+  syncAllReferenceMarkers();
+  syncMissionDraftWaypoints();
+  syncActiveMissionWaypoints();
+  syncPlotModeEnabled();
+}
+
+void MapWidget::scheduleReloadRetry() {
+  if (retryTimer_->isActive()) {
+    return;
+  }
+  const int delayMs = retryPolicy_.nextDelayMs();
+  qWarning() << "MapWidget map page failed to load or initialise; retrying in" << delayMs
+             << "ms (attempt" << retryPolicy_.attempts() << ")";
+  retryTimer_->start(delayMs);
 }
 
 bool MapWidget::runMapScript(const QString& script) {
