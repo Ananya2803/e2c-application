@@ -1,5 +1,6 @@
 #include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
 
+#include "application/vehicle/VehicleCommandSupport.h"
 #include "command.grpc.pb.h"
 #include "e2c/gcs/asset/uav/common/command_client.grpc.qpb.h"
 #include "infrastructure/vehicle/RawTelemetryDecoder.h"
@@ -156,11 +157,6 @@ bool shouldUseNativeGrpcBackend(const QUrl& endpoint) {
 
 bool isUsvAssetType(const QString& assetTypeId) {
   return assetTypeId.trimmed().compare(QStringLiteral("usv"), Qt::CaseInsensitive) == 0;
-}
-
-bool isUavAssetType(const QString& assetTypeId) {
-  return assetTypeId.trimmed().isEmpty() ||
-         assetTypeId.trimmed().compare(QStringLiteral("uav"), Qt::CaseInsensitive) == 0;
 }
 
 QString nativeGrpcTarget(const QUrl& endpoint) {
@@ -1056,7 +1052,7 @@ bool QGrpcVehicleCommandApi::usesUsvProto() const {
 }
 
 bool QGrpcVehicleCommandApi::usesSupportedProto() const {
-  return usesUsvProto() || isUavAssetType(assetTypeId_);
+  return application::vehicle::hasVehicleCommandBackend(assetTypeId_);
 }
 
 void QGrpcVehicleCommandApi::clearPendingHandshake() {
