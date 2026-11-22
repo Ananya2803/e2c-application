@@ -16,6 +16,8 @@
 #include <QTimeZone>
 #include <QVBoxLayout>
 
+#include <cmath>
+
 namespace e2c::ui::panels {
 
 namespace {
@@ -142,6 +144,9 @@ void addWrappingTelemetryDetailRow(QGridLayout* layout, int row, const QString& 
 }
 
 QString formatDecimal(double value, int decimals, const QString& suffix = QString()) {
+  if (!std::isfinite(value)) {
+    return "--";
+  }
   return QString("%1%2").arg(value, 0, 'f', decimals).arg(suffix);
 }
 
@@ -439,20 +444,20 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
   refreshAttitudeIndicator(telemetry);
 
   if (speedValueLabel_ != nullptr && telemetry.groundSpeedMetersPerSecond.has_value()) {
-    speedValueLabel_->setText(QString::number(*telemetry.groundSpeedMetersPerSecond, 'f', 2));
+    speedValueLabel_->setText(formatDecimal(*telemetry.groundSpeedMetersPerSecond, 2));
   }
   if (altitudeValueLabel_ != nullptr) {
     if (telemetry.relativeAltitudeMeters.has_value()) {
-      altitudeValueLabel_->setText(QString::number(*telemetry.relativeAltitudeMeters, 'f', 2));
+      altitudeValueLabel_->setText(formatDecimal(*telemetry.relativeAltitudeMeters, 2));
     } else if (telemetry.absoluteAltitudeMeters.has_value()) {
-      altitudeValueLabel_->setText(QString::number(*telemetry.absoluteAltitudeMeters, 'f', 2));
+      altitudeValueLabel_->setText(formatDecimal(*telemetry.absoluteAltitudeMeters, 2));
     }
   }
   if (pitchValueLabel_ != nullptr && telemetry.pitchDeg.has_value()) {
-    pitchValueLabel_->setText(QString::number(*telemetry.pitchDeg, 'f', 2));
+    pitchValueLabel_->setText(formatDecimal(*telemetry.pitchDeg, 2));
   }
   if (rollValueLabel_ != nullptr && telemetry.rollDeg.has_value()) {
-    rollValueLabel_->setText(QString::number(*telemetry.rollDeg, 'f', 2));
+    rollValueLabel_->setText(formatDecimal(*telemetry.rollDeg, 2));
   }
 
   if (latitudeValueLabel_ != nullptr && telemetry.latitudeDeg.has_value()) {

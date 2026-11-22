@@ -5,6 +5,7 @@
 #include <QLabel>
 #include <QtTest/QtTest>
 
+#include <limits>
 #include <utility>
 
 using e2c::application::vehicle::TelemetrySnapshot;
@@ -73,6 +74,7 @@ class AttitudeIndicatorTests : public QObject {
 private slots:
   void startsWithoutAttitude();
   void storesAndClearsAttitude();
+  void ignoresNonFiniteAttitude();
   void levelAttitudePaintsSkyOverGround();
   void nosePitchedUpFillsTheBallWithSky();
   void rolledRightShowsMoreGroundOnTheRight();
@@ -110,6 +112,29 @@ void AttitudeIndicatorTests::storesAndClearsAttitude() {
 
   indicator.clearAttitude();
   QVERIFY(!indicator.hasAttitude());
+}
+
+void AttitudeIndicatorTests::ignoresNonFiniteAttitude() {
+  AttitudeIndicator indicator;
+
+  indicator.setAttitude(std::numeric_limits<double>::quiet_NaN(),
+                        std::numeric_limits<double>::infinity(),
+                        std::numeric_limits<double>::quiet_NaN());
+  QVERIFY(!indicator.hasAttitude());
+  QVERIFY(!indicator.rollDeg().has_value());
+  QVERIFY(!indicator.pitchDeg().has_value());
+  QVERIFY(!indicator.yawDeg().has_value());
+
+  indicator.setAttitude(0.0, 0.0, 90.0);
+  QVERIFY(indicator.hasAttitude());
+  QCOMPARE(*indicator.rollDeg(), 0.0);
+  QCOMPARE(*indicator.pitchDeg(), 0.0);
+  QCOMPARE(*indicator.yawDeg(), 90.0);
+
+  // A NaN sample must not poison the eased display angles for later samples.
+  const QImage rendered = renderIndicator(indicator);
+  QVERIFY(countPixels(rendered, isSkyPixel) > 1000);
+  QVERIFY(countPixels(rendered, isGroundPixel) > 1000);
 }
 
 void AttitudeIndicatorTests::levelAttitudePaintsSkyOverGround() {

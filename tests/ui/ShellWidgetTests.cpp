@@ -34,6 +34,8 @@
 #include <QTimer>
 #include <QtTest/QtTest>
 
+#include <limits>
+
 namespace {
 
 std::vector<e2c::ui::models::AssetLink> buildDefaultAssets() {
@@ -122,6 +124,7 @@ private slots:
   void telemetryPanelShowsTelemetryPlaceholders();
   void telemetryPanelShowsSelectedAssetVideoFeedControls();
   void telemetryPanelDisplaysLiveTelemetryValues();
+  void telemetryPanelShowsPlaceholderForNonFiniteValues();
   void rightSidebarShowsControlAndTelemetryTabs();
   void swarmPanelDisplaysGroupAndSafeControls();
   void swarmPanelPreservesFocusedConfigurationEdits();
@@ -1122,6 +1125,32 @@ void ShellWidgetTests::telemetryPanelShowsSelectedAssetVideoFeedControls() {
   QCOMPARE(configureVideoButton->text(), QString("Update Video Feed"));
   QVERIFY(texts.contains("CAMERA FEED | UAV-VARUNA"));
   QVERIFY(texts.contains("Source: srt://relay.example.com:9000?streamid=uav-varuna"));
+}
+
+void ShellWidgetTests::telemetryPanelShowsPlaceholderForNonFiniteValues() {
+  e2c::ui::panels::TelemetryPanel widget;
+  e2c::application::vehicle::TelemetrySnapshot telemetry;
+  telemetry.relativeAltitudeMeters = std::numeric_limits<double>::quiet_NaN();
+  telemetry.airspeedMetersPerSecond = std::numeric_limits<double>::infinity();
+  telemetry.groundSpeedMetersPerSecond = std::numeric_limits<double>::quiet_NaN();
+  telemetry.voltageVolts = -std::numeric_limits<double>::infinity();
+  telemetry.headingDeg = 90.0;
+
+  widget.setTelemetry(telemetry);
+
+  const auto textOf = [&widget](const char* name) {
+    auto* label = widget.findChild<QLabel*>(name);
+    return label != nullptr ? label->text() : QString("<missing>");
+  };
+
+  QCOMPARE(textOf("telemetryRelativeAltitudeValue"), QString("--"));
+  QCOMPARE(textOf("telemetryAirspeedValue"), QString("--"));
+  QCOMPARE(textOf("telemetryVoltageValue"), QString("--"));
+  QCOMPARE(textOf("telemetryHeadingValue"), QString("90.00 deg"));
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    QVERIFY2(!label->text().contains("nan", Qt::CaseInsensitive), qPrintable(label->text()));
+    QVERIFY2(!label->text().contains("inf", Qt::CaseInsensitive), qPrintable(label->text()));
+  }
 }
 
 void ShellWidgetTests::telemetryPanelDisplaysLiveTelemetryValues() {
