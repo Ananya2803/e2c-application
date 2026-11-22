@@ -1,26 +1,25 @@
 #include "ui/panels/AssetRosterPanel.h"
 
-#include "ui/helpers/AssetDisplay.h"
+#include "domain/assets/AssetTypes.h"
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/models/FleetListModel.h"
 #include "ui/theme/UiTokens.h"
 
 #include <QtGlobal>
 #include <QEvent>
-#include <QListWidgetItem>
+#include <QItemSelectionModel>
 #include <QMouseEvent>
 #include <QSignalBlocker>
 #include <QString>
 #include <QGroupBox>
 #include <QHBoxLayout>
 #include <QLabel>
-#include <QListWidget>
+#include <QListView>
 #include <QPushButton>
 #include <QTabBar>
 #include <QVBoxLayout>
-#include <QUuid>
 
 #include <algorithm>
-#include <utility>
 
 namespace e2c::ui::panels {
 
@@ -55,25 +54,15 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   }
 
   connect(filterTabs_, &QTabBar::currentChanged, this,
-          [this](int index) { refreshAssetList(filterTabs_->tabData(index).toString()); });
+          [this](int index) { applyFilter(filterTabs_->tabData(index).toString()); });
   rosterLayout->addWidget(filterTabs_);
 
-  assetList_ = new QListWidget(rosterBox);
+  assetList_ = new QListView(rosterBox);
   assetList_->setObjectName("assetRosterList");
+  assetList_->setSelectionMode(QAbstractItemView::SingleSelection);
+  assetList_->setEditTriggers(QAbstractItemView::NoEditTriggers);
+  assetList_->setUniformItemSizes(true);
   assetList_->viewport()->installEventFilter(this);
-  connect(assetList_, &QListWidget::itemSelectionChanged, this, [this]() {
-    if (assetList_ == nullptr) {
-      return;
-    }
-
-    const auto selectedItems = assetList_->selectedItems();
-    if (selectedItems.isEmpty()) {
-      clearSelectedAssetIndex();
-      return;
-    }
-
-    setSelectedAssetIndex(selectedItems.constFirst()->data(Qt::UserRole).toInt());
-  });
   rosterLayout->addWidget(assetList_, 1);
 
   emptyStateLabel_ = new QLabel("No assets connected yet. Add one to get started.", rosterBox);
@@ -126,126 +115,71 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   layout->addLayout(actionLayout);
 
   filterTabs_->setCurrentIndex(0);
-  refreshAssetList();
+  updateEmptyState();
   updateActionButtonState();
 }
 
-void AssetRosterPanel::setAssets(std::vector<models::AssetLink> assets) {
-  assets_ = std::move(assets);
-  selectedAssetIndex_ = assets_.empty() ? -1 : 0;
-  refreshAssetList(currentFilterAssetTypeId_);
+void AssetRosterPanel::setFleetModel(models::FleetListModel* model,
+                                     QItemSelectionModel* selectionModel) {
+  if (model_ != nullptr) {
+    disconnect(model_, nullptr, this, nullptr);
+  }
+  if (selectionModel_ != nullptr) {
+    disconnect(selectionModel_, nullptr, this, nullptr);
+  }
+
+  model_ = model;
+  selectionModel_ = selectionModel;
+  notifiedAssetId_.clear();
+  removedSelectedRow_ = -1;
+  pressedRow_ = -1;
+  if (assetList_ == nullptr) {
+    return;
+  }
+
+  assetList_->setModel(model);
+  if (model == nullptr || selectionModel == nullptr) {
+    updateEmptyState();
+    updateActionButtonState();
+    return;
+  }
+  Q_ASSERT(selectionModel->model() == model);
+  assetList_->setSelectionModel(selectionModel);
+
+  connect(selectionModel, &QItemSelectionModel::selectionChanged, this,
+          &AssetRosterPanel::handleSelectionChanged);
+  connect(model, &QAbstractItemModel::rowsInserted, this,
+          [this](const QModelIndex&, int first, int) { handleRowsInserted(first); });
+  connect(
+      model, &QAbstractItemModel::rowsAboutToBeRemoved, this,
+      [this](const QModelIndex&, int first, int last) { handleRowsAboutToBeRemoved(first, last); });
+  connect(model, &QAbstractItemModel::rowsRemoved, this, &AssetRosterPanel::handleRowsRemoved);
+  connect(
+      model, &QAbstractItemModel::dataChanged, this,
+      [this](const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles) {
+        handleDataChanged(topLeft.row(), bottomRight.row(), roles);
+      });
+  connect(model, &QAbstractItemModel::modelReset, this, [this]() {
+    applyFilter(currentFilterAssetTypeId_);
+    emit assetCountChanged(model_->rowCount());
+    handleSelectionChanged();
+  });
+
+  applyFilter(currentFilterAssetTypeId_);
+  if (const auto asset = selectedAsset(); asset.has_value()) {
+    notifiedAssetId_ = asset->id;
+  }
   updateActionButtonState();
-  emit assetCountChanged(static_cast<int>(assets_.size()));
-  notifySelectionChanged();
 }
 
 /**
- * @brief Adds an asset to the roster and refreshes the visible asset list.
+ * @brief Retrieves the currently selected asset from the shared selection model.
  *
- * If the provided asset has an empty `id`, a new UUID (without braces) is assigned.
- * The asset is inserted at the front of the internal list, the filter tab is reset
- * to "All" (tab index 0) while tab signals are blocked, the current selection is cleared,
- * and the displayed list is refreshed without an asset-type filter.
- *
- * @param asset AssetLink to add; a new UUID will be generated if `asset.id` is empty.
- */
-void AssetRosterPanel::addAsset(const models::AssetLink& asset) {
-  auto assetToAdd = asset;
-  if (assetToAdd.id.isEmpty()) {
-    assetToAdd.id = QUuid::createUuid().toString(QUuid::WithoutBraces);
-  }
-
-  assets_.insert(assets_.begin(), assetToAdd);
-
-  if (filterTabs_ != nullptr) {
-    const QSignalBlocker blocker(filterTabs_);
-    filterTabs_->setCurrentIndex(0);
-  }
-
-  selectedAssetIndex_ = 0;
-  refreshAssetList(QString());
-  updateActionButtonState();
-  emit assetCountChanged(static_cast<int>(assets_.size()));
-  notifySelectionChanged();
-}
-
-bool AssetRosterPanel::removeAsset(const models::AssetLink& asset) {
-  const auto assetIt = std::find_if(assets_.cbegin(), assets_.cend(),
-                                    [&asset](const models::AssetLink& existingAsset) {
-                                      return assetLinksMatch(existingAsset, asset);
-                                    });
-  if (assetIt == assets_.cend()) {
-    return false;
-  }
-
-  const int removedIndex = static_cast<int>(std::distance(assets_.cbegin(), assetIt));
-  assets_.erase(assets_.begin() + removedIndex);
-  pressedAssetIndex_ = -1;
-
-  bool shouldNotifySelection = false;
-  if (selectedAssetIndex_ == removedIndex) {
-    shouldNotifySelection = true;
-    if (assets_.empty()) {
-      selectedAssetIndex_ = -1;
-    } else if (removedIndex >= static_cast<int>(assets_.size())) {
-      selectedAssetIndex_ = static_cast<int>(assets_.size()) - 1;
-    }
-  } else if (selectedAssetIndex_ > removedIndex) {
-    --selectedAssetIndex_;
-  }
-
-  refreshAssetList(currentFilterAssetTypeId_);
-  updateActionButtonState();
-  emit assetCountChanged(static_cast<int>(assets_.size()));
-  if (shouldNotifySelection && (selectedAssetIndex_ != -1 || assets_.empty())) {
-    notifySelectionChanged();
-  }
-
-  return true;
-}
-
-bool AssetRosterPanel::updateAssetVideoStream(const QString& assetId,
-                                              const QString& videoStreamUrl) {
-  const auto assetIt =
-      std::find_if(assets_.begin(), assets_.end(),
-                   [&assetId](const models::AssetLink& asset) { return asset.id == assetId; });
-  if (assetIt == assets_.end()) {
-    return false;
-  }
-
-  const QString trimmedVideoStreamUrl = videoStreamUrl.trimmed();
-  if (assetIt->videoStreamUrl == trimmedVideoStreamUrl) {
-    return true;
-  }
-
-  assetIt->videoStreamUrl = trimmedVideoStreamUrl;
-  refreshAssetList(currentFilterAssetTypeId_);
-  updateActionButtonState();
-
-  if (selectedAssetIndex_ >= 0 && selectedAssetIndex_ < static_cast<int>(assets_.size()) &&
-      assets_[selectedAssetIndex_].id == assetId) {
-    notifySelectionChanged();
-  }
-
-  return true;
-}
-
-const std::vector<models::AssetLink>& AssetRosterPanel::assets() const {
-  return assets_;
-}
-
-/**
- * @brief Retrieves the currently selected asset from the roster.
- *
- * @return std::optional<models::AssetLink> The selected asset when the internal selection index is
- * within range, `std::nullopt` when no asset is selected or the index is out of range.
+ * @return std::optional<models::AssetLink> The selected asset, or `std::nullopt` when nothing is
+ * selected.
  */
 std::optional<models::AssetLink> AssetRosterPanel::selectedAsset() const {
-  if (selectedAssetIndex_ < 0 || selectedAssetIndex_ >= static_cast<int>(assets_.size())) {
-    return std::nullopt;
-  }
-
-  return assets_[selectedAssetIndex_];
+  return models::selectedFleetAsset(selectionModel_);
 }
 
 bool AssetRosterPanel::eventFilter(QObject* watched, QEvent* event) {
@@ -253,22 +187,19 @@ bool AssetRosterPanel::eventFilter(QObject* watched, QEvent* event) {
     if (event->type() == QEvent::MouseButtonPress) {
       auto* mouseEvent = static_cast<QMouseEvent*>(event);
       if (mouseEvent->button() == Qt::LeftButton) {
-        const auto* item = assetList_->itemAt(mouseEvent->position().toPoint());
-        pressedAssetIndex_ =
-            item != nullptr && item->data(Qt::UserRole).toInt() == selectedAssetIndex_
-                ? item->data(Qt::UserRole).toInt()
-                : -1;
+        const auto index = assetList_->indexAt(mouseEvent->position().toPoint());
+        const int currentSelectedRow = selectedRow();
+        pressedRow_ = index.isValid() && index.row() == currentSelectedRow ? index.row() : -1;
       }
     } else if (event->type() == QEvent::MouseButtonRelease) {
       auto* mouseEvent = static_cast<QMouseEvent*>(event);
       if (mouseEvent->button() == Qt::LeftButton) {
-        const auto* item = assetList_->itemAt(mouseEvent->position().toPoint());
-        const int assetIndex = item != nullptr ? item->data(Qt::UserRole).toInt() : -1;
-        const bool shouldToggleOff = assetIndex != -1 && assetIndex == pressedAssetIndex_ &&
-                                     assetIndex == selectedAssetIndex_;
-        pressedAssetIndex_ = -1;
+        const auto index = assetList_->indexAt(mouseEvent->position().toPoint());
+        const int row = index.isValid() ? index.row() : -1;
+        const bool shouldToggleOff = row != -1 && row == pressedRow_ && row == selectedRow();
+        pressedRow_ = -1;
         if (shouldToggleOff) {
-          clearSelectedAssetIndex();
+          clearSelection();
           return true;
         }
       }
@@ -278,120 +209,159 @@ bool AssetRosterPanel::eventFilter(QObject* watched, QEvent* event) {
   return QWidget::eventFilter(watched, event);
 }
 
-void AssetRosterPanel::clearSelectedAssetIndex() {
-  pressedAssetIndex_ = -1;
-
-  if (assetList_ != nullptr) {
-    const QSignalBlocker blocker(assetList_);
-    assetList_->clearSelection();
-    assetList_->setCurrentItem(nullptr);
-  }
-
-  if (selectedAssetIndex_ == -1) {
+void AssetRosterPanel::applyFilter(const QString& assetTypeId) {
+  currentFilterAssetTypeId_ = assetTypeId;
+  if (assetList_ == nullptr || model_ == nullptr) {
+    updateEmptyState();
     return;
   }
 
-  selectedAssetIndex_ = -1;
+  for (int row = 0; row < model_->rowCount(); ++row) {
+    const auto asset = model_->assetAt(row);
+    const bool hidden =
+        !assetTypeId.isEmpty() && asset.has_value() && asset->assetTypeId != assetTypeId;
+    assetList_->setRowHidden(row, hidden);
+  }
+  updateEmptyState();
+
+  // Filtering the selected asset out of view clears the selection.
+  if (const int row = selectedRow(); row >= 0 && assetList_->isRowHidden(row)) {
+    clearSelection();
+  }
+}
+
+int AssetRosterPanel::selectedRow() const {
+  if (selectionModel_ == nullptr) {
+    return -1;
+  }
+  const auto selectedRows = selectionModel_->selectedRows();
+  return selectedRows.isEmpty() ? -1 : selectedRows.constFirst().row();
+}
+
+void AssetRosterPanel::selectRow(int row) {
+  if (selectionModel_ == nullptr || model_ == nullptr) {
+    return;
+  }
+  selectionModel_->setCurrentIndex(model_->index(row), QItemSelectionModel::ClearAndSelect);
+}
+
+void AssetRosterPanel::clearSelection() {
+  pressedRow_ = -1;
+  if (selectionModel_ != nullptr) {
+    selectionModel_->clear();
+  }
+}
+
+void AssetRosterPanel::handleSelectionChanged() {
+  // While a row is being removed, QItemSelectionModel drops it from the selection; the roster then
+  // picks the neighbour in handleRowsRemoved(), so the transient empty selection is not reported.
+  if (applyingSelection_ || (model_ != nullptr && model_->isRemovingRows())) {
+    return;
+  }
+
   updateActionButtonState();
+  const auto asset = selectedAsset();
+  const QString assetId = asset.has_value() ? asset->id : QString();
+  if (assetId == notifiedAssetId_) {
+    return;
+  }
   notifySelectionChanged();
+}
+
+void AssetRosterPanel::handleRowsInserted(int first) {
+  // A newly added asset is shown under the All filter and becomes the selection.
+  if (filterTabs_ != nullptr) {
+    const QSignalBlocker blocker(filterTabs_);
+    filterTabs_->setCurrentIndex(0);
+  }
+  applyFilter(QString());
+
+  applyingSelection_ = true;
+  selectRow(first);
+  applyingSelection_ = false;
+
+  updateActionButtonState();
+  emit assetCountChanged(model_ != nullptr ? model_->rowCount() : 0);
+  notifySelectionChanged();
+}
+
+void AssetRosterPanel::handleRowsAboutToBeRemoved(int first, int last) {
+  pressedRow_ = -1;
+  const int row = model_ != nullptr ? model_->rowForAssetId(notifiedAssetId_) : -1;
+  removedSelectedRow_ = row >= first && row <= last ? first : -1;
+}
+
+void AssetRosterPanel::handleRowsRemoved() {
+  const int rowCount = model_ != nullptr ? model_->rowCount() : 0;
+  const int removedSelectedRow = removedSelectedRow_;
+  removedSelectedRow_ = -1;
+  updateEmptyState();
+
+  if (removedSelectedRow < 0) {
+    updateActionButtonState();
+    emit assetCountChanged(rowCount);
+    return;
+  }
+
+  // The selected asset was removed: select the asset that took its place (or the new last one),
+  // unless that asset is filtered out of view.
+  const int nextRow = std::min(removedSelectedRow, rowCount - 1);
+  applyingSelection_ = true;
+  if (nextRow >= 0 && assetList_ != nullptr && !assetList_->isRowHidden(nextRow)) {
+    selectRow(nextRow);
+  } else {
+    clearSelection();
+  }
+  applyingSelection_ = false;
+
+  updateActionButtonState();
+  emit assetCountChanged(rowCount);
+  notifySelectionChanged();
+}
+
+void AssetRosterPanel::handleDataChanged(int firstRow, int lastRow, const QList<int>& roles) {
+  if (!roles.isEmpty() && !roles.contains(models::FleetListModel::AssetLinkRole)) {
+    return;
+  }
+
+  // Re-announce the selected asset when its link details (for example its video stream) change.
+  const int row = selectedRow();
+  if (row >= firstRow && row <= lastRow) {
+    notifySelectionChanged();
+  }
 }
 
 void AssetRosterPanel::notifySelectionChanged() {
   if (const auto asset = selectedAsset(); asset.has_value()) {
+    notifiedAssetId_ = asset->id;
     emit selectedAssetChanged(*asset);
     return;
   }
 
+  notifiedAssetId_.clear();
   emit selectedAssetCleared();
 }
 
-void AssetRosterPanel::refreshAssetList(const QString& assetTypeId) {
-  if (assetList_ == nullptr) {
-    return;
-  }
-
-  currentFilterAssetTypeId_ = assetTypeId;
-  const QSignalBlocker blocker(assetList_);
-  assetList_->clear();
-  QListWidgetItem* selectedItem = nullptr;
-
-  for (int index = 0; index < static_cast<int>(assets_.size()); ++index) {
-    const auto& asset = assets_[index];
-    if (!assetTypeId.isEmpty() && asset.assetTypeId != assetTypeId) {
-      continue;
-    }
-
-    auto* item = new QListWidgetItem(
-        asset.managedPlatform ? QString("%1  [Managed]").arg(asset.callsign) : asset.callsign,
-        assetList_);
-    item->setData(Qt::UserRole, index);
-    item->setToolTip(
-        QString("%1 | %2 | SysID %3 | %4:%5 | Stream %6%7")
-            .arg(helpers::assetTypeDisplayName(asset.assetTypeId), asset.linkType)
-            .arg(asset.sysId)
-            .arg(asset.targetIp)
-            .arg(asset.port)
-            .arg(asset.videoStreamUrl.isEmpty() ? "not configured" : asset.videoStreamUrl)
-            .arg(asset.managedPlatform ? QString(" | Managed platform %1").arg(asset.platformId)
-                                       : QString()));
-
-    if (index == selectedAssetIndex_) {
-      selectedItem = item;
-    }
-  }
-
-  if (emptyStateLabel_ != nullptr) {
-    emptyStateLabel_->setVisible(assetList_->count() == 0);
-  }
-
-  if (selectedItem == nullptr) {
-    const bool hadSelection = selectedAssetIndex_ != -1;
-    assetList_->clearSelection();
-    assetList_->setCurrentItem(nullptr);
-    pressedAssetIndex_ = -1;
-    selectedAssetIndex_ = -1;
-    updateActionButtonState();
-    if (hadSelection) {
-      notifySelectionChanged();
-    }
-    return;
-  }
-
-  const int targetAssetIndex = selectedItem->data(Qt::UserRole).toInt();
-  const bool selectionChanged = targetAssetIndex != selectedAssetIndex_;
-
-  assetList_->setCurrentItem(selectedItem);
-  selectedItem->setSelected(true);
-
-  if (selectionChanged || selectedAssetIndex_ == -1) {
-    setSelectedAssetIndex(targetAssetIndex);
-  }
-}
-
-void AssetRosterPanel::setSelectedAssetIndex(int assetIndex) {
-  if (assetIndex == -1) {
-    clearSelectedAssetIndex();
-    return;
-  }
-
-  if (assetIndex < 0 || assetIndex >= static_cast<int>(assets_.size())) {
-    return;
-  }
-
-  if (assetIndex == selectedAssetIndex_) {
-    return;
-  }
-
-  selectedAssetIndex_ = assetIndex;
-  updateActionButtonState();
-  notifySelectionChanged();
-}
-
 void AssetRosterPanel::updateActionButtonState() {
-  const auto asset = selectedAsset();
-
   if (removeAssetButton_ != nullptr) {
-    removeAssetButton_->setEnabled(asset.has_value());
+    removeAssetButton_->setEnabled(selectedAsset().has_value());
   }
 }
+
+void AssetRosterPanel::updateEmptyState() {
+  if (emptyStateLabel_ == nullptr || assetList_ == nullptr) {
+    return;
+  }
+
+  int visibleRowCount = 0;
+  if (model_ != nullptr) {
+    for (int row = 0; row < model_->rowCount(); ++row) {
+      if (!assetList_->isRowHidden(row)) {
+        ++visibleRowCount;
+      }
+    }
+  }
+  emptyStateLabel_->setVisible(visibleRowCount == 0);
+}
+
 } // namespace e2c::ui::panels

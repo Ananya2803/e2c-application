@@ -4,6 +4,8 @@ set(E2C_TEST_SOURCES
     unit/BoidsTests.cpp
     unit/GeoMathTests.cpp
     unit/SwarmControllerTests.cpp
+    unit/FleetServiceTests.cpp
+    unit/FleetListModelTests.cpp
     unit/RawTelemetryDecoderTests.cpp
     unit/MicrophoneCaptureTests.cpp
     unit/AudioConditioningTests.cpp

@@ -6,8 +6,15 @@
 
 #include <QWidget>
 #include <QHash>
+#include <QPointer>
 #include <QVector>
 #include <optional>
+
+class QItemSelectionModel;
+
+namespace e2c::ui::models {
+class FleetListModel;
+} // namespace e2c::ui::models
 
 namespace e2c::ui::panels {
 
@@ -19,6 +26,11 @@ public:
 
   // Narrowest the map may get before the window stops shrinking.
   static constexpr int kMinimumWidth = 360;
+
+  // Follows the fleet: removed assets leave the map, and the asset selected in `selectionModel`
+  // (a selection model over `model`) becomes the active asset. Clearing the selection keeps the
+  // last active asset, as the map always has. Neither object is owned.
+  void setFleetModel(const models::FleetListModel* model, QItemSelectionModel* selectionModel);
 
   void setAssetLocation(const models::AssetLink& asset, double latitude, double longitude,
                         std::optional<double> headingDeg = std::nullopt);
@@ -49,7 +61,11 @@ private:
   void onGotoTargetCleared(const QString& assetId);
 
 private:
+  void followSelectedAsset();
+
   widgets::MapWidget* mapWidget_ = nullptr;
+  QPointer<const models::FleetListModel> fleetModel_;
+  QPointer<QItemSelectionModel> selectionModel_;
   std::optional<models::AssetLink> selectedAsset_;
   QHash<QString, domain::navigation::GeoPoint> gotoTargetStates_;
 };

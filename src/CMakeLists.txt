@@ -7,6 +7,7 @@ set(E2C_BUNDLE_RESOURCES
 
 set(E2C_LIBRARY_SOURCES
     infrastructure/platform/DockerPlatformRuntime.cpp
+    application/fleet/FleetService.cpp
     application/swarm/SwarmController.cpp
     application/vehicle/TelemetryNavigation.cpp
     application/vehicle/VehicleCommandSupport.cpp
@@ -34,6 +35,7 @@ set(E2C_LIBRARY_SOURCES
     ui/main_window/InitialWindowGeometry.cpp
     ui/main_window/MainWindow.cpp
     ui/icons/AppIcon.cpp
+    ui/models/FleetListModel.cpp
     ui/models/VehicleControlProfile.cpp
     ui/panels/AssetRosterPanel.cpp
     ui/panels/ControlPanel.cpp
@@ -54,6 +56,8 @@ set(E2C_LIBRARY_SOURCES
 )
 
 set(E2C_LIBRARY_HEADERS
+    application/fleet/AssetLink.h
+    application/fleet/FleetService.h
     application/platform/PlatformRuntimeApi.h
     application/swarm/SwarmController.h
     application/vehicle/VehicleCommandApi.h
@@ -93,6 +97,7 @@ set(E2C_LIBRARY_HEADERS
     ui/main_window/InitialWindowGeometry.h
     ui/main_window/MainWindow.h
     ui/models/AssetLink.h
+    ui/models/FleetListModel.h
     ui/models/VehicleControlProfile.h
     ui/panels/AssetRosterPanel.h
     ui/panels/ControlPanel.h

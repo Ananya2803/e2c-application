@@ -1,10 +1,12 @@
 #include "ui/panels/MapWorkspacePanel.h"
 
 #include "domain/navigation/GeoMath.h"
+#include "ui/models/FleetListModel.h"
 #include "ui/theme/UiTokens.h"
 
 #include <cmath>
 #include <QHBoxLayout>
+#include <QItemSelectionModel>
 
 namespace e2c::ui::panels {
 
@@ -58,6 +60,55 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
   connect(mapWidget_, &widgets::MapWidget::plotModeChanged, this,
           &MapWorkspacePanel::plotModeChanged);
   layout->addWidget(mapWidget_, 1);
+}
+
+void MapWorkspacePanel::setFleetModel(const models::FleetListModel* model,
+                                      QItemSelectionModel* selectionModel) {
+  if (fleetModel_ != nullptr) {
+    disconnect(fleetModel_, nullptr, this, nullptr);
+  }
+  if (selectionModel_ != nullptr) {
+    disconnect(selectionModel_, nullptr, this, nullptr);
+  }
+  fleetModel_ = model;
+  selectionModel_ = selectionModel;
+  if (model == nullptr) {
+    return;
+  }
+
+  connect(model, &QAbstractItemModel::rowsAboutToBeRemoved, this,
+          [this](const QModelIndex&, int first, int last) {
+            for (int row = first; row <= last; ++row) {
+              if (const auto asset = fleetModel_->assetAt(row); asset.has_value()) {
+                removeAsset(*asset);
+              }
+            }
+          });
+  if (selectionModel == nullptr) {
+    return;
+  }
+  connect(selectionModel, &QItemSelectionModel::selectionChanged, this,
+          &MapWorkspacePanel::followSelectedAsset);
+  connect(
+      model, &QAbstractItemModel::dataChanged, this,
+      [this](const QModelIndex& topLeft, const QModelIndex& bottomRight, const QList<int>& roles) {
+        if (!roles.isEmpty() && !roles.contains(models::FleetListModel::AssetLinkRole)) {
+          return;
+        }
+        const auto selectedRows = selectionModel_->selectedRows();
+        if (!selectedRows.isEmpty() && selectedRows.constFirst().row() >= topLeft.row() &&
+            selectedRows.constFirst().row() <= bottomRight.row()) {
+          followSelectedAsset();
+        }
+      });
+}
+
+void MapWorkspacePanel::followSelectedAsset() {
+  // Only a selected asset is followed: an empty selection (an operator deselect, or the moment a
+  // removed row leaves it before the roster selects its neighbour) keeps the active asset.
+  if (const auto asset = models::selectedFleetAsset(selectionModel_); asset.has_value()) {
+    setSelectedAsset(*asset);
+  }
 }
 
 void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double latitude,

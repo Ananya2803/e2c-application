@@ -22,6 +22,10 @@ class QStackedWidget;
 class QTabBar;
 class QVBoxLayout;
 
+namespace e2c::ui::models {
+class FleetListModel;
+} // namespace e2c::ui::models
+
 namespace e2c::ui::panels {
 
 struct MissionLibraryEntry {
@@ -60,6 +64,8 @@ public:
   // Narrowest width that still fits the editor; 360 px is the default width.
   static constexpr int kMinimumWidth = 340;
 
+  // Offers `model`'s assets for mission assignment, refreshed as assets are added or removed.
+  void setFleetModel(const models::FleetListModel* model);
   void setAvailableAssets(const std::vector<models::AssetLink>& assets);
   void setMissionTemplates(QVector<MissionLibraryEntry> missionTemplates);
   bool isEditingMission() const;
