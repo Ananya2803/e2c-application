@@ -22,33 +22,12 @@ namespace e2c::ui::panels {
 
 namespace {
 
-QFont makeScaledFont(const QWidget* widget, qreal pointSizeDelta, bool bold) {
-  QFont font = widget != nullptr ? widget->font() : QFont();
-  font.setBold(bold);
-
-  if (font.pointSizeF() > 0.0) {
-    font.setPointSizeF(font.pointSizeF() + pointSizeDelta);
-  } else if (font.pixelSize() > 0) {
-    font.setPixelSize(font.pixelSize() + static_cast<int>(pointSizeDelta));
-  }
-
-  return font;
-}
-
 QFont makeTelemetryHeadingFont(const QWidget* widget) {
-  QFont font = makeScaledFont(widget, 1.0, true);
-  return font;
+  return helpers::makeScaledBoldFont(widget->font(), 1.0, 1);
 }
 
 QFont makeTelemetryValueFont(const QWidget* widget) {
-  QFont font = makeScaledFont(widget, 7.0, true);
-  return font;
-}
-
-QFont makeTelemetryUnitFont(const QWidget* widget) {
-  QFont font = makeScaledFont(widget, 1.0, false);
-  font.setBold(true);
-  return font;
+  return helpers::makeScaledBoldFont(widget->font(), 7.0, 7);
 }
 
 QFrame* makeMetricCard(const QString& title, const QString& value, const QString& unit,
@@ -77,7 +56,7 @@ QFrame* makeMetricCard(const QString& title, const QString& value, const QString
   }
 
   auto* unitLabel = new QLabel(unit, card);
-  unitLabel->setFont(makeTelemetryUnitFont(unitLabel));
+  unitLabel->setFont(makeTelemetryHeadingFont(unitLabel));
   unitLabel->setAlignment(Qt::AlignBottom | Qt::AlignLeft);
 
   valueRow->addWidget(valueLabel, 0, Qt::AlignBottom);

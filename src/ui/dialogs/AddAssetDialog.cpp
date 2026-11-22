@@ -101,9 +101,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   divider->setFrameShadow(QFrame::Sunken);
   rootLayout->addWidget(divider);
 
-  auto* assetSectionLabel = new QLabel("Asset Details", this);
-  const QFont sectionFont = helpers::makeScaledBoldFont(assetSectionLabel->font(), 2.0, 2);
-  assetSectionLabel->setFont(sectionFont);
+  auto* assetSectionLabel = helpers::makeSectionHeading("Asset Details", this);
   rootLayout->addWidget(assetSectionLabel);
 
   auto* callsignLabel = makeFieldLabel("Asset Callsign", this);
@@ -165,8 +163,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   assetTypeRow->addWidget(sysIdAvailabilityLabel_, 2, 1);
   assetLayout->addLayout(assetTypeRow);
 
-  auto* connectionSectionLabel = new QLabel("Connection Settings", this);
-  connectionSectionLabel->setFont(sectionFont);
+  auto* connectionSectionLabel = helpers::makeSectionHeading("Connection Settings", this);
 
   auto* connectionModeLabel = makeFieldLabel("Connection Mode", this);
   connectionModeCombo_ = new QComboBox(this);
@@ -270,8 +267,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   connectionLayout->addWidget(portSpinBox_, 3, 0, 1, 2);
   connectionLayout->addWidget(portAvailabilityLabel_, 4, 0, 1, 2);
 
-  auto* videoSectionLabel = new QLabel("Video Feed", this);
-  videoSectionLabel->setFont(sectionFont);
+  auto* videoSectionLabel = helpers::makeSectionHeading("Video Feed", this);
 
   auto* videoHelpLabel =
       new QLabel("Optional SRT feed for this asset. You can add or update it later "

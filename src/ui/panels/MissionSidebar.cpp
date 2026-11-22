@@ -34,23 +34,11 @@ namespace {
 
 inline constexpr double kDefaultWaypointAltitudeMeters = 50.0;
 
-QFont makeScaledFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta, bool bold) {
-  font.setBold(bold);
-
-  if (font.pointSizeF() > 0.0) {
-    font.setPointSizeF(font.pointSizeF() + pointSizeDelta);
-  } else if (font.pixelSize() > 0) {
-    font.setPixelSize(font.pixelSize() + pixelSizeDelta);
-  }
-
-  return font;
-}
-
 QLabel* makeValueLabel(const QString& objectName, QWidget* parent) {
   auto* label = new QLabel(parent);
   label->setObjectName(objectName);
   label->setAlignment(Qt::AlignRight | Qt::AlignVCenter);
-  label->setFont(makeScaledFont(label->font(), 0.0, 0, true));
+  label->setFont(helpers::makeScaledBoldFont(label->font(), 0.0, 0));
   return label;
 }
 
@@ -499,7 +487,7 @@ void MissionSidebar::rebuildLibraryCards() {
     openButton->setObjectName(QString("missionLibraryCard_%1").arg(missionTemplate.id));
     openButton->setCursor(Qt::PointingHandCursor);
     openButton->setFlat(true);
-    openButton->setFont(makeScaledFont(openButton->font(), 1.0, 1, true));
+    openButton->setFont(helpers::makeScaledBoldFont(openButton->font(), 1.0, 1));
     openButton->setStyleSheet("text-align: left;");
     connect(openButton, &QPushButton::clicked, this,
             [this, missionTemplate]() { openTemplate(missionTemplate); });
