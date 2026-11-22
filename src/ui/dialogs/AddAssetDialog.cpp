@@ -81,10 +81,6 @@ int getMaximumPortForLinkType(const QString& linkType) {
   return linkType == "Serial" ? 921600 : 65535;
 }
 
-QString grpcEndpointForAsset(const models::AssetLink& asset) {
-  return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
-}
-
 } // namespace
 
 AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleCommandApi,
