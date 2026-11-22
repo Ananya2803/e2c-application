@@ -77,6 +77,10 @@ int getDefaultPortForLinkType(const QString& linkType) {
   return 50051;
 }
 
+bool isNetworkLinkType(const QString& linkType) {
+  return linkType == "UDP" || linkType == "TCP";
+}
+
 int getMaximumPortForLinkType(const QString& linkType) {
   return linkType == "Serial" ? 921600 : 65535;
 }
@@ -249,6 +253,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   linkTypeCombo_->setObjectName("linkTypeCombo");
   linkTypeCombo_->addItems({"UDP", "TCP", "Serial"});
   linkTypeCombo_->setCurrentText("TCP");
+  previousLinkType_ = linkTypeCombo_->currentText();
   linkTypeCombo_->setMinimumHeight(32);
 
   auto* targetIpLabel = makeFieldLabel("Target IP", this);
@@ -349,9 +354,17 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
           &AddAssetDialog::updateAcceptButtonState);
   connect(linkTypeCombo_, &QComboBox::currentTextChanged, this, [this](const QString& linkType) {
     if (portSpinBox_ != nullptr) {
+      // Serial uses this field as a baud rate, so a value only carries over between network
+      // link types, and only when the user changed it from the previous link type's default.
+      const bool keepUserValue =
+          isNetworkLinkType(previousLinkType_) && isNetworkLinkType(linkType) &&
+          portSpinBox_->value() != getDefaultPortForLinkType(previousLinkType_);
       portSpinBox_->setRange(1, getMaximumPortForLinkType(linkType));
-      portSpinBox_->setValue(getDefaultPortForLinkType(linkType));
+      if (!keepUserValue) {
+        portSpinBox_->setValue(getDefaultPortForLinkType(linkType));
+      }
     }
+    previousLinkType_ = linkType;
     updateAcceptButtonState();
   });
   connect(targetIpEdit_, &QLineEdit::textChanged, this, &AddAssetDialog::updateAcceptButtonState);
