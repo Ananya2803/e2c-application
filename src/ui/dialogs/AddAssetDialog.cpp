@@ -4,6 +4,7 @@
 #include "application/vehicle/VehicleCommandSupport.h"
 #include "domain/assets/AssetTypes.h"
 #include "ui/helpers/AssetDisplay.h"
+#include "ui/helpers/WidgetStyling.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -26,18 +27,6 @@
 namespace e2c::ui::dialogs {
 
 namespace {
-
-QFont makeScaledBoldFont(QFont font, qreal pointSizeDelta, int pixelSizeDelta) {
-  font.setBold(true);
-
-  if (font.pointSizeF() > 0.0) {
-    font.setPointSizeF(font.pointSizeF() + pointSizeDelta);
-  } else if (font.pixelSize() > 0) {
-    font.setPixelSize(font.pixelSize() + pixelSizeDelta);
-  }
-
-  return font;
-}
 
 QLabel* makeFieldLabel(const QString& text, QWidget* parent) {
   auto* label = new QLabel(text, parent);
@@ -104,7 +93,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   rootLayout->setSizeConstraint(QLayout::SetMinimumSize);
 
   auto* titleLabel = new QLabel("Add New Asset Link", this);
-  titleLabel->setFont(makeScaledBoldFont(titleLabel->font(), 4.0, 4));
+  titleLabel->setFont(helpers::makeScaledBoldFont(titleLabel->font(), 4.0, 4));
   rootLayout->addWidget(titleLabel);
 
   auto* divider = new QFrame(this);
@@ -113,7 +102,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   rootLayout->addWidget(divider);
 
   auto* assetSectionLabel = new QLabel("Asset Details", this);
-  const QFont sectionFont = makeScaledBoldFont(assetSectionLabel->font(), 2.0, 2);
+  const QFont sectionFont = helpers::makeScaledBoldFont(assetSectionLabel->font(), 2.0, 2);
   assetSectionLabel->setFont(sectionFont);
   rootLayout->addWidget(assetSectionLabel);
 
