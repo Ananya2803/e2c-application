@@ -2,6 +2,7 @@ set(E2C_TEST_SOURCES
     unit/DomainModelTests.cpp
     unit/InitialWindowGeometryTests.cpp
     unit/BoidsTests.cpp
+    unit/GeoMathTests.cpp
     unit/SwarmControllerTests.cpp
     unit/RawTelemetryDecoderTests.cpp
     unit/MicrophoneCaptureTests.cpp

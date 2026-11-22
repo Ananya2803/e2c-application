@@ -1,5 +1,6 @@
 #include "ui/panels/MapWorkspacePanel.h"
 
+#include "domain/navigation/GeoMath.h"
 #include "ui/theme/UiTokens.h"
 
 #include <cmath>
@@ -65,6 +66,8 @@ void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double 
     return;
   }
 
+  longitude = domain::navigation::normalizedLongitudeDegrees(longitude);
+
   if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;
   }
@@ -94,6 +97,8 @@ void MapWorkspacePanel::setAssetHomeLocation(const models::AssetLink& asset, dou
   if (mapWidget_ == nullptr || asset.id.isEmpty()) {
     return;
   }
+
+  longitude = domain::navigation::normalizedLongitudeDegrees(longitude);
 
   if (!isValidLatitude(latitude) || !isValidLongitude(longitude)) {
     return;

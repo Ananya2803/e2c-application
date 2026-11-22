@@ -1416,13 +1416,16 @@ void MapWidget::syncActiveAsset() {
 }
 
 void MapWidget::onWaypointPlotted(double latitude, double longitude) {
-  emit waypointPlotted(latitude, longitude);
+  // Leaflet reports unwrapped longitudes after the user pans across the antimeridian.
+  emit waypointPlotted(latitude, domain::navigation::normalizedLongitudeDegrees(longitude));
 }
 
 void MapWidget::onGotoTargetMoved(const QString& assetId, double latitude, double longitude) {
   if (assetId.isEmpty()) {
     return;
   }
+
+  longitude = domain::navigation::normalizedLongitudeDegrees(longitude);
 
   if (!std::isfinite(latitude) || !std::isfinite(longitude) || latitude < -90.0 ||
       latitude > 90.0 || longitude < -180.0 || longitude > 180.0) {
