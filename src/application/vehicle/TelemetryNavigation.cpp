@@ -32,4 +32,8 @@ std::optional<double> relativeAltitudeMeters(const TelemetrySnapshot& telemetry)
   return std::nullopt;
 }
 
+bool vehicleAssertsValidHome(const TelemetrySnapshot& telemetry) {
+  return telemetry.homeValid.has_value() && *telemetry.homeValid;
+}
+
 } // namespace e2c::application::vehicle
