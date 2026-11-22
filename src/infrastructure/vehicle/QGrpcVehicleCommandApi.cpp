@@ -1139,6 +1139,10 @@ void QGrpcVehicleCommandApi::attachTelemetryStreamHandlers() {
       operationContext != nullptr) {
     QObject::connect(operationContext, &QGrpcOperationContext::messageReceived,
                      telemetryStream_.get(), [this](const QByteArray& payload) {
+                       if (telemetryStream_ == nullptr) {
+                         return;
+                       }
+
                        const auto response = decodeTelemetryStreamResponse(payload);
                        if (!response.has_value()) {
                          return;
