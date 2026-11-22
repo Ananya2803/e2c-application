@@ -51,9 +51,10 @@ ctest --test-dir build/debug -R TelemetryUtilsTests -V    # one test
 to `dev` and `main`:
 
 - **Ubuntu:** checks formatting, then builds and runs the tests.
+- **macOS:** builds and runs the tests, catching Qt behaviour that differs from Linux.
 - **Windows:** builds, tests and packages a Release build with MSVC.
 
-Both jobs use prebuilt gRPC, because compiling the pinned toolchain takes hours on a hosted
+All jobs use prebuilt gRPC, because compiling the pinned toolchain takes hours on a hosted
 runner.
 
 ## Code layout

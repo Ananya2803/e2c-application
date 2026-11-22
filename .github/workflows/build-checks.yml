@@ -72,6 +72,51 @@ jobs:
       - name: Verify build and tests
         run: ./scripts/build.sh --prefix "$QT_ROOT_DIR" --no-run
 
+  # Qt behaves differently on macOS (e.g. QMessageBox drops window titles), so tests that pass on
+  # Linux can still fail on a developer's Mac. This job runs the same build and tests there.
+  build-and-verify-macos:
+    name: Build and Test (macOS)
+    runs-on: macos-latest
+    timeout-minutes: 45
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@34e114876b0b11c390a56381ad16ebd13914f8d5 # pinned to actions/checkout v4.3.1 (v4 major) for immutable CI
+        with:
+          submodules: recursive
+          # PAT with read access to the private proto submodule
+          # (ProjectRohini/e2c-proto). Used for the main checkout and the
+          # submodule fetch, so it must also read this repo.
+          token: ${{ secrets.SUBMODULE_TOKEN }}
+
+      # Homebrew's gRPC/protobuf bottles are the macOS counterpart of the Ubuntu job's distro
+      # packages; build.sh skips the hours-long pinned bootstrap when CI is set.
+      - name: Install build dependencies
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_CLEANUP: '1'
+        run: brew install grpc protobuf ninja pkgconf
+
+      - name: Install Qt SDK
+        uses: jurplel/install-qt-action@48d3ad6db93f3627c8ee7a0454bc6f3744f7e730 # pinned to install-qt-action v4 major for immutable CI
+        with:
+          version: '6.11.1'
+          modules: 'qtpositioning qtwebchannel qtwebengine qtgrpc qtmultimedia'
+          cache: 'true'
+
+      - name: Cache whisper.cpp
+        uses: actions/cache@0400d5f644dc74513175e3cd8d07132dd4860809 # pinned to actions/cache v4.2.4 (v4 major) for immutable CI
+        with:
+          path: .deps/whisper
+          key: whisper-${{ runner.os }}-${{ runner.arch }}-v1.8.2-${{ hashFiles('scripts/setup-whisper.sh') }}
+
+      - name: Build whisper.cpp (voice module speech-to-text)
+        run: ./scripts/setup-whisper.sh
+
+      # Formatting is checked once, by the Ubuntu job.
+      - name: Verify build and tests
+        run: ./scripts/build.sh --prefix "$QT_ROOT_DIR;$(brew --prefix)" --no-run
+
   build-and-verify-windows:
     name: Build and Test (Windows)
     runs-on: windows-latest
