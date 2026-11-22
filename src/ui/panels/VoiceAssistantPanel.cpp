@@ -1,5 +1,6 @@
 #include "ui/panels/VoiceAssistantPanel.h"
 
+#include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 
 #include <QFrame>
@@ -123,13 +124,13 @@ void VoiceAssistantPanel::appendToolStatus(const QString& summary, bool ok,
     line += QString(" — %1").arg(message);
   }
   auto* label = makeEntryLabel(line, this);
-  label->setStyleSheet(ok ? "color: #4caf50;" : "color: #e57373;");
+  theme::setTone(label, ok ? theme::Tone::Nominal : theme::Tone::Critical);
   appendEntry(label);
 }
 
 void VoiceAssistantPanel::appendError(const QString& error) {
   auto* label = makeEntryLabel(error, this);
-  label->setStyleSheet("color: #e57373;");
+  theme::setTone(label, theme::Tone::Critical);
   appendEntry(label);
 }
 
@@ -137,7 +138,6 @@ void VoiceAssistantPanel::showConfirmation(const QString& callId, const QString&
   auto* card = new QFrame(this);
   card->setObjectName("voiceConfirmCard");
   card->setFrameShape(QFrame::StyledPanel);
-  card->setStyleSheet("#voiceConfirmCard { border: 1px solid #64b5f6; border-radius: 4px; }");
 
   auto* cardLayout = new QVBoxLayout(card);
   cardLayout->setContentsMargins(theme::kPanelCompactPadding * 2, theme::kPanelCompactPadding * 2,

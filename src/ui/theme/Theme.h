@@ -1,0 +1,52 @@
+#pragma once
+
+#include "ui/theme/ThemeTokens.h"
+
+#include <QPalette>
+#include <QString>
+
+class QSettings;
+class QVariant;
+class QWidget;
+
+namespace e2c::ui::theme {
+
+// Semantic colour role a widget opts into with setTone(); the app stylesheet maps it to a token.
+enum class Tone {
+  None,
+  Nominal,
+  Caution,
+  Critical,
+  Offline,
+  Accent,
+};
+
+inline constexpr char kThemeSettingsKey[] = "ui/theme";
+inline constexpr char kTonePropertyName[] = "tone";
+
+// Applies `theme` to the whole application (style, palette and stylesheet). Every open window
+// and dialog restyles immediately.
+void applyTheme(ThemeId theme);
+// The theme last applied with applyTheme(), or System if none was applied yet.
+ThemeId currentTheme();
+// The base widget style in use: Fusion for Dark/Day, the platform style for System.
+QString appliedStyleName();
+// Tokens of the applied theme (System resolves against the native palette).
+ThemeTokens currentThemeTokens();
+ThemeTokens themeTokens(ThemeId theme, const QPalette& nativePalette);
+
+// The stylesheet generated from `tokens`. Dark and Day also style surfaces through the palette;
+// the stylesheet carries the token-driven state rules (tones, voice states, overlays).
+QString buildStyleSheet(const ThemeTokens& tokens);
+QPalette buildPalette(const ThemeTokens& tokens);
+
+ThemeId loadThemePreference(const QSettings& settings);
+void saveThemePreference(QSettings& settings, ThemeId theme);
+
+QString toneName(Tone tone);
+void setTone(QWidget* widget, Tone tone);
+// Sets a dynamic property that the app stylesheet selects on, and repolishes the widget so the
+// change shows without a theme switch. An invalid value removes the property.
+void setStyleProperty(QWidget* widget, const char* name, const QVariant& value);
+
+} // namespace e2c::ui::theme

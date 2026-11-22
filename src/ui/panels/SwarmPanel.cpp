@@ -1,6 +1,7 @@
 #include "ui/panels/SwarmPanel.h"
 
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 
 #include <QApplication>
@@ -44,7 +45,7 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   errorLabel_ = new QLabel(summaryBox);
   errorLabel_->setObjectName("swarmErrorLabel");
   errorLabel_->setWordWrap(true);
-  errorLabel_->setStyleSheet("color: #ef4444;");
+  theme::setTone(errorLabel_, theme::Tone::Critical);
   summaryLayout->addWidget(stateLabel_);
   summaryLayout->addWidget(statusLabel_);
   summaryLayout->addWidget(destinationLabel_);

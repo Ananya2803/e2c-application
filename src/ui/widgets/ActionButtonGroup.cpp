@@ -54,6 +54,7 @@ void ActionButtonGroup::setActions(const std::vector<ActionSpec>& actions, int c
     button->setObjectName(QString("%1Button").arg(action.id));
     button->setEnabled(action.enabled);
     helpers::applyNativeButtonSizing(button);
+    button->setMinimumHeight(theme::kCommandButtonMinHeight);
     connect(button, &QPushButton::clicked, this,
             [this, actionId = action.id]() { emit actionTriggered(actionId); });
 

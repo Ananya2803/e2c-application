@@ -345,7 +345,12 @@ QString buildMapHtml(double latitude, double longitude) {
       const formatCoordinate = (value, positiveDirection, negativeDirection) =>
           `${Math.abs(value).toFixed(4)}°${value >= 0 ? positiveDirection : negativeDirection}`;
       let hoveredLatLng = null;
+      const isFiniteLatLng = (latLng) =>
+          !!latLng && Number.isFinite(latLng.lat) && Number.isFinite(latLng.lng);
       const updateCoordinateDisplay = (latLng = hoveredLatLng ?? map.getCenter()) => {
+        if (!isFiniteLatLng(latLng)) {
+          return;
+        }
         coordinateDisplay.textContent =
             `${formatCoordinate(latLng.lat, 'N', 'S')} ${formatCoordinate(latLng.lng, 'E', 'W')}`;
       };
@@ -1055,6 +1060,11 @@ QString buildMapHtml(double latitude, double longitude) {
       });
 
       map.on('mousemove', (event) => {
+        // A restyle (theme switch) can deliver a mouse move before the view has a size, which
+        // Leaflet reports as a NaN position; keep the last good readout instead.
+        if (!isFiniteLatLng(event.latlng)) {
+          return;
+        }
         hoveredLatLng = event.latlng;
         updateCoordinateDisplay();
       });

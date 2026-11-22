@@ -48,6 +48,8 @@ set(E2C_LIBRARY_SOURCES
     ui/panels/VoiceAssistantPanel.cpp
     ui/shell/StatusStripWidget.cpp
     ui/shell/TopBarWidget.cpp
+    ui/theme/Theme.cpp
+    ui/theme/ThemeTokens.cpp
     ui/voice/VoicePttFilter.cpp
     ui/widgets/ActionButtonGroup.cpp
     ui/widgets/AttitudeIndicator.cpp
@@ -110,6 +112,8 @@ set(E2C_LIBRARY_HEADERS
     ui/panels/VoiceAssistantPanel.h
     ui/shell/StatusStripWidget.h
     ui/shell/TopBarWidget.h
+    ui/theme/Theme.h
+    ui/theme/ThemeTokens.h
     ui/theme/UiTokens.h
     ui/voice/MainWindowAssetDirectory.h
     ui/voice/VoicePttFilter.h
