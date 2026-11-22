@@ -21,6 +21,9 @@ class RightSidebar : public QWidget {
 public:
   explicit RightSidebar(QWidget* parent = nullptr);
 
+  // Narrowest width that still fits the control buttons; 360 px is the default width.
+  static constexpr int kMinimumWidth = 340;
+
   void clearSelectedAsset();
   void setSelectedAsset(const models::AssetLink& asset);
   void setIndividualCommandsEnabled(bool enabled, const QString& reason = {});

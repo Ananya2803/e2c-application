@@ -41,7 +41,7 @@ validatedMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints
 } // namespace
 
 MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
-  setMinimumWidth(500);
+  setMinimumWidth(kMinimumWidth);
 
   auto* layout = new QHBoxLayout(this);
   layout->setContentsMargins(0, 0, 0, 0);

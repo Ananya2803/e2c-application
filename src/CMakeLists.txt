@@ -9,6 +9,7 @@ set(E2C_LIBRARY_SOURCES
     infrastructure/platform/DockerPlatformRuntime.cpp
     application/swarm/SwarmController.cpp
     application/vehicle/TelemetryNavigation.cpp
+    application/vehicle/VehicleCommandSupport.cpp
     application/voice/VoiceCommandController.cpp
     application/voice/VoiceCommandDispatcher.cpp
     application/voice/VoiceSettings.cpp
@@ -27,6 +28,7 @@ set(E2C_LIBRARY_SOURCES
     ui/dialogs/CreateSwarmDialog.cpp
     ui/dialogs/VoiceSettingsDialog.cpp
     ui/helpers/WidgetStyling.cpp
+    ui/main_window/InitialWindowGeometry.cpp
     ui/main_window/MainWindow.cpp
     ui/icons/AppIcon.cpp
     ui/models/VehicleControlProfile.cpp
@@ -53,6 +55,7 @@ set(E2C_LIBRARY_HEADERS
     application/swarm/SwarmController.h
     application/vehicle/VehicleCommandApi.h
     application/vehicle/TelemetryNavigation.h
+    application/vehicle/VehicleCommandSupport.h
     application/voice/AssetDirectory.h
     application/voice/LlmToolClient.h
     application/voice/SpeechTranscriber.h
@@ -80,6 +83,7 @@ set(E2C_LIBRARY_HEADERS
     ui/helpers/AssetDisplay.h
     ui/helpers/WidgetStyling.h
     ui/icons/AppIcon.h
+    ui/main_window/InitialWindowGeometry.h
     ui/main_window/MainWindow.h
     ui/models/AssetLink.h
     ui/models/VehicleControlProfile.h
@@ -99,6 +103,7 @@ set(E2C_LIBRARY_HEADERS
     ui/voice/VoicePttFilter.h
     ui/widgets/ActionButtonGroup.h
     ui/widgets/AttitudeIndicator.h
+    ui/widgets/MapLoadRetryPolicy.h
     ui/widgets/MapWidget.h
     ui/widgets/VideoFeedSurface.h
 )

@@ -1,5 +1,6 @@
 #include "ui/panels/ControlPanel.h"
 
+#include "application/vehicle/VehicleCommandSupport.h"
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/models/VehicleControlProfile.h"
@@ -157,7 +158,9 @@ void ControlPanel::applyControlProfile(const models::AssetLink* asset) {
   const auto& profile = asset != nullptr
                             ? models::vehicleControlProfileForAssetType(asset->assetTypeId)
                             : models::defaultVehicleControlProfile();
-  const bool commandsAvailable = asset != nullptr && individualCommandsEnabled_;
+  // The profile is still shown for an asset type without a command backend, but never as usable.
+  const bool commandsAvailable = asset != nullptr && individualCommandsEnabled_ &&
+                                 application::vehicle::hasVehicleCommandBackend(asset->assetTypeId);
 
   if (modeSelector_ != nullptr) {
     const QSignalBlocker blocker(modeSelector_);
@@ -225,7 +228,11 @@ void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
   selectedAsset_ = asset;
   selectedVehicleLabel_->setText(QString("Vehicle: %1").arg(asset.callsign));
   selectedVehicleTypeLabel_->setText(
-      QString("Type: %1").arg(helpers::assetTypeDisplayName(asset.assetTypeId)));
+      QString("Type: %1%2")
+          .arg(helpers::assetTypeDisplayName(asset.assetTypeId),
+               application::vehicle::hasVehicleCommandBackend(asset.assetTypeId)
+                   ? QString()
+                   : QString(" (not supported yet)")));
   applyControlProfile(&asset);
   setMissionQueueEntries({}, "No mission uploaded.");
 }

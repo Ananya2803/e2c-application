@@ -25,6 +25,9 @@ class VoiceAssistantPanel : public QWidget {
 public:
   explicit VoiceAssistantPanel(QWidget* parent = nullptr);
 
+  // Narrowest width that still fits the header and the command input row.
+  static constexpr int kMinimumWidth = 240;
+
   void appendOperatorUtterance(const QString& text);
   void appendAssistantMessage(const QString& text);
   void appendToolStatus(const QString& summary, bool ok, const QString& message);
