@@ -410,16 +410,24 @@ void TelemetryPanel::clearTelemetryLabels() {
 
 void TelemetryPanel::clearSelectedAsset() {
   selectedAsset_.reset();
+  clearTelemetry();
   refreshCameraFeedCard();
 }
 
 void TelemetryPanel::setSelectedAsset(const models::AssetLink& asset) {
+  // setTelemetry keeps last-known values, so drop them when the panel switches to another
+  // asset; re-selecting the same asset (e.g. after editing it) keeps them.
+  if (!selectedAsset_.has_value() || selectedAsset_->id.isEmpty() ||
+      selectedAsset_->id != asset.id) {
+    clearTelemetry();
+  }
   selectedAsset_ = asset;
   refreshCameraFeedCard();
 }
 
 void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot& telemetry) {
-  clearTelemetryLabels();
+  // Only overwrite fields present in this snapshot: a field missing from one update keeps its
+  // last-known value instead of blanking to "--". clearTelemetry() resets everything.
   refreshAttitudeIndicator(telemetry);
 
   if (speedValueLabel_ != nullptr && telemetry.groundSpeedMetersPerSecond.has_value()) {
