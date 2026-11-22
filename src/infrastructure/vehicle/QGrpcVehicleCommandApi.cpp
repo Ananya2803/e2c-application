@@ -889,6 +889,7 @@ void startNativeTelemetryStream(NativeGrpcState& state,
       std::thread([&state, methodNameCandidates = std::move(methodNameCandidates),
                    snapshotBuilder = std::forward<SnapshotBuilder>(snapshotBuilder)]() mutable {
         std::size_t methodNameIndex = 0;
+        std::optional<grpc::Status> mostInformativeFailure;
         while (!state.stopRequested && methodNameIndex < methodNameCandidates.size()) {
           const std::string& methodName = methodNameCandidates[methodNameIndex];
           auto context = std::make_unique<grpc::ClientContext>();
@@ -905,7 +906,9 @@ void startNativeTelemetryStream(NativeGrpcState& state,
           auto reader = grpc::internal::ClientReaderFactory<Response>::Create(
               state.channel.get(), method, contextPtr, request);
           Response response;
+          bool receivedResponse = false;
           while (!state.stopRequested && reader != nullptr && reader->Read(&response)) {
+            receivedResponse = true;
             const auto startupState = telemetryStreamStartupState(
                 response.success(), response.has_data(), response.result_code());
             if (startupState == TelemetryStreamStartupState::Rejected) {
@@ -943,10 +946,22 @@ void startNativeTelemetryStream(NativeGrpcState& state,
             break;
           }
 
-          if (status.error_code() == grpc::StatusCode::UNIMPLEMENTED &&
-              methodNameIndex + 1 < methodNameCandidates.size()) {
+          // A response proves this method name is served, so its outcome is final. A
+          // failure before any response may be specific to this name or transient, so
+          // keep probing the remaining names (see shouldTryNextTelemetryMethodCandidate)
+          // and report the most informative failure once all of them are exhausted.
+          if (!receivedResponse && !status.ok() &&
+              shouldTryNextTelemetryMethodCandidate(status.error_code())) {
+            if (!mostInformativeFailure.has_value() ||
+                isMoreInformativeTelemetryHandshakeFailure(status.error_code(),
+                                                           mostInformativeFailure->error_code())) {
+              mostInformativeFailure = status;
+            }
             ++methodNameIndex;
-            continue;
+            if (methodNameIndex < methodNameCandidates.size()) {
+              continue;
+            }
+            status = *mostInformativeFailure;
           }
 
           if (!status.ok()) {

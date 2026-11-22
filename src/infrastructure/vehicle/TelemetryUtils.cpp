@@ -50,6 +50,32 @@ TelemetryStreamStartupState telemetryStreamStartupState(bool success, bool hasTe
                           : TelemetryStreamStartupState::PendingFirstTelemetry;
 }
 
+bool shouldTryNextTelemetryMethodCandidate(grpc::StatusCode code) {
+  // The candidates are alternative names for the same service on the same channel and
+  // credentials. Only a status that proves the server recognised us and refuses the
+  // call (UNAUTHENTICATED, PERMISSION_DENIED) is terminal: another name cannot fix it.
+  // OK is not a failure and is handled by the caller. Everything else either says this
+  // name is not served (UNIMPLEMENTED), may be transient (UNAVAILABLE, DEADLINE_EXCEEDED,
+  // RESOURCE_EXHAUSTED, ABORTED, CANCELLED by the peer) or may come from a different
+  // service revision behind another name (UNKNOWN, INTERNAL, NOT_FOUND, INVALID_ARGUMENT,
+  // ...), so the remaining candidates are still worth trying.
+  switch (code) {
+  case grpc::StatusCode::OK:
+  case grpc::StatusCode::UNAUTHENTICATED:
+  case grpc::StatusCode::PERMISSION_DENIED:
+    return false;
+  default:
+    return true;
+  }
+}
+
+bool isMoreInformativeTelemetryHandshakeFailure(grpc::StatusCode candidate,
+                                                grpc::StatusCode current) {
+  // UNIMPLEMENTED only says that one candidate name is not served, which is expected
+  // while probing. Any other failure says why a served name did not work.
+  return current == grpc::StatusCode::UNIMPLEMENTED && candidate != grpc::StatusCode::UNIMPLEMENTED;
+}
+
 QString nativeGrpcTargetForEndpoint(const QUrl& endpoint) {
   const QString host = endpoint.host();
   if (host.contains(':')) {
