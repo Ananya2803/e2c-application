@@ -1,7 +1,9 @@
 #include "ui/dialogs/AddAssetDialog.h"
 
 #include "application/vehicle/VehicleCommandApi.h"
+#include "application/vehicle/VehicleCommandSupport.h"
 #include "domain/assets/AssetTypes.h"
+#include "ui/helpers/AssetDisplay.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -15,6 +17,8 @@
 #include <QPushButton>
 #include <QSizePolicy>
 #include <QSpinBox>
+#include <QStandardItemModel>
+#include <QStringList>
 #include <QVBoxLayout>
 
 #include <utility>
@@ -46,6 +50,19 @@ QLabel* makeFieldLabel(const QString& text, QWidget* parent) {
 
 bool isSrtUrl(const QString& value) {
   return value.trimmed().startsWith("srt://", Qt::CaseInsensitive);
+}
+
+QString unsupportedAssetTypeMessage(const QString& assetTypeId) {
+  QStringList supportedTypes;
+  for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
+    const QString id = QString::fromStdString(assetType.id);
+    if (application::vehicle::hasVehicleCommandBackend(id)) {
+      supportedTypes << QString::fromStdString(assetType.displayName);
+    }
+  }
+  return QString("%1 assets have no vehicle command backend yet, so E2C cannot open a command "
+                 "link to them. Supported asset types: %2.")
+      .arg(helpers::assetTypeDisplayName(assetTypeId), supportedTypes.join(", "));
 }
 
 int getDefaultPortForLinkType(const QString& linkType) {
@@ -108,8 +125,20 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   assetTypeCombo_ = new QComboBox(this);
   assetTypeCombo_->setObjectName("assetTypeCombo");
   for (const auto& assetType : domain::assets::assetTypeDefinitions()) {
-    assetTypeCombo_->addItem(QString::fromStdString(assetType.displayName),
-                             QString::fromStdString(assetType.id));
+    const QString assetTypeId = QString::fromStdString(assetType.id);
+    const QString displayName = QString::fromStdString(assetType.displayName);
+    if (application::vehicle::hasVehicleCommandBackend(assetTypeId)) {
+      assetTypeCombo_->addItem(displayName, assetTypeId);
+      continue;
+    }
+    // Listed for visibility but not selectable until a command backend exists for it.
+    assetTypeCombo_->addItem(QString("%1 (not supported yet)").arg(displayName), assetTypeId);
+    if (auto* model = qobject_cast<QStandardItemModel*>(assetTypeCombo_->model())) {
+      if (auto* item = model->item(assetTypeCombo_->count() - 1)) {
+        item->setEnabled(false);
+        item->setToolTip(unsupportedAssetTypeMessage(assetTypeId));
+      }
+    }
   }
   assetTypeCombo_->setMinimumHeight(32);
 
@@ -517,6 +546,14 @@ void AddAssetDialog::accept() {
   const bool managed = usesManagedPlatform();
   if (asset.callsign.isEmpty()) {
     updateAcceptButtonState();
+    return;
+  }
+
+  // Checked first, on every link, so an unsupported type is refused before MainWindow starts a
+  // managed platform server or probes a TCP endpoint.
+  if (!application::vehicle::hasVehicleCommandBackend(asset.assetTypeId)) {
+    QMessageBox::warning(this, "Unsupported Asset Type",
+                         unsupportedAssetTypeMessage(asset.assetTypeId));
     return;
   }
 

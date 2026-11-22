@@ -17,6 +17,7 @@ class QLabel;
 class QLineEdit;
 class QListWidget;
 class QPushButton;
+class QScrollArea;
 class QStackedWidget;
 class QTabBar;
 class QVBoxLayout;
@@ -56,6 +57,9 @@ class MissionSidebar : public QWidget {
 public:
   explicit MissionSidebar(QWidget* parent = nullptr);
 
+  // Narrowest width that still fits the editor; 360 px is the default width.
+  static constexpr int kMinimumWidth = 340;
+
   void setAvailableAssets(const std::vector<models::AssetLink>& assets);
   void setMissionTemplates(QVector<MissionLibraryEntry> missionTemplates);
   bool isEditingMission() const;
@@ -88,6 +92,7 @@ private:
 
   QStackedWidget* pages_ = nullptr;
   QWidget* libraryPage_ = nullptr;
+  QScrollArea* editorScrollArea_ = nullptr;
   QWidget* editorPage_ = nullptr;
   QTabBar* filterTabs_ = nullptr;
   QVBoxLayout* missionListLayout_ = nullptr;

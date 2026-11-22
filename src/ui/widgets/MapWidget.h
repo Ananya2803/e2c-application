@@ -1,6 +1,7 @@
 #pragma once
 
 #include "domain/navigation/GeoPoint.h"
+#include "ui/widgets/MapLoadRetryPolicy.h"
 
 #include <QHash>
 #include <QString>
@@ -10,6 +11,7 @@
 
 #include <optional>
 
+class QTimer;
 class QWebChannel;
 
 namespace e2c::ui::widgets {
@@ -68,6 +70,8 @@ private:
   void syncActiveMissionWaypoints();
   void syncPlotModeEnabled();
   void syncActiveAsset();
+  void onMapInitialized();
+  void scheduleReloadRetry();
   bool runMapScript(const QString& script);
 
   struct AssetMarkerState {
@@ -98,6 +102,8 @@ private:
   double latitude_ = 0.0;
   double longitude_ = 0.0;
   bool mapReady_ = false;
+  MapLoadRetryPolicy retryPolicy_;
+  QTimer* retryTimer_ = nullptr;
 };
 
 } // namespace e2c::ui::widgets

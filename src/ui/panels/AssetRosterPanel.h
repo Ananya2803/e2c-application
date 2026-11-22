@@ -65,6 +65,9 @@ class AssetRosterPanel : public QWidget {
 public:
   explicit AssetRosterPanel(QWidget* parent = nullptr);
 
+  // Narrowest width that still fits the action buttons; 300 px is the default width.
+  static constexpr int kMinimumWidth = 250;
+
   void setAssets(std::vector<models::AssetLink> assets);
   void addAsset(const models::AssetLink& asset);
   bool removeAsset(const models::AssetLink& asset);

@@ -5,6 +5,7 @@
 #include <QWidget>
 #include <vector>
 
+class QFrame;
 class QGridLayout;
 class QLabel;
 class QPushButton;
@@ -37,6 +38,7 @@ private:
 
   int feedColumnCount() const;
   void rebuildFeedGrid();
+  void reflowFeedGrid();
 
   std::vector<models::AssetLink> assets_;
   std::vector<ExternalCameraFeed> externalCameraFeeds_;
@@ -45,6 +47,7 @@ private:
   QLabel* emptyStateLabel_ = nullptr;
   QScrollArea* feedScrollArea_ = nullptr;
   QGridLayout* feedGrid_ = nullptr;
+  std::vector<QFrame*> feedCards_;
   int lastFeedColumnCount_ = 0;
 };
 
