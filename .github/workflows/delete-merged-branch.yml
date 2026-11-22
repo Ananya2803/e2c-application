@@ -1,0 +1,44 @@
+name: Delete Merged Branch
+
+# Deletes a pull request's head branch once it is merged. Used instead of the
+# repository "Automatically delete head branches" setting, which would also
+# delete `dev` after a dev -> main release PR because branch protection is not
+# available on this repository.
+
+on:
+  pull_request:
+    types:
+      - closed
+
+permissions:
+  contents: write
+  pull-requests: read
+
+jobs:
+  delete-branch:
+    name: Delete merged head branch
+    if: >-
+      github.event.pull_request.merged == true &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.head.ref != 'main' &&
+      github.event.pull_request.head.ref != 'dev'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Delete head branch
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          BRANCH: ${{ github.event.pull_request.head.ref }}
+        run: |
+          open_prs="$(gh pr list --repo "$REPO" --base "$BRANCH" --state open --json number --jq 'length')"
+          if [ "$open_prs" != "0" ]; then
+            echo "Keeping $BRANCH: $open_prs open pull request(s) target it."
+            exit 0
+          fi
+
+          if gh api --method DELETE "repos/$REPO/git/refs/heads/$BRANCH"; then
+            echo "Deleted $BRANCH."
+          else
+            echo "Could not delete $BRANCH (it may already be gone)."
+          fi
