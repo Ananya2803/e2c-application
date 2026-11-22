@@ -25,7 +25,7 @@
 namespace e2c::ui::panels {
 
 AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
-  setFixedWidth(300);
+  setMinimumWidth(kMinimumWidth);
 
   auto* layout = new QVBoxLayout(this);
   layout->setContentsMargins(theme::kPanelCompactPadding, theme::kPanelCompactPadding,

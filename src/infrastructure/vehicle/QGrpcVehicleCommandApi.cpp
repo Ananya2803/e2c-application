@@ -1,5 +1,6 @@
 #include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
 
+#include "application/vehicle/VehicleCommandSupport.h"
 #include "command.grpc.pb.h"
 #include "e2c/gcs/asset/uav/common/command_client.grpc.qpb.h"
 #include "infrastructure/vehicle/RawTelemetryDecoder.h"
@@ -156,15 +157,6 @@ bool shouldUseNativeGrpcBackend(const QUrl& endpoint) {
 
 bool isUsvAssetType(const QString& assetTypeId) {
   return assetTypeId.trimmed().compare(QStringLiteral("usv"), Qt::CaseInsensitive) == 0;
-}
-
-bool isUavAssetType(const QString& assetTypeId) {
-  return assetTypeId.trimmed().isEmpty() ||
-         assetTypeId.trimmed().compare(QStringLiteral("uav"), Qt::CaseInsensitive) == 0;
-}
-
-QString nativeGrpcTarget(const QUrl& endpoint) {
-  return QString("%1:%2").arg(endpoint.host()).arg(endpoint.port());
 }
 
 std::string nativeGrpcFallbackMethodName(const char* methodName) {
@@ -1056,7 +1048,7 @@ bool QGrpcVehicleCommandApi::usesUsvProto() const {
 }
 
 bool QGrpcVehicleCommandApi::usesSupportedProto() const {
-  return usesUsvProto() || isUavAssetType(assetTypeId_);
+  return application::vehicle::hasVehicleCommandBackend(assetTypeId_);
 }
 
 void QGrpcVehicleCommandApi::clearPendingHandshake() {
@@ -1078,7 +1070,7 @@ CommandResult QGrpcVehicleCommandApi::connectWithNativeGrpc(const std::string& c
   }
 
   auto nativeGrpc = std::make_unique<NativeGrpcState>();
-  const auto target = nativeGrpcTarget(endpoint).toStdString();
+  const auto target = nativeGrpcTargetForEndpoint(endpoint).toStdString();
   nativeGrpc->channel = grpc::CreateChannel(target, grpc::InsecureChannelCredentials());
   if (nativeGrpc->channel == nullptr) {
     return makeRejectedResult("Unable to create the native gRPC client.");

@@ -1,19 +1,26 @@
 set(E2C_TEST_SOURCES
     unit/DomainModelTests.cpp
+    unit/InitialWindowGeometryTests.cpp
     unit/BoidsTests.cpp
     unit/SwarmControllerTests.cpp
     unit/RawTelemetryDecoderTests.cpp
     unit/MicrophoneCaptureTests.cpp
     unit/PlatformRuntimeTests.cpp
     unit/OllamaMessageCodecTests.cpp
+    unit/MapLoadRetryPolicyTests.cpp
     unit/TelemetryUtilsTests.cpp
     unit/GotoTargetSelectionTests.cpp
+    unit/TelemetryNavigationTests.cpp
+    unit/GrpcEndpointTests.cpp
     unit/VoiceCommandDispatcherTests.cpp
     unit/VoiceControllerTests.cpp
     unit/VoiceToolRegistryTests.cpp
     unit/WhisperTranscriberSmokeTests.cpp
     ui/AttitudeIndicatorTests.cpp
+    ui/MainWindowLayoutTests.cpp
     ui/ShellWidgetTests.cpp
+    ui/VideoFeedSurfaceTests.cpp
+    ui/VideoWorkspacePanelTests.cpp
     ui/VoiceAssistantPanelTests.cpp
 )
 

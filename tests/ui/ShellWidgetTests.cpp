@@ -14,11 +14,13 @@
 #include "ui/shell/TopBarWidget.h"
 #include "ui/widgets/ActionButtonGroup.h"
 
+#include <QApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
 #include <QLabel>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSet>
@@ -26,8 +28,10 @@
 #include <QScopeGuard>
 #include <QSpinBox>
 #include <QStackedWidget>
+#include <QStandardItemModel>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTimer>
 #include <QtTest/QtTest>
 
 namespace {
@@ -60,6 +64,24 @@ e2c::ui::panels::MissionLibraryEntry makeNewTacticalRouteTemplate() {
           "Low-friction patrol draft for the current aerial asset package."};
 }
 
+// Clicks the dialog's Connect button and closes any warning box accept() raises. Returns the
+// warning's title and text, or an empty string when no warning was shown.
+QString clickConnectAndCaptureWarning(QDialogButtonBox* buttonBox) {
+  QString warning;
+  QTimer closer;
+  closer.setInterval(10);
+  QObject::connect(&closer, &QTimer::timeout, [&warning]() {
+    if (auto* box = qobject_cast<QMessageBox*>(QApplication::activeModalWidget())) {
+      warning = box->windowTitle() + "\n" + box->text();
+      box->close();
+    }
+  });
+  closer.start();
+  buttonBox->button(QDialogButtonBox::Ok)->click();
+  closer.stop();
+  return warning;
+}
+
 } // namespace
 
 class ShellWidgetTests : public QObject {
@@ -84,6 +106,9 @@ private slots:
   void addAssetDialogOffersManagedPlatformsByAssetType();
   void addAssetDialogAllocatesUniqueManagedUdpPort();
   void addAssetDialogRequiresSerialDeviceForManagedServer();
+  void addAssetDialogDoesNotOfferUnsupportedUuv();
+  void addAssetDialogRejectsManagedServerForAssetTypeWithoutCommandBackend();
+  void addAssetDialogAcceptsAssetTypesWithCommandBackend();
   void createSwarmDialogEnforcesHomogeneousSelection();
   void controlPanelUpdatesCommandsByVehicleType();
   void controlPanelLocksIndividualCommandsForActiveSwarm();
@@ -633,6 +658,99 @@ void ShellWidgetTests::addAssetDialogRequiresSerialDeviceForManagedServer() {
   QCOMPARE(dialog.serialBaudRate(), 57600);
 }
 
+void ShellWidgetTests::addAssetDialogDoesNotOfferUnsupportedUuv() {
+  e2c::ui::dialogs::AddAssetDialog dialog;
+  auto* callsign = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* assetType = dialog.findChild<QComboBox*>("assetTypeCombo");
+  auto* linkType = dialog.findChild<QComboBox*>("linkTypeCombo");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+  QVERIFY(callsign != nullptr);
+  QVERIFY(assetType != nullptr);
+  QVERIFY(linkType != nullptr);
+  QVERIFY(buttonBox != nullptr);
+  auto* model = qobject_cast<QStandardItemModel*>(assetType->model());
+  QVERIFY(model != nullptr);
+
+  const int uavIndex = assetType->findData("uav");
+  const int usvIndex = assetType->findData("usv");
+  const int uuvIndex = assetType->findData("uuv");
+  QVERIFY(uavIndex >= 0);
+  QVERIFY(usvIndex >= 0);
+  QVERIFY(uuvIndex >= 0);
+  QVERIFY(model->item(uavIndex)->isEnabled());
+  QVERIFY(model->item(usvIndex)->isEnabled());
+  QCOMPARE(assetType->itemText(uavIndex), QString("UAV"));
+  QCOMPARE(assetType->itemText(usvIndex), QString("USV"));
+  QVERIFY(!model->item(uuvIndex)->isEnabled());
+  QCOMPARE(assetType->itemText(uuvIndex), QString("UUV (not supported yet)"));
+  QVERIFY(assetType->currentIndex() != uuvIndex);
+
+  // Even if UUV is forced into the combo, the dialog refuses to add it on any link.
+  assetType->setCurrentIndex(uuvIndex);
+  callsign->setText("UUV-UNSUPPORTED");
+  for (const QString& link : {QString("TCP"), QString("UDP"), QString("Serial")}) {
+    linkType->setCurrentText(link);
+    const QString warning = clickConnectAndCaptureWarning(buttonBox);
+    QVERIFY2(warning.startsWith("Unsupported Asset Type"), qPrintable(link + ": " + warning));
+    QVERIFY(warning.contains("UUV assets have no vehicle command backend"));
+    QCOMPARE(dialog.result(), int(QDialog::Rejected));
+  }
+}
+
+void ShellWidgetTests::addAssetDialogRejectsManagedServerForAssetTypeWithoutCommandBackend() {
+  using e2c::application::platform::PlatformDefinition;
+  const QVector<PlatformDefinition> platforms{{"bluerov-uuv", "BlueROV UUV", "uuv", "bluerov",
+                                               "platforms/bluerov", "image-u", 50051, 14550, true,
+                                               true}};
+  e2c::ui::dialogs::AddAssetDialog dialog(nullptr, nullptr, platforms);
+  auto* callsign = dialog.findChild<QLineEdit*>("callsignEdit");
+  auto* assetType = dialog.findChild<QComboBox*>("assetTypeCombo");
+  auto* mode = dialog.findChild<QComboBox*>("connectionModeCombo");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+  QVERIFY(callsign != nullptr);
+  QVERIFY(assetType != nullptr);
+  QVERIFY(mode != nullptr);
+  QVERIFY(buttonBox != nullptr);
+
+  // Force the (disabled) UUV entry and its managed platform: the dialog must refuse it, so
+  // MainWindow never builds or starts the platform server.
+  assetType->setCurrentIndex(assetType->findData("uuv"));
+  mode->setCurrentIndex(0);
+  callsign->setText("UUV-MANAGED-01");
+  QVERIFY(dialog.usesManagedPlatform());
+  QCOMPARE(dialog.selectedPlatformId(), QString("bluerov-uuv"));
+  QVERIFY(buttonBox->button(QDialogButtonBox::Ok)->isEnabled());
+
+  const QString warning = clickConnectAndCaptureWarning(buttonBox);
+  QVERIFY2(warning.startsWith("Unsupported Asset Type"), qPrintable(warning));
+  QVERIFY(warning.contains("UUV assets have no vehicle command backend"));
+  QVERIFY(warning.contains("Supported asset types: UAV, USV."));
+  QCOMPARE(dialog.result(), int(QDialog::Rejected));
+}
+
+void ShellWidgetTests::addAssetDialogAcceptsAssetTypesWithCommandBackend() {
+  for (const QString& assetTypeId : {QString("uav"), QString("usv")}) {
+    e2c::ui::dialogs::AddAssetDialog dialog;
+    auto* callsign = dialog.findChild<QLineEdit*>("callsignEdit");
+    auto* assetType = dialog.findChild<QComboBox*>("assetTypeCombo");
+    auto* linkType = dialog.findChild<QComboBox*>("linkTypeCombo");
+    auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+    QVERIFY(callsign != nullptr);
+    QVERIFY(assetType != nullptr);
+    QVERIFY(linkType != nullptr);
+    QVERIFY(buttonBox != nullptr);
+
+    assetType->setCurrentIndex(assetType->findData(assetTypeId));
+    QCOMPARE(assetType->currentData().toString(), assetTypeId);
+    linkType->setCurrentText("TCP");
+    callsign->setText(assetTypeId.toUpper() + "-TCP-01");
+
+    const QString warning = clickConnectAndCaptureWarning(buttonBox);
+    QVERIFY2(warning.isEmpty(), qPrintable(assetTypeId + ": " + warning));
+    QCOMPARE(dialog.result(), int(QDialog::Accepted));
+  }
+}
+
 void ShellWidgetTests::createSwarmDialogEnforcesHomogeneousSelection() {
   auto assets = buildDefaultAssets();
   assets.push_back({"UAV-KAVERI", "uav", 7, "TCP", "127.0.0.1", 50051, "uav-kaveri"});
@@ -698,6 +816,9 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QVERIFY(tacticalActions->button("takeoff") == nullptr);
   QVERIFY(tacticalActions->button("intercept") == nullptr);
   QVERIFY(modeSelector->findText("Intercept") < 0);
+  QVERIFY(modeSelector->isEnabled());
+  QVERIFY(tacticalActions->isEnabled());
+  QVERIFY(missionQueueActions->isEnabled());
 
   widget.setSelectedAsset({"AUV-BEL-01", "uuv", 6, "Serial", "COM3", 115200});
   QCOMPARE(modeSelector->count(), 3);
@@ -716,6 +837,13 @@ void ShellWidgetTests::controlPanelUpdatesCommandsByVehicleType() {
   QVERIFY(tacticalActions->button("diveToDepth") == nullptr);
   QVERIFY(tacticalActions->button("pingSonar") == nullptr);
   QVERIFY(modeSelector->findText("Dive") < 0);
+  // UUV has no command backend: its profile is shown but never as usable.
+  QVERIFY(!modeSelector->isEnabled());
+  QVERIFY(!tacticalActions->isEnabled());
+  QVERIFY(!missionQueueActions->isEnabled());
+  auto* typeLabel = widget.findChild<QLabel*>("selectedVehicleTypeLabel");
+  QVERIFY(typeLabel != nullptr);
+  QCOMPARE(typeLabel->text(), QString("Type: UUV (not supported yet)"));
 
   widget.setMissionQueueEntries({"Uploaded Mission", "2 waypoints", "Status: Uploaded"}, QString());
   QVERIFY(missionQueuePlaceholderLabel->isHidden());

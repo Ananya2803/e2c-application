@@ -50,4 +50,12 @@ TelemetryStreamStartupState telemetryStreamStartupState(bool success, bool hasTe
                           : TelemetryStreamStartupState::PendingFirstTelemetry;
 }
 
+QString nativeGrpcTargetForEndpoint(const QUrl& endpoint) {
+  const QString host = endpoint.host();
+  if (host.contains(':')) {
+    return QString("[%1]:%2").arg(host).arg(endpoint.port());
+  }
+  return QString("%1:%2").arg(host).arg(endpoint.port());
+}
+
 } // namespace e2c::infrastructure::vehicle

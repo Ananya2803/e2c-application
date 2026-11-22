@@ -19,6 +19,7 @@
 #include "ui/dialogs/VoiceSettingsDialog.h"
 #include "ui/dialogs/CreateSwarmDialog.h"
 #include "ui/helpers/GotoTargetSelection.h"
+#include "ui/main_window/InitialWindowGeometry.h"
 #include "ui/models/VehicleControlProfile.h"
 #include "ui/panels/AssetRosterPanel.h"
 #include "ui/panels/VoiceAssistantPanel.h"
@@ -48,8 +49,10 @@
 #include <QMessageBox>
 #include <QSet>
 #include <QSettings>
+#include <QShowEvent>
 #include <QProgressDialog>
 #include <QPushButton>
+#include <QScreen>
 #include <QUuid>
 #include <QPointer>
 #include <QStackedWidget>
@@ -78,10 +81,6 @@ struct MissionStartOperationState {
   bool cancelled = false;
   bool finished = false;
 };
-
-QString grpcEndpointForAsset(const models::AssetLink& asset) {
-  return QString("http://%1:%2").arg(asset.targetIp).arg(asset.port);
-}
 
 const models::AssetLink* assetUsingNetworkEndpoint(const std::vector<models::AssetLink>& assets,
                                                    const models::AssetLink& endpoint) {
@@ -360,9 +359,57 @@ buildMissionItemsForDraft(const panels::MissionSidebarDraft& missionDraft,
 MainWindow::MainWindow(QWidget* parent)
     : QMainWindow(parent), currentWorkspaceId_(QString::fromLatin1(shell::view_ids::kFlyView)) {
   setWindowTitle("e2c");
-  resize(1600, 920);
   setCentralWidget(buildCentralShell());
   setupVoiceAssistant();
+  applyInitialGeometry();
+}
+
+void MainWindow::showEvent(QShowEvent* event) {
+  QMainWindow::showEvent(event);
+  if (!defaultPanelWidthsApplied_) {
+    defaultPanelWidthsApplied_ = true;
+    applyDefaultPanelWidths();
+  }
+}
+
+void MainWindow::applyDefaultPanelWidths() {
+  // Splitter sizes set before the window has its real width get rescaled proportionally, which
+  // would shrink the side panels, so give them their default widths once the window is laid out.
+  // The map takes whatever is left; on a narrow window QSplitter clamps to the minimum widths.
+  constexpr int kDefaultAssetRosterWidth = 300;
+  constexpr int kDefaultMapSidebarWidth = 360;
+
+  if (workspaceSplitter_ != nullptr) {
+    const int available = workspaceSplitter_->width() - workspaceSplitter_->handleWidth();
+    workspaceSplitter_->setSizes(
+        {kDefaultAssetRosterWidth, std::max(0, available - kDefaultAssetRosterWidth)});
+  }
+  if (mapWorkspaceSplitter_ != nullptr) {
+    const int available = mapWorkspaceSplitter_->width() - mapWorkspaceSplitter_->handleWidth();
+    mapWorkspaceSplitter_->setSizes(
+        {std::max(0, available - kDefaultMapSidebarWidth), kDefaultMapSidebarWidth});
+  }
+}
+
+void MainWindow::applyInitialGeometry() {
+  // Preferred size on screens with room for it; smaller screens open maximised instead.
+  constexpr QSize kPreferredClientSize(1600, 920);
+  // Room for the title bar and borders, whose real size is only known once the window is shown.
+  constexpr QSize kFrameAllowance(16, 40);
+
+  const QScreen* targetScreen = screen();
+  const QRect availableGeometry =
+      targetScreen != nullptr ? targetScreen->availableGeometry() : QRect();
+  const auto placement =
+      initialWindowPlacement(availableGeometry, kPreferredClientSize, kFrameAllowance);
+
+  resize(placement.clientSize);
+  if (availableGeometry.isValid() && !availableGeometry.isEmpty()) {
+    move(placement.framePosition);
+  }
+  if (placement.maximized) {
+    setWindowState(windowState() | Qt::WindowMaximized);
+  }
 }
 
 MainWindow::~MainWindow() = default;
@@ -1008,6 +1055,8 @@ QWidget* MainWindow::buildMapWorkspaceShell() {
     mapWorkspacePanel_ = nullptr;
     primaryWorkspace = buildPlaceholderWorkspace("Fly View", "Fly workspace placeholder.");
     primaryWorkspace->setParent(mapWorkspaceShell);
+    // Stand in for the map's width so the window keeps the same minimum size in tests.
+    primaryWorkspace->setMinimumWidth(panels::MapWorkspacePanel::kMinimumWidth);
   } else {
     mapWorkspacePanel_ = new panels::MapWorkspacePanel(mapWorkspaceShell);
     primaryWorkspace = mapWorkspacePanel_;
@@ -1015,8 +1064,6 @@ QWidget* MainWindow::buildMapWorkspaceShell() {
 
   mapSidebarStack_ = new QStackedWidget(mapWorkspaceShell);
   mapSidebarStack_->setObjectName("mapSidebarStack");
-  mapSidebarStack_->setMinimumWidth(360);
-  mapSidebarStack_->setMaximumWidth(360);
   rightSidebar_ = new panels::RightSidebar(mapSidebarStack_);
   missionSidebar_ = new panels::MissionSidebar(mapSidebarStack_);
   missionSidebar_->setMissionTemplates({});
@@ -1032,7 +1079,7 @@ QWidget* MainWindow::buildMapWorkspaceShell() {
   mapWorkspaceShell->setStretchFactor(1, 0);
   mapWorkspaceShell->setCollapsible(0, false);
   mapWorkspaceShell->setCollapsible(1, false);
-  mapWorkspaceShell->setSizes({900, 360});
+  mapWorkspaceSplitter_ = mapWorkspaceShell;
 
   return mapWorkspaceShell;
 }
@@ -1094,7 +1141,7 @@ QWidget* MainWindow::buildWorkspace() {
   workspaceSplitter->setStretchFactor(1, 1);
   workspaceSplitter->setCollapsible(0, false);
   workspaceSplitter->setCollapsible(1, false);
-  workspaceSplitter->setSizes({300, 1260});
+  workspaceSplitter_ = workspaceSplitter;
 
   connect(assetPanel_, &panels::AssetRosterPanel::addAssetRequested, this,
           &MainWindow::showAddAssetDialog);
@@ -2719,12 +2766,12 @@ void MainWindow::refreshTelemetryPanel() {
       mapWorkspacePanel_->setAssetLocation(assetConnection.asset, *telemetry->latitudeDeg,
                                            *telemetry->longitudeDeg, telemetry->headingDeg);
 
-      if (telemetry->homeValid.has_value() && !*telemetry->homeValid) {
-        mapWorkspacePanel_->clearAssetHomeLocation(assetConnection.asset);
-      } else if (telemetry->homeLatitudeDeg.has_value() &&
-                 telemetry->homeLongitudeDeg.has_value()) {
+      if (application::vehicle::vehicleAssertsValidHome(*telemetry) &&
+          telemetry->homeLatitudeDeg.has_value() && telemetry->homeLongitudeDeg.has_value()) {
         mapWorkspacePanel_->setAssetHomeLocation(assetConnection.asset, *telemetry->homeLatitudeDeg,
                                                  *telemetry->homeLongitudeDeg);
+      } else {
+        mapWorkspacePanel_->clearAssetHomeLocation(assetConnection.asset);
       }
     }
   }

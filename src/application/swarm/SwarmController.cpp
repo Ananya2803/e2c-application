@@ -49,7 +49,7 @@ bool validHomePosition(const vehicle::TelemetrySnapshot& telemetry) {
          std::isfinite(*telemetry.homeLatitudeDeg) && std::isfinite(*telemetry.homeLongitudeDeg) &&
          *telemetry.homeLatitudeDeg >= -90.0 && *telemetry.homeLatitudeDeg <= 90.0 &&
          *telemetry.homeLongitudeDeg >= -180.0 && *telemetry.homeLongitudeDeg <= 180.0 &&
-         (!telemetry.homeValid.has_value() || *telemetry.homeValid);
+         vehicle::vehicleAssertsValidHome(telemetry);
 }
 
 bool isReturnOrLandingMode(const std::string& flightMode) {
