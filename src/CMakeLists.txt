@@ -21,6 +21,7 @@ set(E2C_LIBRARY_SOURCES
     domain/navigation/GeoMath.cpp
     domain/swarm/Boids.cpp
     infrastructure/vehicle/QGrpcVehicleCommandApi.cpp
+    infrastructure/vehicle/VehicleProtoConverters.cpp
     infrastructure/voice/AudioConditioning.cpp
     infrastructure/voice/MicrophoneCapture.cpp
     infrastructure/voice/OllamaChatClient.cpp
@@ -79,6 +80,7 @@ set(E2C_LIBRARY_HEADERS
     domain/navigation/GeoMath.h
     domain/swarm/Boids.h
     infrastructure/vehicle/QGrpcVehicleCommandApi.h
+    infrastructure/vehicle/VehicleProtoConverters.h
     infrastructure/platform/DockerPlatformRuntime.h
     infrastructure/vehicle/RawTelemetryDecoder.h
     infrastructure/vehicle/TelemetryUtils.h
