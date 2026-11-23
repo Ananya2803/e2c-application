@@ -90,6 +90,7 @@ private slots:
   void decodeTelemetryStreamResponseRejectsInvalidFieldNumber();
   void decodeTelemetryStreamResponseRejectsBareEndGroup();
   void decodeTelemetryStreamResponseRejectsUnknownOnlyPayload();
+  void decodeTelemetryStreamResponseIgnoresLengthDelimitedGpsCounters();
 };
 
 void RawTelemetryDecoderTests::decodeTelemetryStreamResponseParsesShiftedTelemetryFields() {
@@ -340,6 +341,53 @@ void RawTelemetryDecoderTests::decodeTelemetryStreamResponseRejectsUnknownOnlyPa
   appendBytesField(unknownOnly, 100, QByteArray("future"));
 
   QVERIFY(!e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(unknownOnly).has_value());
+}
+
+void RawTelemetryDecoderTests::decodeTelemetryStreamResponseIgnoresLengthDelimitedGpsCounters() {
+  // fix_type and num_satellites are uint32 varints. Printable-digit payloads such as "6"
+  // and "10" must not be read as decimal text; the counters stay unset.
+  QByteArray battery;
+  appendFloatField(battery, 1, 12.60f);
+
+  QByteArray gpsInfo;
+  appendBytesField(gpsInfo, 1, QByteArray("6"));
+  appendBytesField(gpsInfo, 2, QByteArray("10"));
+
+  QByteArray telemetry;
+  appendMessageField(telemetry, 3, battery);
+  appendMessageField(telemetry, 4, gpsInfo);
+
+  QByteArray response;
+  appendVarintField(response, 1, 1);
+  appendMessageField(response, 2, telemetry);
+  appendVarintField(response, 3, 0);
+
+  const auto decoded = e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(response);
+  QVERIFY(decoded.has_value());
+  QVERIFY(decoded->telemetry.has_value());
+  QVERIFY(!decoded->telemetry->gpsFixType.has_value());
+  QVERIFY(!decoded->telemetry->satellites.has_value());
+
+  // The varint encoding of the same counters still decodes.
+  QByteArray varintGpsInfo;
+  appendVarintField(varintGpsInfo, 1, 6);
+  appendVarintField(varintGpsInfo, 2, 10);
+
+  QByteArray varintTelemetry;
+  appendMessageField(varintTelemetry, 3, battery);
+  appendMessageField(varintTelemetry, 4, varintGpsInfo);
+
+  QByteArray varintResponse;
+  appendVarintField(varintResponse, 1, 1);
+  appendMessageField(varintResponse, 2, varintTelemetry);
+  appendVarintField(varintResponse, 3, 0);
+
+  const auto varintDecoded =
+      e2c::infrastructure::vehicle::decodeTelemetryStreamResponse(varintResponse);
+  QVERIFY(varintDecoded.has_value());
+  QVERIFY(varintDecoded->telemetry.has_value());
+  QCOMPARE(*varintDecoded->telemetry->gpsFixType, 6);
+  QCOMPARE(*varintDecoded->telemetry->satellites, 10);
 }
 
 QTEST_MAIN(RawTelemetryDecoderTests)

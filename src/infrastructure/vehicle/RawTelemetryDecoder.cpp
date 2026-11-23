@@ -395,23 +395,9 @@ bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
         continue;
       }
 
-      if (wireType == 2) {
-        QByteArrayView bytes;
-        if (!readLengthDelimited(data, offset, bytes)) {
-          return false;
-        }
-
-        if (fieldNumber == 1) {
-          if (const auto parsedFixType = parseCounterBytes(bytes); parsedFixType.has_value()) {
-            snapshot.gpsFixType = *parsedFixType;
-          }
-        } else if (const auto parsedSatellites = parseCounterBytes(bytes);
-                   parsedSatellites.has_value()) {
-          snapshot.satellites = *parsedSatellites;
-        }
-        continue;
-      }
-
+      // The schema declares both counters as uint32 (varint). A length-delimited payload is
+      // not a valid encoding of them and cannot be decoded unambiguously, so it is skipped
+      // and the optional stays unset.
       if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
         return false;
       }
