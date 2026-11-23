@@ -18,6 +18,7 @@ set(E2C_TEST_SOURCES
     unit/GotoTargetSelectionTests.cpp
     unit/TelemetryNavigationTests.cpp
     unit/GrpcEndpointTests.cpp
+    unit/VehicleCommandRequestsTests.cpp
     unit/VoiceCommandDispatcherTests.cpp
     unit/VoiceControllerTests.cpp
     unit/VoiceToolRegistryTests.cpp

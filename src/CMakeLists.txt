@@ -28,6 +28,7 @@ set(E2C_LIBRARY_SOURCES
     infrastructure/voice/TranscriptFilters.cpp
     infrastructure/vehicle/RawTelemetryDecoder.cpp
     infrastructure/vehicle/TelemetryUtils.cpp
+    infrastructure/vehicle/VehicleCommandRequests.cpp
     ui/dialogs/AddAssetDialog.cpp
     ui/dialogs/CreateSwarmDialog.cpp
     ui/dialogs/VoiceSettingsDialog.cpp
@@ -82,6 +83,7 @@ set(E2C_LIBRARY_HEADERS
     infrastructure/platform/DockerPlatformRuntime.h
     infrastructure/vehicle/RawTelemetryDecoder.h
     infrastructure/vehicle/TelemetryUtils.h
+    infrastructure/vehicle/VehicleCommandRequests.h
     infrastructure/voice/AudioConditioning.h
     infrastructure/voice/MicrophoneCapture.h
     infrastructure/voice/OllamaChatClient.h
