@@ -1062,7 +1062,8 @@ QString buildMapHtml(double latitude, double longitude) {
         hoveredLatLng = null;
         updateCoordinateDisplay();
       });
-      map.on('move zoom', updateCoordinateDisplay);
+      // Leaflet passes the event as the first argument; drop it so the default position applies.
+      map.on('move zoom', () => updateCoordinateDisplay());
       updateCoordinateDisplay();
       updatePlotButtonState();
 

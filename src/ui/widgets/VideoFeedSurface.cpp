@@ -100,7 +100,7 @@ VideoFeedSurface::VideoFeedSurface(QWidget* parent) : QWidget(parent) {
   overlayLabel_->setAlignment(Qt::AlignCenter);
   overlayLabel_->setWordWrap(true);
   overlayLabel_->setMargin(16);
-  overlayLabel_->setStyleSheet("background-color: rgba(0, 0, 0, 160); color: white;");
+  overlayLabel_->setObjectName("videoFeedOverlay");
 
   stackedLayout->addWidget(videoLabel_);
   stackedLayout->addWidget(overlayLabel_);

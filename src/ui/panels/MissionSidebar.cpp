@@ -501,7 +501,7 @@ void MissionSidebar::rebuildLibraryCards() {
     openButton->setCursor(Qt::PointingHandCursor);
     openButton->setFlat(true);
     openButton->setFont(helpers::makeScaledBoldFont(openButton->font(), 1.0, 1));
-    openButton->setStyleSheet("text-align: left;");
+    openButton->setProperty("cardLink", true);
     connect(openButton, &QPushButton::clicked, this,
             [this, missionTemplate]() { openTemplate(missionTemplate); });
 

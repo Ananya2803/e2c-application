@@ -1,6 +1,7 @@
 #include "ui/panels/SwarmPanel.h"
 
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 
 #include <QApplication>
@@ -44,7 +45,7 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   errorLabel_ = new QLabel(summaryBox);
   errorLabel_->setObjectName("swarmErrorLabel");
   errorLabel_->setWordWrap(true);
-  errorLabel_->setStyleSheet("color: #ef4444;");
+  theme::setTone(errorLabel_, theme::Tone::Critical);
   summaryLayout->addWidget(stateLabel_);
   summaryLayout->addWidget(statusLabel_);
   summaryLayout->addWidget(destinationLabel_);
@@ -155,6 +156,10 @@ SwarmPanel::SwarmPanel(QWidget* parent) : QWidget(parent) {
   connect(retryHoldButton_, &QPushButton::clicked, this,
           [this]() { emit retryHoldRequested(selectedGroupId()); });
   layout->addWidget(retryHoldButton_);
+  for (auto* commandButton : {armButton_, takeoffButton_, landButton_, disarmButton_, startButton_,
+                              returnToLaunchButton_, stopButton_, retryHoldButton_}) {
+    commandButton->setMinimumHeight(theme::kCommandButtonMinHeight);
+  }
   layout->addStretch();
   refreshSelectedGroup();
 }

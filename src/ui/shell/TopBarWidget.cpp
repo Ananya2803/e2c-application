@@ -1,5 +1,6 @@
 #include "ui/shell/TopBarWidget.h"
 
+#include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 
 #include <QHBoxLayout>
@@ -8,6 +9,7 @@
 #include <QTime>
 #include <QTimer>
 #include <QToolButton>
+#include <QVariant>
 
 namespace e2c::ui::shell {
 
@@ -80,28 +82,30 @@ void TopBarWidget::setVoiceState(application::voice::VoiceSessionState state) {
   }
 
   using application::voice::VoiceSessionState;
-  QString style;
+  // The app stylesheet colours each state from the theme tokens.
+  QString styleState;
   switch (state) {
   case VoiceSessionState::Idle:
     break;
   case VoiceSessionState::Recording:
-    style = "background-color: #b71c1c; border-radius: 4px;";
+    styleState = "recording";
     break;
   case VoiceSessionState::Transcribing:
   case VoiceSessionState::Thinking:
-    style = "background-color: #8d6e00; border-radius: 4px;";
+    styleState = "busy";
     break;
   case VoiceSessionState::AwaitingConfirmation:
-    style = "background-color: #1565c0; border-radius: 4px;";
+    styleState = "confirm";
     break;
   case VoiceSessionState::Executing:
-    style = "background-color: #2e7d32; border-radius: 4px;";
+    styleState = "executing";
     break;
   case VoiceSessionState::Error:
-    style = "border: 1px solid #b71c1c; border-radius: 4px;";
+    styleState = "error";
     break;
   }
-  micButton_->setStyleSheet(style);
+  theme::setStyleProperty(micButton_, "voiceState",
+                          styleState.isEmpty() ? QVariant() : QVariant(styleState));
   updateMicTooltip();
 }
 

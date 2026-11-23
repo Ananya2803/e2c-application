@@ -14,10 +14,13 @@
 #include "ui/panels/VideoWorkspacePanel.h"
 #include "ui/shell/StatusStripWidget.h"
 #include "ui/shell/TopBarWidget.h"
+#include "ui/theme/Theme.h"
+#include "ui/theme/UiTokens.h"
 #include "ui/widgets/ActionButtonGroup.h"
 
 #include <limits>
 
+#include <QAction>
 #include <QApplication>
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -30,6 +33,7 @@
 #include <QPushButton>
 #include <QRegularExpression>
 #include <QSet>
+#include <QSettings>
 #include <QSignalSpy>
 #include <QScopeGuard>
 #include <QScrollArea>
@@ -39,6 +43,8 @@
 #include <QStandardItemModel>
 #include <QTabBar>
 #include <QTabWidget>
+#include <QTemporaryDir>
+#include <QToolButton>
 #include <QTimer>
 #include <QtTest/QtTest>
 
@@ -136,6 +142,10 @@ class ShellWidgetTests : public QObject {
 private slots:
   void topBarShowsViewsAndClock();
   void statusStripShowsShellStatus();
+  void statusStripTonesHealthIndicator();
+  void topBarMarksVoiceStateForTheme();
+  void commandButtonsMeetTouchTarget();
+  void mainWindowThemeMenuAppliesAndSavesTheme();
   void mainWindowInitializesStatusStripFromLinkState();
   void assetRosterListsSeedAssets();
   void assetRosterShowsActiveFilter();
@@ -199,6 +209,93 @@ void ShellWidgetTests::topBarShowsViewsAndClock() {
   }
 
   QVERIFY(foundClockLabel);
+}
+
+void ShellWidgetTests::statusStripTonesHealthIndicator() {
+  e2c::ui::shell::StatusStripWidget widget;
+  QLabel* indicator = nullptr;
+  for (auto* label : widget.findChildren<QLabel*>()) {
+    if (label->text() == QString::fromUtf8("•")) {
+      indicator = label;
+    }
+  }
+  QVERIFY(indicator != nullptr);
+  const char* tone = e2c::ui::theme::kTonePropertyName;
+  QCOMPARE(indicator->property(tone).toString(), QString("offline"));
+
+  widget.setHealthState(e2c::ui::shell::StatusStripWidget::HealthState::Degraded);
+  QCOMPARE(indicator->property(tone).toString(), QString("caution"));
+  widget.setHealthState(e2c::ui::shell::StatusStripWidget::HealthState::Nominal);
+  QCOMPARE(indicator->property(tone).toString(), QString("nominal"));
+  QVERIFY(indicator->styleSheet().isEmpty());
+}
+
+void ShellWidgetTests::topBarMarksVoiceStateForTheme() {
+  using e2c::application::voice::VoiceSessionState;
+  e2c::ui::shell::TopBarWidget topBar;
+  auto* mic = topBar.findChild<QToolButton*>("voiceMicButton");
+  QVERIFY(mic != nullptr);
+  QVERIFY(!mic->property("voiceState").isValid());
+
+  topBar.setVoiceState(VoiceSessionState::Recording);
+  QCOMPARE(mic->property("voiceState").toString(), QString("recording"));
+  topBar.setVoiceState(VoiceSessionState::Thinking);
+  QCOMPARE(mic->property("voiceState").toString(), QString("busy"));
+  topBar.setVoiceState(VoiceSessionState::AwaitingConfirmation);
+  QCOMPARE(mic->property("voiceState").toString(), QString("confirm"));
+  topBar.setVoiceState(VoiceSessionState::Error);
+  QCOMPARE(mic->property("voiceState").toString(), QString("error"));
+  topBar.setVoiceState(VoiceSessionState::Idle);
+  QVERIFY(!mic->property("voiceState").isValid());
+  QVERIFY(mic->styleSheet().isEmpty());
+}
+
+void ShellWidgetTests::commandButtonsMeetTouchTarget() {
+  e2c::ui::panels::SwarmPanel swarmPanel;
+  for (const char* name :
+       {"armSwarmButton", "takeoffSwarmButton", "landSwarmButton", "disarmSwarmButton",
+        "startSwarmButton", "returnSwarmButton", "stopSwarmButton", "retrySwarmHoldButton"}) {
+    auto* button = swarmPanel.findChild<QPushButton*>(name);
+    QVERIFY2(button != nullptr, name);
+    QVERIFY2(button->minimumHeight() >= e2c::ui::theme::kCommandButtonMinHeight, name);
+  }
+
+  e2c::ui::widgets::ActionButtonGroup group({{"arm", "Arm", true}}, 1);
+  QVERIFY(group.button("arm")->minimumHeight() >= e2c::ui::theme::kCommandButtonMinHeight);
+  QVERIFY(e2c::ui::theme::kCommandButtonMinHeight >= 40);
+}
+
+void ShellWidgetTests::mainWindowThemeMenuAppliesAndSavesTheme() {
+  qputenv("E2C_DISABLE_WEBENGINE_IN_TESTS", "1");
+  QTemporaryDir settingsDir;
+  QVERIFY(settingsDir.isValid());
+  QSettings::setDefaultFormat(QSettings::IniFormat);
+  QSettings::setPath(QSettings::IniFormat, QSettings::UserScope, settingsDir.path());
+  auto guard = qScopeGuard([]() {
+    qunsetenv("E2C_DISABLE_WEBENGINE_IN_TESTS");
+    QSettings::setDefaultFormat(QSettings::NativeFormat);
+    e2c::ui::theme::applyTheme(e2c::ui::theme::ThemeId::System);
+  });
+
+  e2c::ui::theme::applyTheme(e2c::ui::theme::ThemeId::Dark);
+  e2c::ui::main_window::MainWindow window;
+  auto* dark = window.findChild<QAction*>("themeAction_dark");
+  auto* day = window.findChild<QAction*>("themeAction_day");
+  auto* system = window.findChild<QAction*>("themeAction_system");
+  QVERIFY(dark != nullptr && day != nullptr && system != nullptr);
+  QVERIFY(dark->isChecked());
+  QVERIFY(!day->isChecked());
+
+  day->trigger();
+  QVERIFY(day->isChecked());
+  QVERIFY(!dark->isChecked());
+  QCOMPARE(e2c::ui::theme::currentTheme(), e2c::ui::theme::ThemeId::Day);
+  QCOMPARE(window.palette().color(QPalette::Window), e2c::ui::theme::dayThemeTokens().background);
+  QCOMPARE(e2c::ui::theme::loadThemePreference(QSettings()), e2c::ui::theme::ThemeId::Day);
+
+  system->trigger();
+  QCOMPARE(e2c::ui::theme::currentTheme(), e2c::ui::theme::ThemeId::System);
+  QCOMPARE(e2c::ui::theme::loadThemePreference(QSettings()), e2c::ui::theme::ThemeId::System);
 }
 
 void ShellWidgetTests::statusStripShowsShellStatus() {

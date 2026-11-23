@@ -16,7 +16,10 @@ inline constexpr int kPanelSpacing = 12;
 inline constexpr int kPanelContentSpacing = 10;
 inline constexpr int kCompactSpacing = 8;
 inline constexpr int kZeroSpacing = 0;
-inline constexpr int kPrimaryButtonHeight = 36;
+// Minimum touch target for anything an operator presses, including on field touchscreens.
+inline constexpr int kMinTouchTarget = 40;
+inline constexpr int kCommandButtonMinHeight = kMinTouchTarget;
+inline constexpr int kPrimaryButtonHeight = kMinTouchTarget;
 
 inline constexpr int kTopBarSpacing = 12;
 

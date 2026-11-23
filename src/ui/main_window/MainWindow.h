@@ -145,6 +145,7 @@ private:
                          const application::vehicle::CommandResult& result);
   void updateLinkStatus();
   void setupVoiceAssistant();
+  void setupViewMenu();
   void setupSwarmControls();
   void showCreateSwarmDialog();
   void refreshSwarmPanel();

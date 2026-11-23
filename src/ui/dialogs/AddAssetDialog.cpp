@@ -5,6 +5,7 @@
 #include "domain/assets/AssetTypes.h"
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/theme/Theme.h"
 
 #include <QComboBox>
 #include <QDialogButtonBox>
@@ -166,7 +167,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   sysIdSpinBox_->setMinimumHeight(32);
   sysIdAvailabilityLabel_ = new QLabel(this);
   sysIdAvailabilityLabel_->setObjectName("sysIdAvailabilityLabel");
-  sysIdAvailabilityLabel_->setStyleSheet("color: #ef4444;");
+  theme::setTone(sysIdAvailabilityLabel_, theme::Tone::Critical);
   sysIdAvailabilityLabel_->setVisible(false);
 
   auto* assetLayout = new QVBoxLayout;
@@ -281,7 +282,7 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   portSpinBox_->setMinimumHeight(32);
   portAvailabilityLabel_ = new QLabel(this);
   portAvailabilityLabel_->setObjectName("portAvailabilityLabel");
-  portAvailabilityLabel_->setStyleSheet("color: #ef4444;");
+  theme::setTone(portAvailabilityLabel_, theme::Tone::Critical);
   portAvailabilityLabel_->setVisible(false);
 
   connectionLayout->addWidget(linkTypeLabel, 0, 0);

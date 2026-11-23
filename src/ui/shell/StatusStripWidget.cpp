@@ -1,5 +1,6 @@
 #include "ui/shell/StatusStripWidget.h"
 
+#include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 
 #include <QFrame>
@@ -18,17 +19,17 @@ QLabel* makeSegmentLabel(const QString& text, QWidget* parent) {
   return label;
 }
 
-QString healthIndicatorColor(StatusStripWidget::HealthState healthState) {
+theme::Tone healthIndicatorTone(StatusStripWidget::HealthState healthState) {
   switch (healthState) {
   case StatusStripWidget::HealthState::Nominal:
-    return "#2f9e44";
+    return theme::Tone::Nominal;
   case StatusStripWidget::HealthState::Degraded:
-    return "#f08c00";
+    return theme::Tone::Caution;
   case StatusStripWidget::HealthState::Offline:
-    return "#868e96";
+    return theme::Tone::Offline;
   }
 
-  return "#868e96";
+  return theme::Tone::Offline;
 }
 
 QString systemStatusText(StatusStripWidget::HealthState healthState) {
@@ -90,7 +91,7 @@ void StatusStripWidget::setAssetCount(int assetCount) {
 
 void StatusStripWidget::setHealthState(HealthState healthState) {
   if (healthIndicator_ != nullptr) {
-    healthIndicator_->setStyleSheet(QString("color: %1;").arg(healthIndicatorColor(healthState)));
+    theme::setTone(healthIndicator_, healthIndicatorTone(healthState));
   }
 
   if (systemLabel_ != nullptr) {

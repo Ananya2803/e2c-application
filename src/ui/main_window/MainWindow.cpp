@@ -35,8 +35,11 @@
 #include "ui/panels/VideoWorkspacePanel.h"
 #include "ui/shell/StatusStripWidget.h"
 #include "ui/shell/TopBarWidget.h"
+#include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 
+#include <QAction>
+#include <QActionGroup>
 #include <QApplication>
 #include <QCloseEvent>
 #include <QDir>
@@ -50,6 +53,8 @@
 #include <QInputDialog>
 #include <QItemSelectionModel>
 #include <QLabel>
+#include <QMenu>
+#include <QMenuBar>
 #include <QMessageBox>
 #include <QSet>
 #include <QSettings>
@@ -376,7 +381,30 @@ MainWindow::MainWindow(QWidget* parent)
   fleetSelection_ = new QItemSelectionModel(fleetModel_, this);
   setCentralWidget(buildCentralShell());
   setupVoiceAssistant();
+  setupViewMenu();
   applyInitialGeometry();
+}
+
+void MainWindow::setupViewMenu() {
+  auto* viewMenu = menuBar()->addMenu("&View");
+  viewMenu->setObjectName("viewMenu");
+  auto* themeMenu = viewMenu->addMenu("&Theme");
+  themeMenu->setObjectName("themeMenu");
+
+  auto* themeGroup = new QActionGroup(this);
+  themeGroup->setExclusive(true);
+  for (const auto themeId : {theme::ThemeId::Dark, theme::ThemeId::Day, theme::ThemeId::System}) {
+    auto* action = themeMenu->addAction(theme::themeDisplayName(themeId));
+    action->setObjectName(QString("themeAction_%1").arg(theme::themeKey(themeId)));
+    action->setCheckable(true);
+    action->setChecked(themeId == theme::currentTheme());
+    themeGroup->addAction(action);
+    connect(action, &QAction::triggered, this, [themeId]() {
+      theme::applyTheme(themeId);
+      QSettings settings;
+      theme::saveThemePreference(settings, themeId);
+    });
+  }
 }
 
 void MainWindow::showEvent(QShowEvent* event) {

@@ -4,6 +4,7 @@
 #include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/models/VehicleControlProfile.h"
+#include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 #include "ui/widgets/ActionButtonGroup.h"
 
@@ -52,7 +53,7 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   commandLockLabel_ = new QLabel(vehicleBox);
   commandLockLabel_->setObjectName("individualCommandLockLabel");
   commandLockLabel_->setWordWrap(true);
-  commandLockLabel_->setStyleSheet("color: #f59e0b;");
+  theme::setTone(commandLockLabel_, theme::Tone::Caution);
   commandLockLabel_->setVisible(false);
   vehicleLayout->addWidget(selectedVehicleLabel_);
   vehicleLayout->addWidget(selectedVehicleTypeLabel_);
