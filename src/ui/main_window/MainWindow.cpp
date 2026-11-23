@@ -9,6 +9,7 @@
 #include "application/voice/VoiceToolRegistry.h"
 #include "application/swarm/SwarmController.h"
 #include "application/vehicle/TelemetryNavigation.h"
+#include "domain/navigation/GeoMath.h"
 #include "infrastructure/platform/DockerPlatformRuntime.h"
 #include "infrastructure/vehicle/QGrpcVehicleCommandApi.h"
 #include "infrastructure/voice/MicrophoneCapture.h"
@@ -84,6 +85,19 @@ struct MissionStartOperationState {
   bool cancelled = false;
   bool finished = false;
 };
+
+// Modal, indeterminate-by-default progress dialog that stays open until the caller closes it.
+// The caller applies any extra settings and then shows it.
+QProgressDialog* createModalProgressDialog(QWidget* parent, const QString& windowTitle,
+                                           const QString& labelText,
+                                           const QString& cancelButtonText, int maximum = 0) {
+  auto* progressDialog = new QProgressDialog(labelText, cancelButtonText, 0, maximum, parent);
+  progressDialog->setWindowTitle(windowTitle);
+  progressDialog->setWindowModality(Qt::WindowModal);
+  progressDialog->setAutoClose(false);
+  progressDialog->setAutoReset(false);
+  return progressDialog;
+}
 
 const models::AssetLink* assetUsingNetworkEndpoint(const std::vector<models::AssetLink>& assets,
                                                    const models::AssetLink& endpoint) {
@@ -177,12 +191,7 @@ missionStartAnchorFromTelemetry(const application::vehicle::TelemetrySnapshot& t
     return std::nullopt;
   }
 
-  if (!std::isfinite(*telemetry.latitudeDeg) || !std::isfinite(*telemetry.longitudeDeg)) {
-    return std::nullopt;
-  }
-
-  if (*telemetry.latitudeDeg < -90.0 || *telemetry.latitudeDeg > 90.0 ||
-      *telemetry.longitudeDeg < -180.0 || *telemetry.longitudeDeg > 180.0) {
+  if (!domain::navigation::isValidGeoCoordinate(*telemetry.latitudeDeg, *telemetry.longitudeDeg)) {
     return std::nullopt;
   }
 
@@ -382,18 +391,15 @@ void MainWindow::applyDefaultPanelWidths() {
   // Splitter sizes set before the window has its real width get rescaled proportionally, which
   // would shrink the side panels, so give them their default widths once the window is laid out.
   // The map takes whatever is left; on a narrow window QSplitter clamps to the minimum widths.
-  constexpr int kDefaultAssetRosterWidth = 300;
-  constexpr int kDefaultMapSidebarWidth = 360;
-
   if (workspaceSplitter_ != nullptr) {
     const int available = workspaceSplitter_->width() - workspaceSplitter_->handleWidth();
-    workspaceSplitter_->setSizes(
-        {kDefaultAssetRosterWidth, std::max(0, available - kDefaultAssetRosterWidth)});
+    workspaceSplitter_->setSizes({theme::kDefaultAssetRosterWidth,
+                                  std::max(0, available - theme::kDefaultAssetRosterWidth)});
   }
   if (mapWorkspaceSplitter_ != nullptr) {
     const int available = mapWorkspaceSplitter_->width() - mapWorkspaceSplitter_->handleWidth();
     mapWorkspaceSplitter_->setSizes(
-        {std::max(0, available - kDefaultMapSidebarWidth), kDefaultMapSidebarWidth});
+        {std::max(0, available - theme::kDefaultMapSidebarWidth), theme::kDefaultMapSidebarWidth});
   }
 }
 
@@ -1160,9 +1166,7 @@ QWidget* MainWindow::buildWorkspace() {
           [this](const models::AssetLink&) {
             clearPendingMapSelection();
             syncMapInteractionState();
-            refreshMissionDraftOverlay();
-            refreshMissionQueuePanel();
-            refreshTelemetryPanel();
+            refreshAssetStateViews();
             refreshIndividualCommandLock();
           });
   connect(assetPanel_, &panels::AssetRosterPanel::selectedAssetCleared, rightSidebar_,
@@ -1426,12 +1430,9 @@ void MainWindow::showAddAssetDialog() {
                            "The platform runtime is not configured.");
       return;
     }
-    auto* progressDialog = new QProgressDialog("Checking Docker...", "Cancel", 0, 0, this);
-    progressDialog->setWindowTitle("Starting Platform Server");
-    progressDialog->setWindowModality(Qt::WindowModal);
+    auto* progressDialog =
+        createModalProgressDialog(this, "Starting Platform Server", "Checking Docker...", "Cancel");
     progressDialog->setMinimumDuration(0);
-    progressDialog->setAutoClose(false);
-    progressDialog->setAutoReset(false);
     progressDialog->show();
     auto* operationContext = new QObject(progressDialog);
     QPointer<QProgressDialog> progressGuard(progressDialog);
@@ -1488,14 +1489,10 @@ void MainWindow::showAddAssetDialog() {
   }
 
   if (asset.linkType == "TCP") {
-    auto* progressDialog = new QProgressDialog(QString("Connecting to %1...").arg(asset.callsign),
-                                               QString(), 0, 0, this);
-    progressDialog->setWindowTitle("Connecting");
-    progressDialog->setWindowModality(Qt::WindowModal);
+    auto* progressDialog = createModalProgressDialog(
+        this, "Connecting", QString("Connecting to %1...").arg(asset.callsign), QString());
     progressDialog->setCancelButton(nullptr);
     progressDialog->setMinimumDuration(0);
-    progressDialog->setAutoClose(false);
-    progressDialog->setAutoReset(false);
     progressDialog->show();
 
     connectAsset(asset, grpcEndpointForAsset(asset), std::nullopt, progressDialog);
@@ -1698,9 +1695,7 @@ void MainWindow::removeAsset(const models::AssetLink& asset) {
     clearPendingMapSelection();
   }
 
-  refreshMissionDraftOverlay();
-  refreshMissionQueuePanel();
-  refreshTelemetryPanel();
+  refreshAssetStateViews();
   updateLinkStatus();
 
   if (disconnectResult.has_value() && !disconnectResult->accepted) {
@@ -1842,11 +1837,8 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 
   if (actionId == "startMission" || actionId == "startPatrol") {
     auto operation = std::make_shared<MissionStartOperationState>();
-    auto* progressDialog = new QProgressDialog("Preparing mission start...", "Cancel", 0, 0, this);
-    progressDialog->setWindowTitle("Start Mission");
-    progressDialog->setWindowModality(Qt::WindowModal);
-    progressDialog->setAutoClose(false);
-    progressDialog->setAutoReset(false);
+    auto* progressDialog =
+        createModalProgressDialog(this, "Start Mission", "Preparing mission start...", "Cancel");
     progressDialog->show();
     operation->progressDialog = progressDialog;
 
@@ -1891,9 +1883,7 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
         uploadedMissionStatesByAssetId_.insert(asset.id, missionState);
       }
 
-      refreshMissionDraftOverlay();
-      refreshMissionQueuePanel();
-      refreshTelemetryPanel();
+      refreshAssetStateViews();
       showCommandResult(commandLabel, asset, result);
     };
 
@@ -2090,8 +2080,7 @@ void MainWindow::handleControlAction(const QString& actionId, const models::Asse
 
           if (result.accepted && !asset.id.isEmpty()) {
             uploadedMissionStatesByAssetId_.remove(asset.id);
-            refreshMissionDraftOverlay();
-            refreshMissionQueuePanel();
+            refreshMissionViews();
           }
 
           showCommandResult(commandLabel, asset, result);
@@ -2459,8 +2448,7 @@ void MainWindow::handleMissionUploadRequested() {
   const bool uploadsAttempted = !pendingUploads.empty();
 
   if (pendingUploads.empty()) {
-    refreshMissionDraftOverlay();
-    refreshMissionQueuePanel();
+    refreshMissionViews();
     const QString dialogTitle = successCount > 0   ? "Mission Upload Complete"
                                 : uploadsAttempted ? "Mission Upload Failed"
                                                    : "Mission Validation Failed";
@@ -2468,13 +2456,10 @@ void MainWindow::handleMissionUploadRequested() {
     return;
   }
 
-  auto* progressDialog = new QProgressDialog("Uploading mission...", QString(), 0,
-                                             static_cast<int>(pendingUploads.size()), this);
-  progressDialog->setWindowTitle("Mission Upload");
-  progressDialog->setWindowModality(Qt::WindowModal);
+  auto* progressDialog =
+      createModalProgressDialog(this, "Mission Upload", "Uploading mission...", QString(),
+                                static_cast<int>(pendingUploads.size()));
   progressDialog->setCancelButton(nullptr);
-  progressDialog->setAutoClose(false);
-  progressDialog->setAutoReset(false);
   progressDialog->setValue(0);
   progressDialog->show();
 
@@ -2501,8 +2486,7 @@ void MainWindow::handleMissionUploadRequested() {
       uploadState->progressDialog->deleteLater();
     }
 
-    refreshMissionDraftOverlay();
-    refreshMissionQueuePanel();
+    refreshMissionViews();
     QMessageBox::information(
         this, uploadState->successCount > 0 ? "Mission Upload Complete" : "Mission Upload Failed",
         uploadState->resultLines.join('\n'));
@@ -2569,6 +2553,16 @@ void MainWindow::syncMapInteractionState() {
   }
 
   mapWorkspacePanel_->setPlotModeEnabled(plotModeEnabled);
+}
+
+void MainWindow::refreshMissionViews() {
+  refreshMissionDraftOverlay();
+  refreshMissionQueuePanel();
+}
+
+void MainWindow::refreshAssetStateViews() {
+  refreshMissionViews();
+  refreshTelemetryPanel();
 }
 
 void MainWindow::refreshMissionDraftOverlay() {

@@ -347,29 +347,16 @@ bool parseAttitude(QByteArrayView data, TelemetrySnapshot& snapshot) {
       {&TelemetrySnapshot::rollDeg, &TelemetrySnapshot::pitchDeg, &TelemetrySnapshot::yawDeg});
 }
 
-// GPS counters arrive either as varints or as length-delimited bytes.
-bool readCounter(Field& field, std::optional<int>& target) {
-  if (field.wireType != 2) {
-    return field.readInt(target);
-  }
-
-  QByteArrayView bytes;
-  if (!field.expectLengthDelimited(bytes)) {
-    return false;
-  }
-  if (const auto parsedValue = parseCounterBytes(bytes); parsedValue.has_value()) {
-    target = *parsedValue;
-  }
-  return true;
-}
-
 bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
   return forEachField(data, [&snapshot](Field& field) {
     switch (field.number) {
+    // The schema declares both counters as uint32 (varint). A length-delimited payload is not a
+    // valid encoding of them and cannot be decoded unambiguously, so readInt skips it and the
+    // optional stays unset.
     case 1:
-      return readCounter(field, snapshot.gpsFixType);
+      return field.readInt(snapshot.gpsFixType);
     case 2:
-      return readCounter(field, snapshot.satellites);
+      return field.readInt(snapshot.satellites);
     case 3:
       return field.readDouble(snapshot.hdop);
     case 4:

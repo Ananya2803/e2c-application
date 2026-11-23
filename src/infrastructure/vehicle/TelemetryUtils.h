@@ -16,7 +16,6 @@ enum class TelemetryStreamStartupState {
   Rejected,
 };
 
-std::optional<int> parseCounterBytes(QByteArrayView bytes);
 TelemetryStreamStartupState telemetryStreamStartupState(bool success, bool hasTelemetryData,
                                                         int resultCode);
 

@@ -13,6 +13,11 @@ double radiansToDegrees(double radians) {
   return radians * 180.0 / kPi;
 }
 
+bool isValidGeoCoordinate(double latitude, double longitude) {
+  return std::isfinite(latitude) && std::isfinite(longitude) && latitude >= -90.0 &&
+         latitude <= 90.0 && longitude >= -180.0 && longitude <= 180.0;
+}
+
 double normalizedLongitudeDegrees(double longitude) {
   if (!std::isfinite(longitude) || (longitude >= -180.0 && longitude <= 180.0)) {
     return longitude;
