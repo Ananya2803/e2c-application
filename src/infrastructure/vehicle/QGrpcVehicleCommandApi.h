@@ -110,6 +110,14 @@ private:
   template <typename Work>
   void invokeNativeAsync(QObject* context, std::weak_ptr<int> lifetimeGuard,
                          application::vehicle::CommandCallback callback, Work&& work);
+  // Sends the unary command `Command` (a descriptor in the .cpp) with `args` over whichever
+  // backend is active. The async form runs `syncCall` (the matching sync method) on a worker
+  // thread for the native backend, and uses the Qt client's async call otherwise.
+  template <typename Command, typename... Args>
+  application::vehicle::CommandResult sendCommand(const Args&... args);
+  template <typename Command, typename SyncCall, typename... Args>
+  void sendCommandAsync(QObject* context, CommandCallback callback, SyncCall&& syncCall,
+                        const Args&... args);
   bool usesUsvProto() const;
   bool usesSupportedProto() const;
 

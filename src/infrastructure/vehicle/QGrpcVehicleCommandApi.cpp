@@ -5,6 +5,7 @@
 #include "e2c/gcs/asset/uav/common/command_client.grpc.qpb.h"
 #include "infrastructure/vehicle/RawTelemetryDecoder.h"
 #include "infrastructure/vehicle/TelemetryUtils.h"
+#include "infrastructure/vehicle/VehicleCommandRequests.h"
 #include "usv/command.grpc.pb.h"
 
 #include <QtCore/QMetaObject>
@@ -37,8 +38,10 @@
 #include <cstdint>
 #include <limits>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <thread>
+#include <type_traits>
 #include <utility>
 #include <variant>
 #include <vector>
@@ -71,12 +74,6 @@ namespace native_usv = ::e2c::nativegrpc::asset::usv::common;
 constexpr auto kConnectTimeout = std::chrono::seconds(6);
 constexpr auto kUnaryCommandTimeout = std::chrono::seconds(5);
 constexpr std::int32_t kTelemetryHandshakeRateHz = 2;
-constexpr std::uint32_t kHomePositionValid = 1U;
-constexpr std::uint32_t kMissionCurrentTrue = 1U;
-constexpr std::uint32_t kMissionAutoContinueTrue = 1U;
-constexpr std::uint32_t kMissionFrameGlobalRelativeAlt = 3U;
-constexpr std::uint32_t kMissionCommandNavWaypoint = 16U;
-constexpr std::uint32_t kMissionTypeStandard = 0U;
 constexpr std::size_t kMaxMissionItemCount =
     static_cast<std::size_t>(std::numeric_limits<std::uint16_t>::max());
 constexpr char kUavArmMethod[] = "/e2c.gcs.asset.uav.common.UavService/Arm";
@@ -1011,6 +1008,293 @@ CommandResult invokeNativeUnaryCommand(NativeGrpcState* nativeGrpc, const QStrin
   return makeGrpcStatusRejectedResult(status, QString("%1 request failed.").arg(actionName));
 }
 
+// Converts every mission item with `convert` (one of the to*RpcMissionItem functions) and hands
+// each converted item to `append`. Returns the rejection for the first invalid item, if any.
+template <typename Convert, typename Append>
+std::optional<CommandResult>
+convertMissionItems(const std::vector<domain::mission::MissionItem>& missionItems, Convert convert,
+                    Append append) {
+  for (std::size_t index = 0; index < missionItems.size(); ++index) {
+    auto rpcMissionItem = convert(missionItems.at(index), static_cast<std::uint16_t>(index));
+    if (std::holds_alternative<QString>(rpcMissionItem)) {
+      return makeRejectedResult(QString("Mission item %1 is invalid: %2")
+                                    .arg(static_cast<qulonglong>(index))
+                                    .arg(std::get<QString>(rpcMissionItem)));
+    }
+    append(std::get<0>(std::move(rpcMissionItem)));
+  }
+  return std::nullopt;
+}
+
+// Command descriptors. Each vehicle command can be sent three ways: through the Qt gRPC client
+// (UAV only), or over the native gRPC channel to the UAV or the USV service. A descriptor names
+// the action (used in every result message), the request/response types and RPC path for each
+// backend, the Qt client call, and, when the request has fields, a `fill` that writes the
+// command's arguments into any of its request types. A command the USV service does not expose
+// sets `UsvRequest` to NoUsvRpc. QGrpcVehicleCommandApi::sendCommand{,Async} pick the backend.
+struct NoUsvRpc {};
+
+struct ArmCommand {
+  static constexpr char kActionName[] = "Arm";
+  using QtRequest = drone::ArmRequest;
+  using QtResponse = drone::ArmResponse;
+  using UavRequest = native_uav::ArmRequest;
+  using UavResponse = native_uav::ArmResponse;
+  static constexpr const char* kUavMethod = kUavArmMethod;
+  using UsvRequest = native_usv::ArmRequest;
+  using UsvResponse = native_usv::ArmResponse;
+  static constexpr const char* kUsvMethod = kUsvArmMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.Arm(request);
+  }
+  template <typename Request> static void fill(Request& request, bool force) {
+    fillArmRequest(request, force);
+  }
+};
+
+struct DisarmCommand {
+  static constexpr char kActionName[] = "Disarm";
+  using QtRequest = drone::DisarmRequest;
+  using QtResponse = drone::DisarmResponse;
+  using UavRequest = native_uav::DisarmRequest;
+  using UavResponse = native_uav::DisarmResponse;
+  static constexpr const char* kUavMethod = kUavDisarmMethod;
+  using UsvRequest = native_usv::DisarmRequest;
+  using UsvResponse = native_usv::DisarmResponse;
+  static constexpr const char* kUsvMethod = kUsvDisarmMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.Disarm(request);
+  }
+  template <typename Request> static void fill(Request& request, bool force) {
+    fillDisarmRequest(request, force);
+  }
+};
+
+struct TakeoffCommand {
+  static constexpr char kActionName[] = "Takeoff";
+  using QtRequest = drone::TakeoffRequest;
+  using QtResponse = drone::TakeoffResponse;
+  using UavRequest = native_uav::TakeoffRequest;
+  using UavResponse = native_uav::TakeoffResponse;
+  static constexpr const char* kUavMethod = kUavTakeoffMethod;
+  using UsvRequest = NoUsvRpc;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.Takeoff(request);
+  }
+  template <typename Request> static void fill(Request& request, double altitudeMeters) {
+    fillTakeoffRequest(request, altitudeMeters);
+  }
+};
+
+struct LandCommand {
+  static constexpr char kActionName[] = "Land";
+  using QtRequest = drone::LandRequest;
+  using QtResponse = drone::LandResponse;
+  using UavRequest = native_uav::LandRequest;
+  using UavResponse = native_uav::LandResponse;
+  static constexpr const char* kUavMethod = kUavLandMethod;
+  using UsvRequest = NoUsvRpc;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.Land(request);
+  }
+};
+
+struct ReturnCommand {
+  static constexpr char kActionName[] = "Return";
+  using QtRequest = drone::ReturnRequest;
+  using QtResponse = drone::ReturnResponse;
+  using UavRequest = native_uav::ReturnRequest;
+  using UavResponse = native_uav::ReturnResponse;
+  static constexpr const char* kUavMethod = kUavReturnMethod;
+  using UsvRequest = native_usv::ReturnRequest;
+  using UsvResponse = native_usv::ReturnResponse;
+  static constexpr const char* kUsvMethod = kUsvReturnMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.Return(request);
+  }
+};
+
+struct HoldCommand {
+  static constexpr char kActionName[] = "Hold";
+  using QtRequest = drone::HoldRequest;
+  using QtResponse = drone::HoldResponse;
+  using UavRequest = native_uav::HoldRequest;
+  using UavResponse = native_uav::HoldResponse;
+  static constexpr const char* kUavMethod = kUavHoldMethod;
+  using UsvRequest = native_usv::HoldRequest;
+  using UsvResponse = native_usv::HoldResponse;
+  static constexpr const char* kUsvMethod = kUsvHoldMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.Hold(request);
+  }
+};
+
+struct SetHomeCommand {
+  static constexpr char kActionName[] = "Set home";
+  using QtRequest = drone::SetHomeRequest;
+  using QtResponse = drone::SetHomeResponse;
+  using UavRequest = native_uav::SetHomeRequest;
+  using UavResponse = native_uav::SetHomeResponse;
+  static constexpr const char* kUavMethod = kUavSetHomeMethod;
+  using UsvRequest = native_usv::SetHomeRequest;
+  using UsvResponse = native_usv::SetHomeResponse;
+  static constexpr const char* kUsvMethod = kUsvSetHomeMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.SetHome(request);
+  }
+  template <typename Request>
+  static void fill(Request& request, const domain::navigation::GeoPoint& homePosition) {
+    fillSetHomeRequest(request, homePosition);
+  }
+};
+
+struct GotoLocationCommand {
+  static constexpr char kActionName[] = "Goto location";
+  using QtRequest = drone::GotoLocationRequest;
+  using QtResponse = drone::GotoLocationResponse;
+  using UavRequest = native_uav::GotoLocationRequest;
+  using UavResponse = native_uav::GotoLocationResponse;
+  static constexpr const char* kUavMethod = kUavGotoLocationMethod;
+  using UsvRequest = native_usv::GotoLocationRequest;
+  using UsvResponse = native_usv::GotoLocationResponse;
+  static constexpr const char* kUsvMethod = kUsvGotoLocationMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.GotoLocation(request);
+  }
+  template <typename Request>
+  static void fill(Request& request, const domain::navigation::GeoPoint& targetLocation) {
+    fillGotoLocationRequest(request, targetLocation);
+  }
+};
+
+struct UploadMissionCommand {
+  static constexpr char kActionName[] = "Upload mission";
+  using QtRequest = drone::UploadMissionRequest;
+  using QtResponse = drone::UploadMissionResponse;
+  using UavRequest = native_uav::UploadMissionRequest;
+  using UavResponse = native_uav::UploadMissionResponse;
+  static constexpr const char* kUavMethod = kUavUploadMissionMethod;
+  using UsvRequest = native_usv::UploadMissionRequest;
+  using UsvResponse = native_usv::UploadMissionResponse;
+  static constexpr const char* kUsvMethod = kUsvUploadMissionMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.UploadMission(request);
+  }
+  // Mission items are validated while they are converted, so these fillers can reject.
+  static std::optional<CommandResult>
+  fill(QtRequest& request, const std::vector<domain::mission::MissionItem>& missionItems) {
+    QList<drone::MissionItem> rpcMissionItems;
+    rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
+    if (auto rejection = convertMissionItems(missionItems, toRpcMissionItem,
+                                             [&rpcMissionItems](drone::MissionItem item) {
+                                               rpcMissionItems.push_back(std::move(item));
+                                             })) {
+      return rejection;
+    }
+    request.setMissionItems(std::move(rpcMissionItems));
+    return std::nullopt;
+  }
+  static std::optional<CommandResult>
+  fill(UavRequest& request, const std::vector<domain::mission::MissionItem>& missionItems) {
+    return convertMissionItems(missionItems, toNativeUavRpcMissionItem,
+                               [&request](native_uav::MissionItem item) {
+                                 *request.add_mission_items() = std::move(item);
+                               });
+  }
+  static std::optional<CommandResult>
+  fill(UsvRequest& request, const std::vector<domain::mission::MissionItem>& missionItems) {
+    return convertMissionItems(missionItems, toNativeUsvRpcMissionItem,
+                               [&request](native_usv::MissionItem item) {
+                                 *request.add_mission_items() = std::move(item);
+                               });
+  }
+};
+
+struct StartMissionCommand {
+  static constexpr char kActionName[] = "Start mission";
+  using QtRequest = drone::StartMissionRequest;
+  using QtResponse = drone::StartMissionResponse;
+  using UavRequest = native_uav::StartMissionRequest;
+  using UavResponse = native_uav::StartMissionResponse;
+  static constexpr const char* kUavMethod = kUavStartMissionMethod;
+  using UsvRequest = native_usv::StartMissionRequest;
+  using UsvResponse = native_usv::StartMissionResponse;
+  static constexpr const char* kUsvMethod = kUsvStartMissionMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.StartMission(request);
+  }
+};
+
+struct PauseMissionCommand {
+  static constexpr char kActionName[] = "Pause mission";
+  using QtRequest = drone::PauseMissionRequest;
+  using QtResponse = drone::PauseMissionResponse;
+  using UavRequest = native_uav::PauseMissionRequest;
+  using UavResponse = native_uav::PauseMissionResponse;
+  static constexpr const char* kUavMethod = kUavPauseMissionMethod;
+  using UsvRequest = native_usv::PauseMissionRequest;
+  using UsvResponse = native_usv::PauseMissionResponse;
+  static constexpr const char* kUsvMethod = kUsvPauseMissionMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.PauseMission(request);
+  }
+};
+
+struct ResumeMissionCommand {
+  static constexpr char kActionName[] = "Resume mission";
+  using QtRequest = drone::ResumeMissionRequest;
+  using QtResponse = drone::ResumeMissionResponse;
+  using UavRequest = native_uav::ResumeMissionRequest;
+  using UavResponse = native_uav::ResumeMissionResponse;
+  static constexpr const char* kUavMethod = kUavResumeMissionMethod;
+  using UsvRequest = native_usv::ResumeMissionRequest;
+  using UsvResponse = native_usv::ResumeMissionResponse;
+  static constexpr const char* kUsvMethod = kUsvResumeMissionMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.ResumeMission(request);
+  }
+};
+
+struct DeleteMissionCommand {
+  static constexpr char kActionName[] = "Delete mission";
+  using QtRequest = drone::DeleteMissionRequest;
+  using QtResponse = drone::DeleteMissionResponse;
+  using UavRequest = native_uav::DeleteMissionRequest;
+  using UavResponse = native_uav::DeleteMissionResponse;
+  static constexpr const char* kUavMethod = kUavDeleteMissionMethod;
+  using UsvRequest = native_usv::DeleteMissionRequest;
+  using UsvResponse = native_usv::DeleteMissionResponse;
+  static constexpr const char* kUsvMethod = kUsvDeleteMissionMethod;
+  static auto callQt(drone::UavService::Client& client, const QtRequest& request) {
+    return client.DeleteMission(request);
+  }
+};
+
+// Writes the command's arguments into `request`. Returns a rejection when the arguments cannot be
+// encoded (only mission upload can fail); commands without arguments leave the request empty.
+template <typename Command, typename Request, typename... Args>
+std::optional<CommandResult> fillCommandRequest(Request& request, const Args&... args) {
+  if constexpr (sizeof...(Args) == 0) {
+    return std::nullopt;
+  } else if constexpr (std::is_void_v<decltype(Command::fill(request, args...))>) {
+    Command::fill(request, args...);
+    return std::nullopt;
+  } else {
+    return Command::fill(request, args...);
+  }
+}
+
+template <typename Command, typename Request, typename Response, typename... Args>
+CommandResult invokeNativeCommand(NativeGrpcState* nativeGrpc, const char* methodName,
+                                  const Args&... args) {
+  Request request;
+  if (auto rejection = fillCommandRequest<Command>(request, args...)) {
+    return std::move(*rejection);
+  }
+  return invokeNativeUnaryCommand<Request, Response>(nativeGrpc, Command::kActionName, methodName,
+                                                     request);
+}
+
 } // namespace
 
 QGrpcVehicleCommandApi::QGrpcVehicleCommandApi(QString assetTypeId)
@@ -1064,6 +1348,54 @@ bool QGrpcVehicleCommandApi::usesUsvProto() const {
 
 bool QGrpcVehicleCommandApi::usesSupportedProto() const {
   return application::vehicle::hasVehicleCommandBackend(assetTypeId_);
+}
+
+template <typename Command, typename... Args>
+CommandResult QGrpcVehicleCommandApi::sendCommand(const Args&... args) {
+  if (const auto native = activeNativeState()) {
+    if (usesUsvProto()) {
+      if constexpr (std::is_same_v<typename Command::UsvRequest, NoUsvRpc>) {
+        return notImplemented(Command::kActionName);
+      } else {
+        return invokeNativeCommand<Command, typename Command::UsvRequest,
+                                   typename Command::UsvResponse>(native.get(), Command::kUsvMethod,
+                                                                  args...);
+      }
+    }
+
+    return invokeNativeCommand<Command, typename Command::UavRequest,
+                               typename Command::UavResponse>(native.get(), Command::kUavMethod,
+                                                              args...);
+  }
+
+  typename Command::QtRequest request;
+  if (auto rejection = fillCommandRequest<Command>(request, args...)) {
+    return std::move(*rejection);
+  }
+  return invokeUnaryCommand<typename Command::QtRequest, typename Command::QtResponse>(
+      client_.get(), connected_, Command::kActionName, request, &Command::callQt);
+}
+
+template <typename Command, typename SyncCall, typename... Args>
+void QGrpcVehicleCommandApi::sendCommandAsync(QObject* context, CommandCallback callback,
+                                              SyncCall&& syncCall, const Args&... args) {
+  // The native backend has no async client: run the blocking command on a worker thread.
+  if (activeNativeState() != nullptr) {
+    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
+                      std::forward<SyncCall>(syncCall));
+    return;
+  }
+
+  typename Command::QtRequest request;
+  if (auto rejection = fillCommandRequest<Command>(request, args...)) {
+    if (callback) {
+      callback(std::move(*rejection));
+    }
+    return;
+  }
+  invokeUnaryCommandAsync<typename Command::QtRequest, typename Command::QtResponse>(
+      client_.get(), connected_, Command::kActionName, request, context, std::move(callback),
+      &Command::callQt);
 }
 
 void QGrpcVehicleCommandApi::clearPendingHandshake() {
@@ -1650,87 +1982,21 @@ CommandResult QGrpcVehicleCommandApi::disconnect() {
 }
 
 CommandResult QGrpcVehicleCommandApi::arm(bool force) {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::ArmRequest request;
-      request.set_force(force ? 1U : 0U);
-      return invokeNativeUnaryCommand<native_usv::ArmRequest, native_usv::ArmResponse>(
-          native.get(), "Arm", kUsvArmMethod, request);
-    }
-
-    native_uav::ArmRequest request;
-    request.set_force(force ? 1U : 0U);
-    return invokeNativeUnaryCommand<native_uav::ArmRequest, native_uav::ArmResponse>(
-        native.get(), "Arm", kUavArmMethod, request);
-  }
-
-  drone::ArmRequest request;
-  request.setForce(force ? 1U : 0U);
-
-  return invokeUnaryCommand<drone::ArmRequest, drone::ArmResponse>(
-      client_.get(), connected_, "Arm", request,
-      [](drone::UavService::Client& client, const drone::ArmRequest& rpcRequest) {
-        return client.Arm(rpcRequest);
-      });
+  return sendCommand<ArmCommand>(force);
 }
 
 void QGrpcVehicleCommandApi::armAsync(bool force, QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this, force]() { return arm(force); });
-    return;
-  }
-
-  drone::ArmRequest request;
-  request.setForce(force ? 1U : 0U);
-
-  invokeUnaryCommandAsync<drone::ArmRequest, drone::ArmResponse>(
-      client_.get(), connected_, "Arm", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::ArmRequest& rpcRequest) {
-        return client.Arm(rpcRequest);
-      });
+  sendCommandAsync<ArmCommand>(
+      context, std::move(callback), [this, force]() { return arm(force); }, force);
 }
 
 CommandResult QGrpcVehicleCommandApi::disarm(bool force) {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::DisarmRequest request;
-      request.set_force(force ? 1U : 0U);
-      return invokeNativeUnaryCommand<native_usv::DisarmRequest, native_usv::DisarmResponse>(
-          native.get(), "Disarm", kUsvDisarmMethod, request);
-    }
-
-    native_uav::DisarmRequest request;
-    request.set_force(force ? 1U : 0U);
-    return invokeNativeUnaryCommand<native_uav::DisarmRequest, native_uav::DisarmResponse>(
-        native.get(), "Disarm", kUavDisarmMethod, request);
-  }
-
-  drone::DisarmRequest request;
-  request.setForce(force ? 1U : 0U);
-
-  return invokeUnaryCommand<drone::DisarmRequest, drone::DisarmResponse>(
-      client_.get(), connected_, "Disarm", request,
-      [](drone::UavService::Client& client, const drone::DisarmRequest& rpcRequest) {
-        return client.Disarm(rpcRequest);
-      });
+  return sendCommand<DisarmCommand>(force);
 }
 
 void QGrpcVehicleCommandApi::disarmAsync(bool force, QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this, force]() { return disarm(force); });
-    return;
-  }
-
-  drone::DisarmRequest request;
-  request.setForce(force ? 1U : 0U);
-
-  invokeUnaryCommandAsync<drone::DisarmRequest, drone::DisarmResponse>(
-      client_.get(), connected_, "Disarm", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::DisarmRequest& rpcRequest) {
-        return client.Disarm(rpcRequest);
-      });
+  sendCommandAsync<DisarmCommand>(
+      context, std::move(callback), [this, force]() { return disarm(force); }, force);
 }
 
 CommandResult QGrpcVehicleCommandApi::takeoff(double altitudeMeters) {
@@ -1738,25 +2004,7 @@ CommandResult QGrpcVehicleCommandApi::takeoff(double altitudeMeters) {
     return makeRejectedResult("Enter a takeoff altitude greater than zero.");
   }
 
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      return notImplemented("Takeoff");
-    }
-
-    native_uav::TakeoffRequest request;
-    request.set_altitude(static_cast<float>(altitudeMeters));
-    return invokeNativeUnaryCommand<native_uav::TakeoffRequest, native_uav::TakeoffResponse>(
-        native.get(), "Takeoff", kUavTakeoffMethod, request);
-  }
-
-  drone::TakeoffRequest request;
-  request.setAltitude(static_cast<float>(altitudeMeters));
-
-  return invokeUnaryCommand<drone::TakeoffRequest, drone::TakeoffResponse>(
-      client_.get(), connected_, "Takeoff", request,
-      [](drone::UavService::Client& client, const drone::TakeoffRequest& rpcRequest) {
-        return client.Takeoff(rpcRequest);
-      });
+  return sendCommand<TakeoffCommand>(altitudeMeters);
 }
 
 void QGrpcVehicleCommandApi::takeoffAsync(double altitudeMeters, QObject* context,
@@ -1768,126 +2016,34 @@ void QGrpcVehicleCommandApi::takeoffAsync(double altitudeMeters, QObject* contex
     return;
   }
 
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this, altitudeMeters]() { return takeoff(altitudeMeters); });
-    return;
-  }
-
-  drone::TakeoffRequest request;
-  request.setAltitude(static_cast<float>(altitudeMeters));
-
-  invokeUnaryCommandAsync<drone::TakeoffRequest, drone::TakeoffResponse>(
-      client_.get(), connected_, "Takeoff", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::TakeoffRequest& rpcRequest) {
-        return client.Takeoff(rpcRequest);
-      });
+  sendCommandAsync<TakeoffCommand>(
+      context, std::move(callback), [this, altitudeMeters]() { return takeoff(altitudeMeters); },
+      altitudeMeters);
 }
 
 CommandResult QGrpcVehicleCommandApi::setLandMode() {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      return notImplemented("Land");
-    }
-
-    native_uav::LandRequest request;
-    return invokeNativeUnaryCommand<native_uav::LandRequest, native_uav::LandResponse>(
-        native.get(), "Land", kUavLandMethod, request);
-  }
-
-  drone::LandRequest request;
-  return invokeUnaryCommand<drone::LandRequest, drone::LandResponse>(
-      client_.get(), connected_, "Land", request,
-      [](drone::UavService::Client& client, const drone::LandRequest& rpcRequest) {
-        return client.Land(rpcRequest);
-      });
+  return sendCommand<LandCommand>();
 }
 
 void QGrpcVehicleCommandApi::setLandModeAsync(QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this]() { return setLandMode(); });
-    return;
-  }
-
-  drone::LandRequest request;
-  invokeUnaryCommandAsync<drone::LandRequest, drone::LandResponse>(
-      client_.get(), connected_, "Land", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::LandRequest& rpcRequest) {
-        return client.Land(rpcRequest);
-      });
+  sendCommandAsync<LandCommand>(context, std::move(callback), [this]() { return setLandMode(); });
 }
 
 CommandResult QGrpcVehicleCommandApi::setReturnMode() {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::ReturnRequest request;
-      return invokeNativeUnaryCommand<native_usv::ReturnRequest, native_usv::ReturnResponse>(
-          native.get(), "Return", kUsvReturnMethod, request);
-    }
-
-    native_uav::ReturnRequest request;
-    return invokeNativeUnaryCommand<native_uav::ReturnRequest, native_uav::ReturnResponse>(
-        native.get(), "Return", kUavReturnMethod, request);
-  }
-
-  drone::ReturnRequest request;
-  return invokeUnaryCommand<drone::ReturnRequest, drone::ReturnResponse>(
-      client_.get(), connected_, "Return", request,
-      [](drone::UavService::Client& client, const drone::ReturnRequest& rpcRequest) {
-        return client.Return(rpcRequest);
-      });
+  return sendCommand<ReturnCommand>();
 }
 
 void QGrpcVehicleCommandApi::setReturnModeAsync(QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this]() { return setReturnMode(); });
-    return;
-  }
-
-  drone::ReturnRequest request;
-  invokeUnaryCommandAsync<drone::ReturnRequest, drone::ReturnResponse>(
-      client_.get(), connected_, "Return", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::ReturnRequest& rpcRequest) {
-        return client.Return(rpcRequest);
-      });
+  sendCommandAsync<ReturnCommand>(context, std::move(callback),
+                                  [this]() { return setReturnMode(); });
 }
 
 CommandResult QGrpcVehicleCommandApi::setHoldMode() {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::HoldRequest request;
-      return invokeNativeUnaryCommand<native_usv::HoldRequest, native_usv::HoldResponse>(
-          native.get(), "Hold", kUsvHoldMethod, request);
-    }
-
-    native_uav::HoldRequest request;
-    return invokeNativeUnaryCommand<native_uav::HoldRequest, native_uav::HoldResponse>(
-        native.get(), "Hold", kUavHoldMethod, request);
-  }
-
-  drone::HoldRequest request;
-  return invokeUnaryCommand<drone::HoldRequest, drone::HoldResponse>(
-      client_.get(), connected_, "Hold", request,
-      [](drone::UavService::Client& client, const drone::HoldRequest& rpcRequest) {
-        return client.Hold(rpcRequest);
-      });
+  return sendCommand<HoldCommand>();
 }
 
 void QGrpcVehicleCommandApi::setHoldModeAsync(QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this]() { return setHoldMode(); });
-    return;
-  }
-
-  drone::HoldRequest request;
-  invokeUnaryCommandAsync<drone::HoldRequest, drone::HoldResponse>(
-      client_.get(), connected_, "Hold", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::HoldRequest& rpcRequest) {
-        return client.Hold(rpcRequest);
-      });
+  sendCommandAsync<HoldCommand>(context, std::move(callback), [this]() { return setHoldMode(); });
 }
 
 CommandResult QGrpcVehicleCommandApi::setMissionMode() {
@@ -1908,46 +2064,7 @@ CommandResult QGrpcVehicleCommandApi::setHome(const domain::navigation::GeoPoint
     return makeRejectedResult("Enter a valid home position before sending the command.");
   }
 
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::HomePosition mslPosition;
-      mslPosition.set_lat_deg(homePosition.latitude);
-      mslPosition.set_lon_deg(homePosition.longitude);
-      mslPosition.set_alt_m(static_cast<float>(homePosition.altitudeMeters));
-      mslPosition.set_valid(kHomePositionValid);
-
-      native_usv::SetHomeRequest request;
-      *request.mutable_msl_position() = std::move(mslPosition);
-      return invokeNativeUnaryCommand<native_usv::SetHomeRequest, native_usv::SetHomeResponse>(
-          native.get(), "Set home", kUsvSetHomeMethod, request);
-    }
-
-    native_uav::HomePosition mslPosition;
-    mslPosition.set_lat_deg(homePosition.latitude);
-    mslPosition.set_lon_deg(homePosition.longitude);
-    mslPosition.set_alt_m(static_cast<float>(homePosition.altitudeMeters));
-    mslPosition.set_valid(kHomePositionValid);
-
-    native_uav::SetHomeRequest request;
-    *request.mutable_msl_position() = std::move(mslPosition);
-    return invokeNativeUnaryCommand<native_uav::SetHomeRequest, native_uav::SetHomeResponse>(
-        native.get(), "Set home", kUavSetHomeMethod, request);
-  }
-
-  drone::HomePosition mslPosition;
-  mslPosition.setLatDeg(static_cast<float>(homePosition.latitude));
-  mslPosition.setLonDeg(static_cast<float>(homePosition.longitude));
-  mslPosition.setAltM(static_cast<float>(homePosition.altitudeMeters));
-  mslPosition.setValid(kHomePositionValid);
-
-  drone::SetHomeRequest request;
-  request.setMslPosition(std::move(mslPosition));
-
-  return invokeUnaryCommand<drone::SetHomeRequest, drone::SetHomeResponse>(
-      client_.get(), connected_, "Set home", request,
-      [](drone::UavService::Client& client, const drone::SetHomeRequest& rpcRequest) {
-        return client.SetHome(rpcRequest);
-      });
+  return sendCommand<SetHomeCommand>(homePosition);
 }
 
 void QGrpcVehicleCommandApi::setHomeAsync(const domain::navigation::GeoPoint& homePosition,
@@ -1960,26 +2077,9 @@ void QGrpcVehicleCommandApi::setHomeAsync(const domain::navigation::GeoPoint& ho
     return;
   }
 
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this, homePosition]() { return setHome(homePosition); });
-    return;
-  }
-
-  drone::HomePosition mslPosition;
-  mslPosition.setLatDeg(static_cast<float>(homePosition.latitude));
-  mslPosition.setLonDeg(static_cast<float>(homePosition.longitude));
-  mslPosition.setAltM(static_cast<float>(homePosition.altitudeMeters));
-  mslPosition.setValid(kHomePositionValid);
-
-  drone::SetHomeRequest request;
-  request.setMslPosition(std::move(mslPosition));
-
-  invokeUnaryCommandAsync<drone::SetHomeRequest, drone::SetHomeResponse>(
-      client_.get(), connected_, "Set home", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::SetHomeRequest& rpcRequest) {
-        return client.SetHome(rpcRequest);
-      });
+  sendCommandAsync<SetHomeCommand>(
+      context, std::move(callback), [this, homePosition]() { return setHome(homePosition); },
+      homePosition);
 }
 
 CommandResult
@@ -1989,75 +2089,7 @@ QGrpcVehicleCommandApi::gotoLocation(const domain::navigation::GeoPoint& targetL
     return makeRejectedResult("Enter a valid target location before sending the command.");
   }
 
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::MissionItem item;
-      item.set_seq(0U);
-      item.set_frame(kMissionFrameGlobalRelativeAlt);
-      item.set_command(kMissionCommandNavWaypoint);
-      item.set_current(kMissionCurrentTrue);
-      item.set_autocontinue(kMissionAutoContinueTrue);
-      item.set_param1(0.0F);
-      item.set_param2(0.0F);
-      item.set_param3(0.0F);
-      item.set_param4(0.0F);
-      item.set_x(static_cast<std::int32_t>(std::llround(targetLocation.latitude * 1e7)));
-      item.set_y(static_cast<std::int32_t>(std::llround(targetLocation.longitude * 1e7)));
-      item.set_z(static_cast<float>(targetLocation.altitudeMeters));
-      item.set_mission_type(kMissionTypeStandard);
-
-      native_usv::GotoLocationRequest request;
-      *request.mutable_item() = std::move(item);
-      return invokeNativeUnaryCommand<native_usv::GotoLocationRequest,
-                                      native_usv::GotoLocationResponse>(
-          native.get(), "Goto location", kUsvGotoLocationMethod, request);
-    }
-
-    native_uav::MissionItem item;
-    item.set_seq(0U);
-    item.set_frame(kMissionFrameGlobalRelativeAlt);
-    item.set_command(kMissionCommandNavWaypoint);
-    item.set_current(kMissionCurrentTrue);
-    item.set_autocontinue(kMissionAutoContinueTrue);
-    item.set_param1(0.0F);
-    item.set_param2(0.0F);
-    item.set_param3(0.0F);
-    item.set_param4(0.0F);
-    item.set_x(static_cast<std::int32_t>(std::llround(targetLocation.latitude * 1e7)));
-    item.set_y(static_cast<std::int32_t>(std::llround(targetLocation.longitude * 1e7)));
-    item.set_z(static_cast<float>(targetLocation.altitudeMeters));
-    item.set_mission_type(kMissionTypeStandard);
-
-    native_uav::GotoLocationRequest request;
-    *request.mutable_item() = std::move(item);
-    return invokeNativeUnaryCommand<native_uav::GotoLocationRequest,
-                                    native_uav::GotoLocationResponse>(
-        native.get(), "Goto location", kUavGotoLocationMethod, request);
-  }
-
-  drone::MissionItem item;
-  item.setSeq(0U);
-  item.setFrame(kMissionFrameGlobalRelativeAlt);
-  item.setCommand(kMissionCommandNavWaypoint);
-  item.setCurrent(kMissionCurrentTrue);
-  item.setAutocontinue(kMissionAutoContinueTrue);
-  item.setParam1(0.0F);
-  item.setParam2(0.0F);
-  item.setParam3(0.0F);
-  item.setParam4(0.0F);
-  item.setX(static_cast<std::int32_t>(std::llround(targetLocation.latitude * 1e7)));
-  item.setY(static_cast<std::int32_t>(std::llround(targetLocation.longitude * 1e7)));
-  item.setZ(static_cast<float>(targetLocation.altitudeMeters));
-  item.setMissionType(kMissionTypeStandard);
-
-  drone::GotoLocationRequest request;
-  request.setItem(std::move(item));
-
-  return invokeUnaryCommand<drone::GotoLocationRequest, drone::GotoLocationResponse>(
-      client_.get(), connected_, "Goto location", request,
-      [](drone::UavService::Client& client, const drone::GotoLocationRequest& rpcRequest) {
-        return client.GotoLocation(rpcRequest);
-      });
+  return sendCommand<GotoLocationCommand>(targetLocation);
 }
 
 void QGrpcVehicleCommandApi::gotoLocationAsync(const domain::navigation::GeoPoint& targetLocation,
@@ -2070,35 +2102,9 @@ void QGrpcVehicleCommandApi::gotoLocationAsync(const domain::navigation::GeoPoin
     return;
   }
 
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this, targetLocation]() { return gotoLocation(targetLocation); });
-    return;
-  }
-
-  drone::MissionItem item;
-  item.setSeq(0U);
-  item.setFrame(kMissionFrameGlobalRelativeAlt);
-  item.setCommand(kMissionCommandNavWaypoint);
-  item.setCurrent(kMissionCurrentTrue);
-  item.setAutocontinue(kMissionAutoContinueTrue);
-  item.setParam1(0.0F);
-  item.setParam2(0.0F);
-  item.setParam3(0.0F);
-  item.setParam4(0.0F);
-  item.setX(static_cast<std::int32_t>(std::llround(targetLocation.latitude * 1e7)));
-  item.setY(static_cast<std::int32_t>(std::llround(targetLocation.longitude * 1e7)));
-  item.setZ(static_cast<float>(targetLocation.altitudeMeters));
-  item.setMissionType(kMissionTypeStandard);
-
-  drone::GotoLocationRequest request;
-  request.setItem(std::move(item));
-
-  invokeUnaryCommandAsync<drone::GotoLocationRequest, drone::GotoLocationResponse>(
-      client_.get(), connected_, "Goto location", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::GotoLocationRequest& rpcRequest) {
-        return client.GotoLocation(rpcRequest);
-      });
+  sendCommandAsync<GotoLocationCommand>(
+      context, std::move(callback),
+      [this, targetLocation]() { return gotoLocation(targetLocation); }, targetLocation);
 }
 
 CommandResult QGrpcVehicleCommandApi::uploadMission(
@@ -2110,65 +2116,7 @@ CommandResult QGrpcVehicleCommandApi::uploadMission(
     return makeRejectedResult(countError);
   }
 
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::UploadMissionRequest request;
-      for (std::size_t index = 0; index < missionItems.size(); ++index) {
-        const auto rpcMissionItem =
-            toNativeUsvRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
-        if (std::holds_alternative<QString>(rpcMissionItem)) {
-          return makeRejectedResult(QString("Mission item %1 is invalid: %2")
-                                        .arg(static_cast<qulonglong>(index))
-                                        .arg(std::get<QString>(rpcMissionItem)));
-        }
-        *request.add_mission_items() = std::get<native_usv::MissionItem>(rpcMissionItem);
-      }
-
-      return invokeNativeUnaryCommand<native_usv::UploadMissionRequest,
-                                      native_usv::UploadMissionResponse>(
-          native.get(), "Upload mission", kUsvUploadMissionMethod, request);
-    }
-
-    native_uav::UploadMissionRequest request;
-    for (std::size_t index = 0; index < missionItems.size(); ++index) {
-      const auto rpcMissionItem =
-          toNativeUavRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
-      if (std::holds_alternative<QString>(rpcMissionItem)) {
-        return makeRejectedResult(QString("Mission item %1 is invalid: %2")
-                                      .arg(static_cast<qulonglong>(index))
-                                      .arg(std::get<QString>(rpcMissionItem)));
-      }
-      *request.add_mission_items() = std::get<native_uav::MissionItem>(rpcMissionItem);
-    }
-
-    return invokeNativeUnaryCommand<native_uav::UploadMissionRequest,
-                                    native_uav::UploadMissionResponse>(
-        native.get(), "Upload mission", kUavUploadMissionMethod, request);
-  }
-
-  QList<drone::MissionItem> rpcMissionItems;
-  rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
-
-  for (std::size_t index = 0; index < missionItems.size(); ++index) {
-    const auto rpcMissionItem =
-        toRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
-    if (std::holds_alternative<QString>(rpcMissionItem)) {
-      return makeRejectedResult(QString("Mission item %1 is invalid: %2")
-                                    .arg(static_cast<qulonglong>(index))
-                                    .arg(std::get<QString>(rpcMissionItem)));
-    }
-
-    rpcMissionItems.push_back(std::get<drone::MissionItem>(rpcMissionItem));
-  }
-
-  drone::UploadMissionRequest request;
-  request.setMissionItems(std::move(rpcMissionItems));
-
-  return invokeUnaryCommand<drone::UploadMissionRequest, drone::UploadMissionResponse>(
-      client_.get(), connected_, "Upload mission", request,
-      [](drone::UavService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
-        return client.UploadMission(rpcRequest);
-      });
+  return sendCommand<UploadMissionCommand>(missionItems);
 }
 
 void QGrpcVehicleCommandApi::uploadMissionAsync(
@@ -2187,190 +2135,45 @@ void QGrpcVehicleCommandApi::uploadMissionAsync(
     return;
   }
 
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this, missionItems]() { return uploadMission(missionItems); });
-    return;
-  }
-
-  QList<drone::MissionItem> rpcMissionItems;
-  rpcMissionItems.reserve(static_cast<qsizetype>(missionItems.size()));
-
-  for (std::size_t index = 0; index < missionItems.size(); ++index) {
-    const auto rpcMissionItem =
-        toRpcMissionItem(missionItems.at(index), static_cast<std::uint16_t>(index));
-    if (std::holds_alternative<QString>(rpcMissionItem)) {
-      if (callback) {
-        callback(makeRejectedResult(QString("Mission item %1 is invalid: %2")
-                                        .arg(static_cast<qulonglong>(index))
-                                        .arg(std::get<QString>(rpcMissionItem))));
-      }
-      return;
-    }
-
-    rpcMissionItems.push_back(std::get<drone::MissionItem>(rpcMissionItem));
-  }
-
-  drone::UploadMissionRequest request;
-  request.setMissionItems(std::move(rpcMissionItems));
-
-  invokeUnaryCommandAsync<drone::UploadMissionRequest, drone::UploadMissionResponse>(
-      client_.get(), connected_, "Upload mission", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::UploadMissionRequest& rpcRequest) {
-        return client.UploadMission(rpcRequest);
-      });
+  sendCommandAsync<UploadMissionCommand>(
+      context, std::move(callback), [this, missionItems]() { return uploadMission(missionItems); },
+      missionItems);
 }
 
 CommandResult QGrpcVehicleCommandApi::startMission() {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::StartMissionRequest request;
-      return invokeNativeUnaryCommand<native_usv::StartMissionRequest,
-                                      native_usv::StartMissionResponse>(
-          native.get(), "Start mission", kUsvStartMissionMethod, request);
-    }
-
-    native_uav::StartMissionRequest request;
-    return invokeNativeUnaryCommand<native_uav::StartMissionRequest,
-                                    native_uav::StartMissionResponse>(
-        native.get(), "Start mission", kUavStartMissionMethod, request);
-  }
-
-  drone::StartMissionRequest request;
-  return invokeUnaryCommand<drone::StartMissionRequest, drone::StartMissionResponse>(
-      client_.get(), connected_, "Start mission", request,
-      [](drone::UavService::Client& client, const drone::StartMissionRequest& rpcRequest) {
-        return client.StartMission(rpcRequest);
-      });
+  return sendCommand<StartMissionCommand>();
 }
 
 void QGrpcVehicleCommandApi::startMissionAsync(QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this]() { return startMission(); });
-    return;
-  }
-
-  drone::StartMissionRequest request;
-  invokeUnaryCommandAsync<drone::StartMissionRequest, drone::StartMissionResponse>(
-      client_.get(), connected_, "Start mission", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::StartMissionRequest& rpcRequest) {
-        return client.StartMission(rpcRequest);
-      });
+  sendCommandAsync<StartMissionCommand>(context, std::move(callback),
+                                        [this]() { return startMission(); });
 }
 
 CommandResult QGrpcVehicleCommandApi::pauseMission() {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::PauseMissionRequest request;
-      return invokeNativeUnaryCommand<native_usv::PauseMissionRequest,
-                                      native_usv::PauseMissionResponse>(
-          native.get(), "Pause mission", kUsvPauseMissionMethod, request);
-    }
-
-    native_uav::PauseMissionRequest request;
-    return invokeNativeUnaryCommand<native_uav::PauseMissionRequest,
-                                    native_uav::PauseMissionResponse>(
-        native.get(), "Pause mission", kUavPauseMissionMethod, request);
-  }
-
-  drone::PauseMissionRequest request;
-  return invokeUnaryCommand<drone::PauseMissionRequest, drone::PauseMissionResponse>(
-      client_.get(), connected_, "Pause mission", request,
-      [](drone::UavService::Client& client, const drone::PauseMissionRequest& rpcRequest) {
-        return client.PauseMission(rpcRequest);
-      });
+  return sendCommand<PauseMissionCommand>();
 }
 
 void QGrpcVehicleCommandApi::pauseMissionAsync(QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this]() { return pauseMission(); });
-    return;
-  }
-
-  drone::PauseMissionRequest request;
-  invokeUnaryCommandAsync<drone::PauseMissionRequest, drone::PauseMissionResponse>(
-      client_.get(), connected_, "Pause mission", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::PauseMissionRequest& rpcRequest) {
-        return client.PauseMission(rpcRequest);
-      });
+  sendCommandAsync<PauseMissionCommand>(context, std::move(callback),
+                                        [this]() { return pauseMission(); });
 }
 
 CommandResult QGrpcVehicleCommandApi::resumeMission() {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::ResumeMissionRequest request;
-      return invokeNativeUnaryCommand<native_usv::ResumeMissionRequest,
-                                      native_usv::ResumeMissionResponse>(
-          native.get(), "Resume mission", kUsvResumeMissionMethod, request);
-    }
-
-    native_uav::ResumeMissionRequest request;
-    return invokeNativeUnaryCommand<native_uav::ResumeMissionRequest,
-                                    native_uav::ResumeMissionResponse>(
-        native.get(), "Resume mission", kUavResumeMissionMethod, request);
-  }
-
-  drone::ResumeMissionRequest request;
-  return invokeUnaryCommand<drone::ResumeMissionRequest, drone::ResumeMissionResponse>(
-      client_.get(), connected_, "Resume mission", request,
-      [](drone::UavService::Client& client, const drone::ResumeMissionRequest& rpcRequest) {
-        return client.ResumeMission(rpcRequest);
-      });
+  return sendCommand<ResumeMissionCommand>();
 }
 
 void QGrpcVehicleCommandApi::resumeMissionAsync(QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this]() { return resumeMission(); });
-    return;
-  }
-
-  drone::ResumeMissionRequest request;
-  invokeUnaryCommandAsync<drone::ResumeMissionRequest, drone::ResumeMissionResponse>(
-      client_.get(), connected_, "Resume mission", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::ResumeMissionRequest& rpcRequest) {
-        return client.ResumeMission(rpcRequest);
-      });
+  sendCommandAsync<ResumeMissionCommand>(context, std::move(callback),
+                                         [this]() { return resumeMission(); });
 }
 
 CommandResult QGrpcVehicleCommandApi::deleteMission() {
-  if (const auto native = activeNativeState()) {
-    if (usesUsvProto()) {
-      native_usv::DeleteMissionRequest request;
-      return invokeNativeUnaryCommand<native_usv::DeleteMissionRequest,
-                                      native_usv::DeleteMissionResponse>(
-          native.get(), "Delete mission", kUsvDeleteMissionMethod, request);
-    }
-
-    native_uav::DeleteMissionRequest request;
-    return invokeNativeUnaryCommand<native_uav::DeleteMissionRequest,
-                                    native_uav::DeleteMissionResponse>(
-        native.get(), "Delete mission", kUavDeleteMissionMethod, request);
-  }
-
-  drone::DeleteMissionRequest request;
-  return invokeUnaryCommand<drone::DeleteMissionRequest, drone::DeleteMissionResponse>(
-      client_.get(), connected_, "Delete mission", request,
-      [](drone::UavService::Client& client, const drone::DeleteMissionRequest& rpcRequest) {
-        return client.DeleteMission(rpcRequest);
-      });
+  return sendCommand<DeleteMissionCommand>();
 }
 
 void QGrpcVehicleCommandApi::deleteMissionAsync(QObject* context, CommandCallback callback) {
-  if (activeNativeState() != nullptr) {
-    invokeNativeAsync(context, lifetimeGuard_, std::move(callback),
-                      [this]() { return deleteMission(); });
-    return;
-  }
-
-  drone::DeleteMissionRequest request;
-  invokeUnaryCommandAsync<drone::DeleteMissionRequest, drone::DeleteMissionResponse>(
-      client_.get(), connected_, "Delete mission", request, context, std::move(callback),
-      [](drone::UavService::Client& client, const drone::DeleteMissionRequest& rpcRequest) {
-        return client.DeleteMission(rpcRequest);
-      });
+  sendCommandAsync<DeleteMissionCommand>(context, std::move(callback),
+                                         [this]() { return deleteMission(); });
 }
 
 bool QGrpcVehicleCommandApi::isConnected() const {
