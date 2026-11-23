@@ -3,7 +3,9 @@
 
 #include <QtCore/QByteArrayView>
 
+#include <array>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <cstring>
 #include <limits>
@@ -209,520 +211,259 @@ bool skipMismatchedField(int fieldNumber, int wireType, QByteArrayView data, qsi
 
   return skipUnknownField(fieldNumber, wireType, data, offset);
 }
+// One field of a message, positioned just after its key. The read* methods consume the payload
+// when the wire type matches the field's declared type and otherwise skip it as a mismatched
+// field; the expect* methods treat any other wire type as malformed input.
+struct Field {
+  QByteArrayView data;
+  qsizetype& offset;
+  int number;
+  int wireType;
 
-bool parsePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
-    double value = 0.0;
-    switch (fieldNumber) {
-    case 1:
-      if (wireType != 1 && wireType != 5) {
-        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-          return false;
-        }
-        continue;
-      }
-      if (!readFloatingPointValue(data, offset, wireType, value)) {
-        return false;
-      }
-      snapshot.latitudeDeg = value;
-      break;
-    case 2:
-      if (wireType != 1 && wireType != 5) {
-        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-          return false;
-        }
-        continue;
-      }
-      if (!readFloatingPointValue(data, offset, wireType, value)) {
-        return false;
-      }
-      snapshot.longitudeDeg = value;
-      break;
-    case 3:
-      if (wireType != 1 && wireType != 5) {
-        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-          return false;
-        }
-        continue;
-      }
-      if (!readFloatingPointValue(data, offset, wireType, value)) {
-        return false;
-      }
-      snapshot.absoluteAltitudeMeters = value;
-      break;
-    case 4:
-      if (wireType != 1 && wireType != 5) {
-        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-          return false;
-        }
-        continue;
-      }
-      if (!readFloatingPointValue(data, offset, wireType, value)) {
-        return false;
-      }
-      snapshot.relativeAltitudeMeters = value;
-      break;
-    case 5:
-      if (wireType != 1 && wireType != 5) {
-        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-          return false;
-        }
-        continue;
-      }
-      if (!readFloatingPointValue(data, offset, wireType, value)) {
-        return false;
-      }
-      snapshot.headingDeg = value;
-      break;
-    default:
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      break;
-    }
+  bool skip() {
+    return skipUnknownField(number, wireType, data, offset);
   }
 
-  return true;
-}
+  bool skipMismatched() {
+    return skipMismatchedField(number, wireType, data, offset);
+  }
 
-bool parseSpeed(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
+  bool readDouble(std::optional<double>& target) {
     if (wireType != 1 && wireType != 5) {
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
+      return skipMismatched();
     }
-
     double value = 0.0;
     if (!readFloatingPointValue(data, offset, wireType, value)) {
       return false;
     }
-    switch (fieldNumber) {
-    case 1:
-      snapshot.groundSpeedMetersPerSecond = value;
-      break;
-    case 2:
-      snapshot.airspeedMetersPerSecond = value;
-      break;
-    case 3:
-      snapshot.xVelocityMetersPerSecond = value;
-      break;
-    case 4:
-      snapshot.yVelocityMetersPerSecond = value;
-      break;
-    case 5:
-      snapshot.zVelocityMetersPerSecond = value;
-      break;
-    default:
-      break;
-    }
+    target = value;
+    return true;
   }
 
-  return true;
-}
-
-bool parseBattery(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
-    if (wireType != 1 && wireType != 5) {
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
-    }
-
-    double value = 0.0;
-    if (!readFloatingPointValue(data, offset, wireType, value)) {
-      return false;
-    }
-    if (fieldNumber == 1) {
-      snapshot.voltageVolts = value;
-    } else if (fieldNumber == 2) {
-      snapshot.remainingPercent = value;
-    }
-  }
-
-  return true;
-}
-
-bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
-    if (fieldNumber == 1 || fieldNumber == 2) {
-      if (wireType == 0) {
-        std::uint64_t value = 0;
-        if (!readVarint(data, offset, value)) {
-          return false;
-        }
-
-        int parsedValue = 0;
-        if (!checkedIntCast(value, parsedValue)) {
-          return false;
-        }
-
-        if (fieldNumber == 1) {
-          snapshot.gpsFixType = parsedValue;
-        } else {
-          snapshot.satellites = parsedValue;
-        }
-        continue;
-      }
-
-      // The schema declares both counters as uint32 (varint). A length-delimited payload is
-      // not a valid encoding of them and cannot be decoded unambiguously, so it is skipped
-      // and the optional stays unset.
-      if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
-    }
-
-    if (fieldNumber != 3 && fieldNumber != 4) {
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
-    }
-
-    if (wireType != 1 && wireType != 5) {
-      if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
-    }
-
-    double value = 0.0;
-    if (!readFloatingPointValue(data, offset, wireType, value)) {
-      return false;
-    }
-
-    if (fieldNumber == 3) {
-      snapshot.hdop = value;
-    } else if (fieldNumber == 4) {
-      snapshot.vdop = value;
-    }
-  }
-
-  return true;
-}
-
-bool parseAttitude(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
-    if (fieldNumber < 1 || fieldNumber > 3) {
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
-    }
-
-    if (wireType != 1 && wireType != 5) {
-      if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
-    }
-
-    double value = 0.0;
-    if (!readFloatingPointValue(data, offset, wireType, value)) {
-      return false;
-    }
-    if (fieldNumber == 1) {
-      snapshot.rollDeg = value;
-    } else if (fieldNumber == 2) {
-      snapshot.pitchDeg = value;
-    } else if (fieldNumber == 3) {
-      snapshot.yawDeg = value;
-    }
-  }
-
-  return true;
-}
-
-bool parseStatusMessage(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
-    if (fieldNumber == 1) {
-      if (wireType != 0) {
-        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-          return false;
-        }
-        continue;
-      }
-
-      std::uint64_t value = 0;
-      if (!readVarint(data, offset, value)) {
-        return false;
-      }
-      int severity = 0;
-      if (!checkedIntCast(value, severity)) {
-        return false;
-      }
-      snapshot.statusSeverity = severity;
-      continue;
-    }
-
-    if (fieldNumber == 2) {
-      if (wireType != 2) {
-        if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-          return false;
-        }
-        continue;
-      }
-
-      QByteArrayView stringBytes;
-      if (!readLengthDelimited(data, offset, stringBytes)) {
-        return false;
-      }
-      snapshot.statusMessage = QByteArray(stringBytes.data(), stringBytes.size()).toStdString();
-      continue;
-    }
-
-    if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-      return false;
-    }
-  }
-
-  return true;
-}
-
-bool parseLinkStatus(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
-    if (fieldNumber < 1 || fieldNumber > 3) {
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
-    }
-
+  bool readInt(std::optional<int>& target) {
     if (wireType != 0) {
-      if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
+      return skipMismatched();
     }
+    std::uint64_t value = 0;
+    int parsedValue = 0;
+    if (!readVarint(data, offset, value) || !checkedIntCast(value, parsedValue)) {
+      return false;
+    }
+    target = parsedValue;
+    return true;
+  }
 
+  bool readBool(std::optional<bool>& target) {
+    if (wireType != 0) {
+      return skipMismatched();
+    }
     std::uint64_t value = 0;
     if (!readVarint(data, offset, value)) {
       return false;
     }
+    target = value != 0;
+    return true;
+  }
 
-    if (fieldNumber == 1) {
-      snapshot.linkConnected = value != 0;
-    } else if (fieldNumber == 2) {
-      int rssi = 0;
-      if (!checkedIntCast(value, rssi)) {
-        return false;
-      }
-      snapshot.linkRssi = rssi;
-    } else if (fieldNumber == 3) {
-      int latencyMs = 0;
-      if (!checkedIntCast(value, latencyMs)) {
-        return false;
-      }
-      snapshot.linkLatencyMs = latencyMs;
+  bool readString(std::optional<std::string>& target) {
+    if (wireType != 2) {
+      return skipMismatched();
+    }
+    QByteArrayView bytes;
+    if (!readLengthDelimited(data, offset, bytes)) {
+      return false;
+    }
+    target = QByteArray(bytes.data(), bytes.size()).toStdString();
+    return true;
+  }
+
+  bool expectVarint(std::uint64_t& value) {
+    return wireType == 0 && readVarint(data, offset, value);
+  }
+
+  bool expectLengthDelimited(QByteArrayView& value) {
+    return wireType == 2 && readLengthDelimited(data, offset, value);
+  }
+};
+
+// Walks every field of a message, handing each to `handler`. Fails on a malformed key or as soon
+// as the handler reports malformed input.
+template <typename Handler> bool forEachField(QByteArrayView data, Handler&& handler) {
+  qsizetype offset = 0;
+  while (offset < data.size()) {
+    int fieldNumber = 0;
+    int wireType = 0;
+    if (!readKey(data, offset, fieldNumber, wireType)) {
+      return false;
+    }
+
+    Field field{data, offset, fieldNumber, wireType};
+    if (!handler(field)) {
+      return false;
     }
   }
 
   return true;
+}
+
+using DoubleMember = std::optional<double> TelemetrySnapshot::*;
+
+// Decodes a message whose fields 1..N are all float/double, mapped in order to `members`.
+template <std::size_t N>
+bool parseDoubleMessage(QByteArrayView data, TelemetrySnapshot& snapshot,
+                        const std::array<DoubleMember, N>& members) {
+  return forEachField(data, [&](Field& field) {
+    if (field.number < 1 || static_cast<std::size_t>(field.number) > N) {
+      return field.skip();
+    }
+    return field.readDouble(snapshot.*members[static_cast<std::size_t>(field.number) - 1]);
+  });
+}
+
+bool parsePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  return parseDoubleMessage<5>(data, snapshot,
+                               {&TelemetrySnapshot::latitudeDeg, &TelemetrySnapshot::longitudeDeg,
+                                &TelemetrySnapshot::absoluteAltitudeMeters,
+                                &TelemetrySnapshot::relativeAltitudeMeters,
+                                &TelemetrySnapshot::headingDeg});
+}
+
+bool parseSpeed(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  return parseDoubleMessage<5>(
+      data, snapshot,
+      {&TelemetrySnapshot::groundSpeedMetersPerSecond, &TelemetrySnapshot::airspeedMetersPerSecond,
+       &TelemetrySnapshot::xVelocityMetersPerSecond, &TelemetrySnapshot::yVelocityMetersPerSecond,
+       &TelemetrySnapshot::zVelocityMetersPerSecond});
+}
+
+bool parseBattery(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  return parseDoubleMessage<2>(
+      data, snapshot, {&TelemetrySnapshot::voltageVolts, &TelemetrySnapshot::remainingPercent});
+}
+
+bool parseAttitude(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  return parseDoubleMessage<3>(
+      data, snapshot,
+      {&TelemetrySnapshot::rollDeg, &TelemetrySnapshot::pitchDeg, &TelemetrySnapshot::yawDeg});
+}
+
+bool parseGpsInfo(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  return forEachField(data, [&snapshot](Field& field) {
+    switch (field.number) {
+    // The schema declares both counters as uint32 (varint). A length-delimited payload is not a
+    // valid encoding of them and cannot be decoded unambiguously, so readInt skips it and the
+    // optional stays unset.
+    case 1:
+      return field.readInt(snapshot.gpsFixType);
+    case 2:
+      return field.readInt(snapshot.satellites);
+    case 3:
+      return field.readDouble(snapshot.hdop);
+    case 4:
+      return field.readDouble(snapshot.vdop);
+    default:
+      return field.skip();
+    }
+  });
 }
 
 bool parseHomePosition(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
-    if (fieldNumber == 4) {
+  return forEachField(data, [&snapshot](Field& field) {
+    switch (field.number) {
+    case 1:
+      return field.readDouble(snapshot.homeLatitudeDeg);
+    case 2:
+      return field.readDouble(snapshot.homeLongitudeDeg);
+    case 3:
+      return field.readDouble(snapshot.homeAltitudeMeters);
+    case 4: {
       std::uint64_t value = 0;
-      if (wireType != 0 || !readVarint(data, offset, value)) {
+      if (!field.expectVarint(value)) {
         return false;
       }
       snapshot.homeValid = value != 0;
-      continue;
+      return true;
     }
-
-    if (fieldNumber < 1 || fieldNumber > 3) {
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
+    default:
+      return field.skip();
     }
-
-    if (wireType != 1 && wireType != 5) {
-      if (!skipMismatchedField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      continue;
-    }
-
-    double value = 0.0;
-    if (!readFloatingPointValue(data, offset, wireType, value)) {
-      return false;
-    }
-    if (fieldNumber == 1) {
-      snapshot.homeLatitudeDeg = value;
-    } else if (fieldNumber == 2) {
-      snapshot.homeLongitudeDeg = value;
-    } else if (fieldNumber == 3) {
-      snapshot.homeAltitudeMeters = value;
-    }
-  }
-
-  return true;
+  });
 }
 
-bool parseTelemetry(QByteArrayView data, TelemetrySnapshot& snapshot) {
-  qsizetype offset = 0;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return false;
-    }
-
-    switch (fieldNumber) {
+bool parseStatusMessage(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  return forEachField(data, [&snapshot](Field& field) {
+    switch (field.number) {
     case 1:
+      return field.readInt(snapshot.statusSeverity);
     case 2:
-    case 3:
-    case 4:
-    case 5:
-    case 6:
-    case 7:
-    case 8: {
-      QByteArrayView messageBytes;
-      if (wireType != 2 || !readLengthDelimited(data, offset, messageBytes)) {
-        return false;
-      }
-
-      switch (fieldNumber) {
-      case 1:
-        if (!parsePosition(messageBytes, snapshot)) {
-          return false;
-        }
-        break;
-      case 2:
-        if (!parseSpeed(messageBytes, snapshot)) {
-          return false;
-        }
-        break;
-      case 3:
-        if (!parseBattery(messageBytes, snapshot)) {
-          return false;
-        }
-        break;
-      case 4:
-        if (!parseGpsInfo(messageBytes, snapshot)) {
-          return false;
-        }
-        break;
-      case 5:
-        if (!parseAttitude(messageBytes, snapshot)) {
-          return false;
-        }
-        break;
-      case 6:
-        if (!parseHomePosition(messageBytes, snapshot)) {
-          return false;
-        }
-        break;
-      case 7:
-        if (!parseStatusMessage(messageBytes, snapshot)) {
-          return false;
-        }
-        break;
-      case 8:
-        if (!parseLinkStatus(messageBytes, snapshot)) {
-          return false;
-        }
-        break;
-      default:
-        break;
-      }
-      break;
+      return field.readString(snapshot.statusMessage);
+    default:
+      return field.skip();
     }
+  });
+}
+
+bool parseLinkStatus(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  return forEachField(data, [&snapshot](Field& field) {
+    switch (field.number) {
+    case 1:
+      return field.readBool(snapshot.linkConnected);
+    case 2:
+      return field.readInt(snapshot.linkRssi);
+    case 3:
+      return field.readInt(snapshot.linkLatencyMs);
+    default:
+      return field.skip();
+    }
+  });
+}
+
+using MessageParser = bool (*)(QByteArrayView, TelemetrySnapshot&);
+
+// Telemetry fields 1..8, in field-number order.
+constexpr std::array<MessageParser, 8> kTelemetryMessageParsers = {
+    parsePosition, parseSpeed,        parseBattery,       parseGpsInfo,
+    parseAttitude, parseHomePosition, parseStatusMessage, parseLinkStatus};
+
+bool parseTelemetry(QByteArrayView data, TelemetrySnapshot& snapshot) {
+  return forEachField(data, [&snapshot](Field& field) {
+    if (field.number >= 1 &&
+        static_cast<std::size_t>(field.number) <= kTelemetryMessageParsers.size()) {
+      QByteArrayView messageBytes;
+      return field.expectLengthDelimited(messageBytes) &&
+             kTelemetryMessageParsers[static_cast<std::size_t>(field.number) - 1](messageBytes,
+                                                                                  snapshot);
+    }
+
+    switch (field.number) {
     case 9: {
       QByteArrayView stringBytes;
-      if (wireType != 2 || !readLengthDelimited(data, offset, stringBytes)) {
+      if (!field.expectLengthDelimited(stringBytes)) {
         return false;
       }
       snapshot.flightMode = QByteArray(stringBytes.data(), stringBytes.size()).toStdString();
-      break;
+      return true;
     }
     case 10: {
       std::uint64_t value = 0;
-      if (wireType != 0 || !readVarint(data, offset, value)) {
+      if (!field.expectVarint(value)) {
         return false;
       }
       snapshot.armed = value != 0;
-      break;
+      return true;
     }
     case 11: {
       std::uint64_t value = 0;
-      if (wireType != 0 || !readVarint(data, offset, value)) {
+      if (!field.expectVarint(value)) {
         return false;
       }
       snapshot.timestampMs = value;
-      break;
+      return true;
     }
     default:
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return false;
-      }
-      break;
+      return field.skip();
     }
-  }
-
-  return true;
+  });
 }
 
 } // namespace
@@ -730,66 +471,54 @@ bool parseTelemetry(QByteArrayView data, TelemetrySnapshot& snapshot) {
 std::optional<DecodedTelemetryStreamResponse>
 decodeTelemetryStreamResponse(const QByteArray& payload) {
   DecodedTelemetryStreamResponse response;
-  const QByteArrayView data(payload);
-
-  qsizetype offset = 0;
   bool sawKnownField = false;
-  while (offset < data.size()) {
-    int fieldNumber = 0;
-    int wireType = 0;
-    if (!readKey(data, offset, fieldNumber, wireType)) {
-      return std::nullopt;
-    }
-
-    switch (fieldNumber) {
+  const bool parsed = forEachField(QByteArrayView(payload), [&](Field& field) {
+    switch (field.number) {
     case 1: {
       std::uint64_t value = 0;
-      if (wireType != 0 || !readVarint(data, offset, value)) {
-        return std::nullopt;
+      if (!field.expectVarint(value)) {
+        return false;
       }
       response.success = value != 0;
       sawKnownField = true;
-      break;
+      return true;
     }
     case 2: {
       QByteArrayView telemetryBytes;
-      if (wireType != 2 || !readLengthDelimited(data, offset, telemetryBytes)) {
-        return std::nullopt;
+      if (!field.expectLengthDelimited(telemetryBytes)) {
+        return false;
       }
 
       TelemetrySnapshot snapshot;
       snapshot.receivedAt = std::chrono::steady_clock::now();
       if (!parseTelemetry(telemetryBytes, snapshot)) {
-        return std::nullopt;
+        return false;
       }
       response.telemetry = snapshot;
       sawKnownField = true;
-      break;
+      return true;
     }
     case 3: {
       std::uint64_t value = 0;
-      if (wireType != 0 || !readVarint(data, offset, value)) {
-        return std::nullopt;
+      if (!field.expectVarint(value)) {
+        return false;
       }
       const std::int32_t protobufResultCode = static_cast<std::int32_t>(value);
       const std::int64_t signedValue = static_cast<std::int64_t>(protobufResultCode);
       int resultCode = 0;
       if (!checkedIntCast(signedValue, resultCode)) {
-        return std::nullopt;
+        return false;
       }
       response.resultCode = resultCode;
       sawKnownField = true;
-      break;
+      return true;
     }
     default:
-      if (!skipUnknownField(fieldNumber, wireType, data, offset)) {
-        return std::nullopt;
-      }
-      break;
+      return field.skip();
     }
-  }
+  });
 
-  if (!sawKnownField) {
+  if (!parsed || !sawKnownField) {
     return std::nullopt;
   }
 
