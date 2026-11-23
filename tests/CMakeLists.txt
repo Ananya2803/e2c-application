@@ -7,6 +7,7 @@ set(E2C_TEST_SOURCES
     unit/FleetServiceTests.cpp
     unit/FleetListModelTests.cpp
     unit/RawTelemetryDecoderTests.cpp
+    unit/VehicleProtoConvertersTests.cpp
     unit/MicrophoneCaptureTests.cpp
     unit/AudioConditioningTests.cpp
     unit/TranscriptCorrectionTests.cpp

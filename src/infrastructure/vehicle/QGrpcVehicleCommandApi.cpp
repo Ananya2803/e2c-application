@@ -4,6 +4,7 @@
 #include "command.grpc.pb.h"
 #include "e2c/gcs/asset/uav/common/command_client.grpc.qpb.h"
 #include "infrastructure/vehicle/RawTelemetryDecoder.h"
+#include "infrastructure/vehicle/VehicleProtoConverters.h"
 #include "infrastructure/vehicle/TelemetryUtils.h"
 #include "infrastructure/vehicle/VehicleCommandRequests.h"
 #include "usv/command.grpc.pb.h"
@@ -198,201 +199,10 @@ std::vector<std::string> grpcMethodNameCandidates(const char* methodName) {
   return candidates;
 }
 
-application::vehicle::TelemetrySnapshot
-snapshotFromNativeTelemetry(const native_uav::Telemetry& telemetry) {
-  application::vehicle::TelemetrySnapshot snapshot;
-  snapshot.receivedAt = std::chrono::steady_clock::now();
-
-  if (telemetry.has_position()) {
-    const auto& position = telemetry.position();
-    snapshot.latitudeDeg = position.lat_deg();
-    snapshot.longitudeDeg = position.lon_deg();
-    snapshot.absoluteAltitudeMeters = position.abs_alt_m();
-    snapshot.relativeAltitudeMeters = position.rel_alt_m();
-    snapshot.headingDeg = position.heading_deg();
-  }
-
-  if (telemetry.has_speed()) {
-    const auto& speed = telemetry.speed();
-    snapshot.groundSpeedMetersPerSecond = speed.ground_speed_ms();
-    snapshot.airspeedMetersPerSecond = speed.airspeed_ms();
-    snapshot.xVelocityMetersPerSecond = speed.vx_ms();
-    snapshot.yVelocityMetersPerSecond = speed.vy_ms();
-    snapshot.zVelocityMetersPerSecond = speed.vz_ms();
-  }
-
-  if (telemetry.has_battery()) {
-    const auto& battery = telemetry.battery();
-    snapshot.voltageVolts = battery.voltage_v();
-    snapshot.remainingPercent = battery.remaining_percent();
-  }
-
-  if (telemetry.has_gps_info()) {
-    const auto& gpsInfo = telemetry.gps_info();
-    if (gpsInfo.fix_type() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.gpsFixType = static_cast<int>(gpsInfo.fix_type());
-    }
-    if (gpsInfo.num_satellites() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.satellites = static_cast<int>(gpsInfo.num_satellites());
-    }
-    snapshot.hdop = gpsInfo.hdop();
-    snapshot.vdop = gpsInfo.vdop();
-  }
-
-  if (telemetry.has_attitude()) {
-    const auto& attitude = telemetry.attitude();
-    snapshot.rollDeg = attitude.roll_deg();
-    snapshot.pitchDeg = attitude.pitch_deg();
-    snapshot.yawDeg = attitude.yaw_deg();
-  }
-
-  if (telemetry.has_home_position()) {
-    const auto& homePosition = telemetry.home_position();
-    snapshot.homeLatitudeDeg = homePosition.lat_deg();
-    snapshot.homeLongitudeDeg = homePosition.lon_deg();
-    snapshot.homeAltitudeMeters = homePosition.alt_m();
-    snapshot.homeValid = homePosition.valid() != 0;
-  }
-
-  if (telemetry.has_status_message()) {
-    const auto& statusMessage = telemetry.status_message();
-    if (statusMessage.severity() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.statusSeverity = static_cast<int>(statusMessage.severity());
-    }
-    if (!statusMessage.message().empty()) {
-      snapshot.statusMessage = statusMessage.message();
-    }
-  }
-
-  if (telemetry.has_link_status()) {
-    const auto& linkStatus = telemetry.link_status();
-    snapshot.linkConnected = linkStatus.is_connected() != 0;
-    if (linkStatus.rssi_value() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.linkRssi = static_cast<int>(linkStatus.rssi_value());
-    }
-    if (linkStatus.latency_ms() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.linkLatencyMs = static_cast<int>(linkStatus.latency_ms());
-    }
-  }
-
-  if (!telemetry.asset_mode().empty()) {
-    snapshot.flightMode = telemetry.asset_mode();
-  }
-  snapshot.armed = telemetry.armed() != 0;
-  if (telemetry.timestamp_ms() != 0) {
-    snapshot.timestampMs = telemetry.timestamp_ms();
-  }
-
-  return snapshot;
-}
-
-application::vehicle::TelemetrySnapshot
-snapshotFromNativeTelemetry(const native_usv::Telemetry& telemetry) {
-  application::vehicle::TelemetrySnapshot snapshot;
-  snapshot.receivedAt = std::chrono::steady_clock::now();
-
-  if (telemetry.has_position()) {
-    const auto& position = telemetry.position();
-    snapshot.latitudeDeg = position.lat_deg();
-    snapshot.longitudeDeg = position.lon_deg();
-    snapshot.absoluteAltitudeMeters = position.abs_alt_m();
-    snapshot.relativeAltitudeMeters = position.depth_m();
-    snapshot.headingDeg = position.heading_deg();
-  }
-
-  if (telemetry.has_speed()) {
-    const auto& speed = telemetry.speed();
-    snapshot.groundSpeedMetersPerSecond = speed.ground_speed_ms();
-    snapshot.airspeedMetersPerSecond = speed.water_speed_ms();
-    snapshot.xVelocityMetersPerSecond = speed.vx_ms();
-    snapshot.yVelocityMetersPerSecond = speed.vy_ms();
-    snapshot.zVelocityMetersPerSecond = speed.vz_ms();
-  }
-
-  if (telemetry.has_battery()) {
-    const auto& battery = telemetry.battery();
-    snapshot.voltageVolts = battery.voltage_v();
-    snapshot.remainingPercent = battery.remaining_percent();
-  }
-
-  if (telemetry.has_gps_info()) {
-    const auto& gpsInfo = telemetry.gps_info();
-    if (gpsInfo.fix_type() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.gpsFixType = static_cast<int>(gpsInfo.fix_type());
-    }
-    if (gpsInfo.num_satellites() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.satellites = static_cast<int>(gpsInfo.num_satellites());
-    }
-    snapshot.hdop = gpsInfo.hdop();
-    snapshot.vdop = gpsInfo.vdop();
-  }
-
-  if (telemetry.has_attitude()) {
-    const auto& attitude = telemetry.attitude();
-    snapshot.rollDeg = attitude.roll_deg();
-    snapshot.pitchDeg = attitude.pitch_deg();
-    snapshot.yawDeg = attitude.yaw_deg();
-  }
-
-  if (telemetry.has_home_position()) {
-    const auto& homePosition = telemetry.home_position();
-    snapshot.homeLatitudeDeg = homePosition.lat_deg();
-    snapshot.homeLongitudeDeg = homePosition.lon_deg();
-    snapshot.homeAltitudeMeters = homePosition.alt_m();
-    snapshot.homeValid = homePosition.valid() != 0;
-  }
-
-  if (telemetry.has_status_message()) {
-    const auto& statusMessage = telemetry.status_message();
-    if (statusMessage.severity() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.statusSeverity = static_cast<int>(statusMessage.severity());
-    }
-    if (!statusMessage.message().empty()) {
-      snapshot.statusMessage = statusMessage.message();
-    }
-  }
-
-  if (telemetry.has_link_status()) {
-    const auto& linkStatus = telemetry.link_status();
-    snapshot.linkConnected = linkStatus.is_connected() != 0;
-    if (linkStatus.rssi_value() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.linkRssi = static_cast<int>(linkStatus.rssi_value());
-    }
-    if (linkStatus.latency_ms() <= static_cast<std::uint32_t>(std::numeric_limits<int>::max())) {
-      snapshot.linkLatencyMs = static_cast<int>(linkStatus.latency_ms());
-    }
-  }
-
-  if (!telemetry.asset_mode().empty()) {
-    snapshot.flightMode = telemetry.asset_mode();
-  }
-  snapshot.armed = telemetry.armed() != 0;
-  if (telemetry.timestamp_ms() != 0) {
-    snapshot.timestampMs = telemetry.timestamp_ms();
-  }
-
-  return snapshot;
-}
-
 template <typename Response>
 CommandResult makeNativeCommandResult(const QString& actionName, const Response& response) {
-  QString message = QString::fromStdString(response.message());
-  const int resultCode = response.result_code();
-  // `success` is the authoritative acceptance flag; result_code is supplementary
-  // detail (it defaults to 0, so it must never on its own promote a rejection to
-  // accepted — that would report a refused arm/takeoff as successful).
-  const bool accepted = response.success();
-  if (message.isEmpty()) {
-    message =
-        accepted
-            ? QString("%1 command accepted.").arg(actionName)
-            : QString("%1 command was rejected (result code %2).").arg(actionName).arg(resultCode);
-  } else if (!accepted && resultCode != 0 &&
-             !message.contains(QStringLiteral("result code"), Qt::CaseInsensitive)) {
-    message = QString("%1 (result code %2)").arg(message).arg(resultCode);
-  }
-
-  return {accepted, message.toStdString()};
+  return commandResultFromResponse(actionName, response.success(), response.result_code(),
+                                   QString::fromStdString(response.message()));
 }
 
 CommandResult makeGrpcStatusRejectedResult(const grpc::Status& status, const QString& fallback) {
@@ -541,23 +351,8 @@ CommandResult makeTimeoutResult(const QString& actionName) {
 
 template <typename Response>
 CommandResult makeCommandResult(const QString& actionName, const Response& response) {
-  const int resultCode = static_cast<int>(response.resultCode());
-  // `success` is the authoritative acceptance flag; result_code is supplementary
-  // detail (it defaults to 0, so it must never on its own promote a rejection to
-  // accepted — that would report a refused arm/takeoff as successful).
-  const bool accepted = response.success();
-  QString message = response.message();
-  if (message.isEmpty()) {
-    message =
-        accepted
-            ? QString("%1 command accepted.").arg(actionName)
-            : QString("%1 command was rejected (result code %2).").arg(actionName).arg(resultCode);
-  } else if (!accepted && resultCode != 0 &&
-             !message.contains(QStringLiteral("result code"), Qt::CaseInsensitive)) {
-    message = QString("%1 (result code %2)").arg(message).arg(resultCode);
-  }
-
-  return {accepted, message.toStdString()};
+  return commandResultFromResponse(actionName, response.success(),
+                                   static_cast<int>(response.resultCode()), response.message());
 }
 
 template <typename Request, typename Response, typename Invoker>
@@ -702,8 +497,6 @@ bool isValidLongitude(double longitude) {
   return std::isfinite(longitude) && longitude >= -180.0 && longitude <= 180.0;
 }
 
-using MissionItemConversionResult = std::variant<drone::MissionItem, QString>;
-
 QString missionItemCountError(std::size_t missionItemCount) {
   if (missionItemCount > kMaxMissionItemCount) {
     return QString("Mission exceeds MAVLink sequence limit of %1 items.")
@@ -711,143 +504,6 @@ QString missionItemCountError(std::size_t missionItemCount) {
   }
 
   return {};
-}
-
-MissionItemConversionResult toRpcMissionItem(const domain::mission::MissionItem& missionItem,
-                                             std::uint16_t expectedSequence) {
-  if (missionItem.sequence != expectedSequence) {
-    return QString("sequence mismatch; expected %1 but received %2")
-        .arg(static_cast<qulonglong>(expectedSequence))
-        .arg(static_cast<qulonglong>(missionItem.sequence));
-  }
-
-  if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000) {
-    return QString("invalid latitude %1 degE7").arg(missionItem.latitudeDegE7);
-  }
-
-  if (missionItem.longitudeDegE7 < -1800000000 || missionItem.longitudeDegE7 > 1800000000) {
-    return QString("invalid longitude %1 degE7").arg(missionItem.longitudeDegE7);
-  }
-
-  if (!std::isfinite(missionItem.param1)) {
-    return QString("non-finite param1");
-  }
-
-  if (!std::isfinite(missionItem.param2)) {
-    return QString("non-finite param2");
-  }
-
-  if (!std::isfinite(missionItem.param3)) {
-    return QString("non-finite param3");
-  }
-
-  if (!std::isfinite(missionItem.param4)) {
-    return QString("non-finite param4");
-  }
-
-  if (!std::isfinite(missionItem.altitudeMeters)) {
-    return QString("invalid altitude");
-  }
-
-  drone::MissionItem rpcMissionItem;
-  rpcMissionItem.setSeq(static_cast<std::uint32_t>(missionItem.sequence));
-  rpcMissionItem.setFrame(missionItem.frame);
-  rpcMissionItem.setCommand(missionItem.command);
-  rpcMissionItem.setCurrent(expectedSequence == 0 ? 1U : 0U);
-  rpcMissionItem.setAutocontinue(missionItem.autoContinue ? 1U : 0U);
-  rpcMissionItem.setParam1(missionItem.param1);
-  rpcMissionItem.setParam2(missionItem.param2);
-  rpcMissionItem.setParam3(missionItem.param3);
-  rpcMissionItem.setParam4(missionItem.param4);
-  rpcMissionItem.setX(missionItem.latitudeDegE7);
-  rpcMissionItem.setY(missionItem.longitudeDegE7);
-  rpcMissionItem.setZ(missionItem.altitudeMeters);
-  rpcMissionItem.setMissionType(missionItem.missionType);
-  return rpcMissionItem;
-}
-
-using NativeUavMissionItemConversionResult = std::variant<native_uav::MissionItem, QString>;
-
-NativeUavMissionItemConversionResult
-toNativeUavRpcMissionItem(const domain::mission::MissionItem& missionItem,
-                          std::uint16_t expectedSequence) {
-  if (missionItem.sequence != expectedSequence) {
-    return QString("sequence mismatch; expected %1 but received %2")
-        .arg(static_cast<qulonglong>(expectedSequence))
-        .arg(static_cast<qulonglong>(missionItem.sequence));
-  }
-
-  if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000) {
-    return QString("invalid latitude %1 degE7").arg(missionItem.latitudeDegE7);
-  }
-
-  if (missionItem.longitudeDegE7 < -1800000000 || missionItem.longitudeDegE7 > 1800000000) {
-    return QString("invalid longitude %1 degE7").arg(missionItem.longitudeDegE7);
-  }
-
-  if (!std::isfinite(missionItem.param1) || !std::isfinite(missionItem.param2) ||
-      !std::isfinite(missionItem.param3) || !std::isfinite(missionItem.param4) ||
-      !std::isfinite(missionItem.altitudeMeters)) {
-    return QString("mission item contains a non-finite value");
-  }
-
-  native_uav::MissionItem rpcMissionItem;
-  rpcMissionItem.set_seq(static_cast<std::uint32_t>(missionItem.sequence));
-  rpcMissionItem.set_frame(missionItem.frame);
-  rpcMissionItem.set_command(missionItem.command);
-  rpcMissionItem.set_current(expectedSequence == 0 ? 1U : 0U);
-  rpcMissionItem.set_autocontinue(missionItem.autoContinue ? 1U : 0U);
-  rpcMissionItem.set_param1(missionItem.param1);
-  rpcMissionItem.set_param2(missionItem.param2);
-  rpcMissionItem.set_param3(missionItem.param3);
-  rpcMissionItem.set_param4(missionItem.param4);
-  rpcMissionItem.set_x(missionItem.latitudeDegE7);
-  rpcMissionItem.set_y(missionItem.longitudeDegE7);
-  rpcMissionItem.set_z(missionItem.altitudeMeters);
-  rpcMissionItem.set_mission_type(missionItem.missionType);
-  return rpcMissionItem;
-}
-
-using NativeUsvMissionItemConversionResult = std::variant<native_usv::MissionItem, QString>;
-
-NativeUsvMissionItemConversionResult
-toNativeUsvRpcMissionItem(const domain::mission::MissionItem& missionItem,
-                          std::uint16_t expectedSequence) {
-  if (missionItem.sequence != expectedSequence) {
-    return QString("sequence mismatch; expected %1 but received %2")
-        .arg(static_cast<qulonglong>(expectedSequence))
-        .arg(static_cast<qulonglong>(missionItem.sequence));
-  }
-
-  if (missionItem.latitudeDegE7 < -900000000 || missionItem.latitudeDegE7 > 900000000) {
-    return QString("invalid latitude %1 degE7").arg(missionItem.latitudeDegE7);
-  }
-
-  if (missionItem.longitudeDegE7 < -1800000000 || missionItem.longitudeDegE7 > 1800000000) {
-    return QString("invalid longitude %1 degE7").arg(missionItem.longitudeDegE7);
-  }
-
-  if (!std::isfinite(missionItem.param1) || !std::isfinite(missionItem.param2) ||
-      !std::isfinite(missionItem.param3) || !std::isfinite(missionItem.param4) ||
-      !std::isfinite(missionItem.altitudeMeters)) {
-    return QString("mission item contains a non-finite value");
-  }
-
-  native_usv::MissionItem rpcMissionItem;
-  rpcMissionItem.set_seq(static_cast<std::uint32_t>(missionItem.sequence));
-  rpcMissionItem.set_frame(missionItem.frame);
-  rpcMissionItem.set_command(missionItem.command);
-  rpcMissionItem.set_current(expectedSequence == 0 ? 1U : 0U);
-  rpcMissionItem.set_autocontinue(missionItem.autoContinue ? 1U : 0U);
-  rpcMissionItem.set_param1(missionItem.param1);
-  rpcMissionItem.set_param2(missionItem.param2);
-  rpcMissionItem.set_param3(missionItem.param3);
-  rpcMissionItem.set_param4(missionItem.param4);
-  rpcMissionItem.set_x(missionItem.latitudeDegE7);
-  rpcMissionItem.set_y(missionItem.longitudeDegE7);
-  rpcMissionItem.set_z(missionItem.altitudeMeters);
-  rpcMissionItem.set_mission_type(missionItem.missionType);
-  return rpcMissionItem;
 }
 
 void stopNativeTelemetryStream(NativeGrpcState& state) {
