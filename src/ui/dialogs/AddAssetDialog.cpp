@@ -16,6 +16,8 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QPushButton>
+#include <QScreen>
+#include <QScrollArea>
 #include <QSizePolicy>
 #include <QSpinBox>
 #include <QStandardItemModel>
@@ -74,6 +76,12 @@ int getMaximumPortForLinkType(const QString& linkType) {
   return linkType == "Serial" ? 921600 : 65535;
 }
 
+constexpr int kPreferredDialogWidth = 640;
+constexpr int kMinimumDialogWidth = 420;
+constexpr int kMinimumDialogHeight = 320;
+// Room left for the window frame and title bar, which are not part of the dialog's own size.
+constexpr QSize kWindowFrameAllowance(32, 56);
+
 } // namespace
 
 AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleCommandApi,
@@ -90,7 +98,6 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   auto* rootLayout = new QVBoxLayout(this);
   rootLayout->setContentsMargins(24, 20, 24, 20);
   rootLayout->setSpacing(22);
-  rootLayout->setSizeConstraint(QLayout::SetMinimumSize);
 
   auto* titleLabel = new QLabel("Add New Asset Link", this);
   titleLabel->setFont(helpers::makeScaledBoldFont(titleLabel->font(), 4.0, 4));
@@ -101,8 +108,26 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   divider->setFrameShadow(QFrame::Sunken);
   rootLayout->addWidget(divider);
 
+  // The form scrolls inside the dialog, so the title and the buttons stay reachable when the
+  // form is taller than the screen.
+  formContainer_ = new QWidget(this);
+  formContainer_->setObjectName("addAssetFormContainer");
+  auto* formLayout = new QVBoxLayout(formContainer_);
+  formLayout->setContentsMargins(0, 0, 12, 0);
+  formLayout->setSpacing(22);
+
+  formScrollArea_ = new QScrollArea(this);
+  formScrollArea_->setObjectName("addAssetFormScrollArea");
+  formScrollArea_->setFrameShape(QFrame::NoFrame);
+  formScrollArea_->setWidgetResizable(true);
+  formScrollArea_->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+  formScrollArea_->viewport()->setAutoFillBackground(false);
+  formContainer_->setAutoFillBackground(false);
+  formScrollArea_->setWidget(formContainer_);
+  rootLayout->addWidget(formScrollArea_, 1);
+
   auto* assetSectionLabel = helpers::makeSectionHeading("Asset Details", this);
-  rootLayout->addWidget(assetSectionLabel);
+  formLayout->addWidget(assetSectionLabel);
 
   auto* callsignLabel = makeFieldLabel("Asset Callsign", this);
   callsignEdit_ = new QLineEdit(this);
@@ -287,21 +312,20 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   videoStreamUrlEdit_->setMinimumHeight(32);
   videoStreamUrlEdit_->setClearButtonEnabled(true);
 
-  rootLayout->addLayout(assetLayout);
-  rootLayout->addSpacing(8);
-  rootLayout->addWidget(connectionSectionLabel);
-  rootLayout->addWidget(connectionModeLabel);
-  rootLayout->addWidget(connectionModeCombo_);
-  rootLayout->addWidget(managedConnectionWidget_);
-  rootLayout->addWidget(existingConnectionWidget_);
-  rootLayout->addWidget(managedAvailabilityLabel_);
-  rootLayout->addSpacing(8);
-  rootLayout->addWidget(videoSectionLabel);
-  rootLayout->addWidget(videoHelpLabel);
-  rootLayout->addWidget(videoStreamUrlLabel);
-  rootLayout->addWidget(videoStreamUrlEdit_);
-  rootLayout->addSpacing(8);
-  rootLayout->addStretch();
+  formLayout->addLayout(assetLayout);
+  formLayout->addSpacing(8);
+  formLayout->addWidget(connectionSectionLabel);
+  formLayout->addWidget(connectionModeLabel);
+  formLayout->addWidget(connectionModeCombo_);
+  formLayout->addWidget(managedConnectionWidget_);
+  formLayout->addWidget(existingConnectionWidget_);
+  formLayout->addWidget(managedAvailabilityLabel_);
+  formLayout->addSpacing(8);
+  formLayout->addWidget(videoSectionLabel);
+  formLayout->addWidget(videoHelpLabel);
+  formLayout->addWidget(videoStreamUrlLabel);
+  formLayout->addWidget(videoStreamUrlEdit_);
+  formLayout->addStretch();
 
   auto* buttonBox = new QDialogButtonBox(QDialogButtonBox::Cancel | QDialogButtonBox::Ok, this);
   buttonBox->setObjectName("addAssetButtonBox");
@@ -318,10 +342,12 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
     refreshManagedPlatforms();
     updateConnectionModeUi();
     updateAcceptButtonState();
+    fitToAvailableScreen();
   });
   connect(connectionModeCombo_, &QComboBox::currentIndexChanged, this, [this]() {
     updateConnectionModeUi();
     updateAcceptButtonState();
+    fitToAvailableScreen();
   });
   connect(platformCombo_, &QComboBox::currentIndexChanged, this,
           &AddAssetDialog::updateAcceptButtonState);
@@ -362,13 +388,46 @@ AddAssetDialog::AddAssetDialog(application::vehicle::VehicleCommandApi* vehicleC
   buttonRow->addWidget(buttonBox);
   rootLayout->addLayout(buttonRow);
 
-  const QSize dialogSize = sizeHint().expandedTo(QSize(640, 0));
-  setMinimumSize(dialogSize);
-  resize(dialogSize);
-
   refreshManagedPlatforms();
   updateConnectionModeUi();
   updateAcceptButtonState();
+  fitToAvailableScreen();
+}
+
+QSize AddAssetDialog::fittedDialogSize(const QSize& preferredSize, const QSize& availableSize) {
+  if (!availableSize.isValid() || availableSize.isEmpty()) {
+    return preferredSize;
+  }
+  return preferredSize.boundedTo(availableSize - kWindowFrameAllowance).expandedTo(QSize(1, 1));
+}
+
+void AddAssetDialog::fitToAvailableScreen() {
+  if (formScrollArea_ == nullptr || formContainer_ == nullptr || layout() == nullptr) {
+    return;
+  }
+  layout()->activate();
+  // A scroll area's own size hint is capped, so size the dialog from the form it contains.
+  const int chromeHeight = layout()->sizeHint().height() - formScrollArea_->sizeHint().height();
+  const QSize preferredSize(qMax(kPreferredDialogWidth, layout()->sizeHint().width()),
+                            chromeHeight + formContainer_->sizeHint().height() +
+                                (2 * formScrollArea_->frameWidth()));
+
+  const QWidget* anchor = parentWidget() != nullptr ? parentWidget()->window() : this;
+  const QScreen* targetScreen = anchor->screen();
+  const QRect available = targetScreen != nullptr ? targetScreen->availableGeometry() : QRect();
+  const QSize fittedSize = fittedDialogSize(preferredSize, available.size());
+
+  setMinimumSize(QSize(kMinimumDialogWidth, kMinimumDialogHeight).boundedTo(fittedSize));
+  resize(fittedSize);
+
+  if (isVisible() && available.isValid()) {
+    // Growing after a mode change must not push the buttons below the screen edge.
+    QRect frame = frameGeometry();
+    const int overflow = frame.bottom() - available.bottom();
+    if (overflow > 0) {
+      move(x(), qMax(available.top(), y() - overflow));
+    }
+  }
 }
 
 bool AddAssetDialog::usesManagedPlatform() const {
