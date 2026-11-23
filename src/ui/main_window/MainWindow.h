@@ -129,6 +129,11 @@ private:
   void armMapSelection(PendingMapSelection selection);
   void clearPendingMapSelection(bool restoreMissionPlotMode = true);
   void syncMapInteractionState();
+  // Mission draft overlay and mission queue, in that order.
+  void refreshMissionViews();
+  // Everything that shows per-asset state: the mission views, then the telemetry panel. Call it
+  // after the selected asset, a connection or an asset's uploaded mission changes.
+  void refreshAssetStateViews();
   void refreshMissionDraftOverlay();
   void refreshMissionQueuePanel();
   void refreshTelemetryPanel();

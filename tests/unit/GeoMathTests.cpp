@@ -15,6 +15,9 @@ private slots:
   void outOfRangeLongitudeWraps();
   void largeMultiplesWrap();
   void nonFiniteIsLeftAlone();
+  void coordinatesInsideRangesAreValid();
+  void coordinatesOutsideRangesAreInvalid();
+  void nonFiniteCoordinatesAreInvalid();
 };
 
 void GeoMathTests::inRangeValuesAreUnchanged() {
@@ -43,6 +46,29 @@ void GeoMathTests::nonFiniteIsLeftAlone() {
       std::isnan(navigation::normalizedLongitudeDegrees(std::numeric_limits<double>::quiet_NaN())));
   QVERIFY(
       std::isinf(navigation::normalizedLongitudeDegrees(std::numeric_limits<double>::infinity())));
+}
+
+void GeoMathTests::coordinatesInsideRangesAreValid() {
+  QVERIFY(navigation::isValidGeoCoordinate(0.0, 0.0));
+  QVERIFY(navigation::isValidGeoCoordinate(12.9716, 77.5946));
+  QVERIFY(navigation::isValidGeoCoordinate(90.0, 180.0));
+  QVERIFY(navigation::isValidGeoCoordinate(-90.0, -180.0));
+}
+
+void GeoMathTests::coordinatesOutsideRangesAreInvalid() {
+  QVERIFY(!navigation::isValidGeoCoordinate(90.0001, 0.0));
+  QVERIFY(!navigation::isValidGeoCoordinate(-90.0001, 0.0));
+  QVERIFY(!navigation::isValidGeoCoordinate(0.0, 180.0001));
+  QVERIFY(!navigation::isValidGeoCoordinate(0.0, -180.0001));
+}
+
+void GeoMathTests::nonFiniteCoordinatesAreInvalid() {
+  constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
+  constexpr double kInfinity = std::numeric_limits<double>::infinity();
+  QVERIFY(!navigation::isValidGeoCoordinate(kNaN, 0.0));
+  QVERIFY(!navigation::isValidGeoCoordinate(0.0, kNaN));
+  QVERIFY(!navigation::isValidGeoCoordinate(kInfinity, 0.0));
+  QVERIFY(!navigation::isValidGeoCoordinate(0.0, -kInfinity));
 }
 
 QTEST_MAIN(GeoMathTests)
