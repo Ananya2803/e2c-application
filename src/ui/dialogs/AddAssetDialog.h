@@ -5,11 +5,13 @@
 
 #include <QDialog>
 #include <QSet>
+#include <QSize>
 
 class QComboBox;
 class QLabel;
 class QLineEdit;
 class QPushButton;
+class QScrollArea;
 class QSpinBox;
 
 namespace e2c::application::vehicle {
@@ -37,6 +39,14 @@ public:
   void setUnavailableMavlinkPorts(const QSet<int>& ports);
   void setUnavailableSysIds(const QSet<int>& sysIds);
 
+  /**
+   * @brief Clamps the dialog's preferred size so the whole window fits on a screen.
+   * @param preferredSize Size the dialog needs to show its form without scrolling.
+   * @param availableSize Usable size of the target screen; an empty size disables clamping.
+   * @return Size to give the dialog, leaving room for the window frame.
+   */
+  static QSize fittedDialogSize(const QSize& preferredSize, const QSize& availableSize);
+
 protected:
   void accept() override;
 
@@ -44,6 +54,7 @@ private:
   void refreshManagedPlatforms();
   void updateConnectionModeUi();
   void updateAcceptButtonState();
+  void fitToAvailableScreen();
 
   QLineEdit* callsignEdit_ = nullptr;
   QComboBox* assetTypeCombo_ = nullptr;
@@ -59,6 +70,8 @@ private:
   QLabel* managedAvailabilityLabel_ = nullptr;
   QWidget* managedConnectionWidget_ = nullptr;
   QWidget* existingConnectionWidget_ = nullptr;
+  QScrollArea* formScrollArea_ = nullptr;
+  QWidget* formContainer_ = nullptr;
   QComboBox* linkTypeCombo_ = nullptr;
   QString previousLinkType_;
   QLineEdit* targetIpEdit_ = nullptr;

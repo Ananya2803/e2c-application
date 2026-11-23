@@ -32,6 +32,8 @@
 #include <QSet>
 #include <QSignalSpy>
 #include <QScopeGuard>
+#include <QScrollArea>
+#include <QScrollBar>
 #include <QSpinBox>
 #include <QStackedWidget>
 #include <QStandardItemModel>
@@ -156,6 +158,7 @@ private slots:
   void addAssetDialogKeepsUserEditedPortWhenLinkTypeChanges();
   void addAssetDialogRejectsManagedServerForAssetTypeWithoutCommandBackend();
   void addAssetDialogAcceptsAssetTypesWithCommandBackend();
+  void addAssetDialogFitsScreensShorterThanItsForm();
   void createSwarmDialogEnforcesHomogeneousSelection();
   void controlPanelUpdatesCommandsByVehicleType();
   void controlPanelLocksIndividualCommandsForActiveSwarm();
@@ -904,6 +907,43 @@ void ShellWidgetTests::addAssetDialogAcceptsAssetTypesWithCommandBackend() {
     QVERIFY2(warning.isEmpty(), qPrintable(assetTypeId + ": " + warning));
     QCOMPARE(dialog.result(), int(QDialog::Accepted));
   }
+}
+
+void ShellWidgetTests::addAssetDialogFitsScreensShorterThanItsForm() {
+  using e2c::application::platform::PlatformDefinition;
+  using e2c::ui::dialogs::AddAssetDialog;
+
+  // A 1280x752 work area (a 2560x1600 laptop panel at 200 % scaling) is shorter than the form.
+  const QSize preferred(640, 900);
+  const QSize fitted = AddAssetDialog::fittedDialogSize(preferred, QSize(1280, 752));
+  QVERIFY(fitted.height() < 752);
+  QCOMPARE(fitted.width(), preferred.width());
+  QCOMPARE(AddAssetDialog::fittedDialogSize(preferred, QSize(2560, 1440)), preferred);
+  QCOMPARE(AddAssetDialog::fittedDialogSize(preferred, QSize()), preferred);
+
+  const QVector<PlatformDefinition> platforms{{"ardupilot-uav", "ArduPilot UAV", "uav", "ardupilot",
+                                               "platforms/ardupilot", "image-a", 50051, 14550, true,
+                                               true}};
+  AddAssetDialog dialog(nullptr, nullptr, platforms);
+  auto* scrollArea = dialog.findChild<QScrollArea*>("addAssetFormScrollArea");
+  auto* buttonBox = dialog.findChild<QDialogButtonBox*>("addAssetButtonBox");
+  auto* videoEdit = dialog.findChild<QLineEdit*>("videoStreamUrlEdit");
+  QVERIFY(scrollArea != nullptr);
+  QVERIFY(buttonBox != nullptr);
+  QVERIFY(videoEdit != nullptr);
+  QVERIFY(scrollArea->isAncestorOf(videoEdit));
+  QVERIFY(!scrollArea->isAncestorOf(buttonBox));
+
+  // The dialog must be able to shrink well below its form, keeping the buttons on screen and
+  // the rest of the form reachable by scrolling.
+  QVERIFY(dialog.minimumHeight() <= 400);
+  dialog.show();
+  dialog.resize(dialog.width(), 400);
+  QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+  QTRY_COMPARE(dialog.height(), 400);
+  const QRect buttonRect(buttonBox->mapTo(&dialog, QPoint(0, 0)), buttonBox->size());
+  QVERIFY(dialog.rect().contains(buttonRect));
+  QVERIFY(scrollArea->verticalScrollBar()->maximum() > 0);
 }
 
 void ShellWidgetTests::createSwarmDialogEnforcesHomogeneousSelection() {
