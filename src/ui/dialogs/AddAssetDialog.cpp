@@ -527,7 +527,8 @@ void AddAssetDialog::updateConnectionModeUi() {
     }
   }
   if (connectButton_ != nullptr) {
-    connectButton_->setText(managed ? "Start & Connect" : "Connect");
+    // "&&" is a literal ampersand; a single "&" would turn the next character into a mnemonic.
+    connectButton_->setText(managed ? "Start && Connect" : "Connect");
   }
 }
 

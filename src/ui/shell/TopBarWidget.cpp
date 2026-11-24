@@ -3,6 +3,7 @@
 #include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 
+#include <QAction>
 #include <QHBoxLayout>
 #include <QLabel>
 #include <QTabBar>
@@ -28,6 +29,9 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   layout->setSpacing(theme::kTopBarSpacing);
 
   auto* title = new QLabel("E2C", this);
+  title->setObjectName("topBarTitle");
+  auto* subtitle = new QLabel("GROUND CONTROL", this);
+  subtitle->setObjectName("topBarSubtitle");
 
   views_ = new QTabBar(this);
   views_->setObjectName("topBarViews");
@@ -37,12 +41,17 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   addViewTab(views_, "Replay View", QString::fromLatin1(view_ids::kReplayView));
   views_->setExpanding(false);
   views_->setDrawBase(false);
+  // Four short workspace names always fit; never hide one behind scroll arrows.
+  views_->setUsesScrollButtons(false);
+  views_->setElideMode(Qt::ElideNone);
   views_->setCurrentIndex(0);
   connect(views_, &QTabBar::currentChanged, this,
           [this](int index) { emit currentViewChanged(views_->tabData(index).toString()); });
 
   linkStatusLabel_ = new QLabel("Link: disconnected", this);
+  linkStatusLabel_->setObjectName("topBarLinkStatus");
   clockLabel_ = new QLabel(this);
+  clockLabel_->setObjectName("topBarClock");
 
   micButton_ = new QToolButton(this);
   micButton_->setObjectName("voiceMicButton");
@@ -53,6 +62,7 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   connect(micButton_, &QToolButton::released, this, &TopBarWidget::micReleased);
 
   layout->addWidget(title);
+  layout->addWidget(subtitle);
   layout->addWidget(views_);
   layout->addStretch();
   layout->addWidget(micButton_);
@@ -112,6 +122,23 @@ void TopBarWidget::setVoiceState(application::voice::VoiceSessionState state) {
 void TopBarWidget::setVoiceHotkeyName(const QString& hotkeyName) {
   voiceHotkeyName_ = hotkeyName;
   updateMicTooltip();
+}
+
+void TopBarWidget::setVoicePanelAction(QAction* action) {
+  if (action == nullptr || voicePanelButton_ != nullptr) {
+    return;
+  }
+
+  voicePanelButton_ = new QToolButton(this);
+  voicePanelButton_->setObjectName("voicePanelButton");
+  voicePanelButton_->setDefaultAction(action);
+  voicePanelButton_->setToolButtonStyle(Qt::ToolButtonTextOnly);
+  voicePanelButton_->setToolTip("Show or hide the voice assistant");
+
+  // Sit just before the mic button so both voice controls stay together.
+  if (auto* row = qobject_cast<QHBoxLayout*>(layout()); row != nullptr) {
+    row->insertWidget(row->indexOf(micButton_), voicePanelButton_);
+  }
 }
 
 void TopBarWidget::updateMicTooltip() {

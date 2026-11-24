@@ -9,6 +9,7 @@
 #include <QDir>
 #include <QDockWidget>
 #include <QStackedWidget>
+#include <QToolButton>
 #include <QtTest/QtTest>
 
 #include <utility>
@@ -97,6 +98,7 @@ private slots:
   void mainWindowLaysOutWithoutOverlapOnSmallScreen();
   void mainWindowKeepsDefaultPanelWidthsOnLargeScreen();
   void sidebarsShrinkAndScrollInsteadOfFixedSizes();
+  void voicePanelToggleOpensAndClosesDock();
 };
 
 void MainWindowLayoutTests::init() {
@@ -135,6 +137,10 @@ void MainWindowLayoutTests::mainWindowMinimumSizeFitsSmallScreen() {
 
   const auto parts = findParts(window);
   QVERIFY(parts.voiceDock != nullptr);
+  // The voice dock starts closed; the window must still fit a small screen once it is opened.
+  QVERIFY(!parts.voiceDock->isVisible());
+  parts.voiceDock->show();
+  QCoreApplication::processEvents();
   QVERIFY(parts.voiceDock->isVisible());
 
   const QSize hint = window.minimumSizeHint();
@@ -155,6 +161,10 @@ void MainWindowLayoutTests::mainWindowLaysOutWithoutOverlapOnSmallScreen() {
   QVERIFY(parts.mapWorkspace != nullptr);
   QVERIFY(parts.mapSidebar != nullptr);
   QVERIFY(parts.voiceDock != nullptr);
+  QVERIFY(!parts.voiceDock->isVisible());
+  // Check the layout with the voice dock open, its widest arrangement.
+  parts.voiceDock->show();
+  QCoreApplication::processEvents();
   QVERIFY(parts.voiceDock->isVisible());
 
   const std::vector<std::pair<QString, QWidget*>> panels = {
@@ -219,6 +229,28 @@ void MainWindowLayoutTests::sidebarsShrinkAndScrollInsteadOfFixedSizes() {
   QVERIFY(missionSidebar.maximumWidth() > 360);
   QVERIFY2(missionSidebar.minimumSizeHint().height() < 400,
            qPrintable(describe(missionSidebar.minimumSizeHint())));
+}
+
+void MainWindowLayoutTests::voicePanelToggleOpensAndClosesDock() {
+  e2c::ui::main_window::MainWindow window;
+  QVERIFY(showNormalAt(window, QSize(1600, 920)));
+
+  const auto parts = findParts(window);
+  auto* toggle = window.findChild<QToolButton*>("voicePanelButton");
+  QVERIFY(parts.voiceDock != nullptr);
+  QVERIFY(toggle != nullptr);
+  QVERIFY(!parts.voiceDock->isVisible());
+  QVERIFY(!toggle->isChecked());
+
+  toggle->click();
+  QCoreApplication::processEvents();
+  QVERIFY(parts.voiceDock->isVisible());
+  QVERIFY(toggle->isChecked());
+
+  toggle->click();
+  QCoreApplication::processEvents();
+  QVERIFY(!parts.voiceDock->isVisible());
+  QVERIFY(!toggle->isChecked());
 }
 
 int main(int argc, char* argv[]) {

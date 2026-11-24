@@ -16,11 +16,12 @@
 
       body {
         background: #0b1720;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
       }
 
       .leaflet-container {
         background: #0b1720;
-        font-family: sans-serif;
+        font-family: inherit;
       }
 
       .leaflet-container.is-plotting {
@@ -55,6 +56,16 @@
         font-size: 15px;
         font-weight: 600;
         line-height: 1;
+        color: #e6edf3;
+        background: rgba(22, 27, 34, 0.9);
+        border: 1px solid #3d444d;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+        cursor: pointer;
+      }
+
+      .map-controls button:hover:not(:disabled) {
+        background: rgba(33, 38, 45, 0.95);
+        border-color: #6e7681;
       }
 
       .map-controls button[data-icon="target"],
@@ -78,12 +89,13 @@
         left: 8px;
         bottom: 8px;
         z-index: 1000;
-        padding: 8px 12px;
-        border: 1px solid rgba(15, 23, 42, 0.2);
+        padding: 7px 11px;
+        border: 1px solid #3d444d;
         border-radius: 8px;
-        background: rgba(255, 255, 255, 0.9);
-        color: #0f172a;
-        font-size: 13px;
+        background: rgba(22, 27, 34, 0.9);
+        color: #e6edf3;
+        font-family: "Cascadia Mono", Consolas, Menlo, monospace;
+        font-size: 12px;
         font-weight: 600;
         line-height: 1;
         letter-spacing: 0.02em;
@@ -227,12 +239,19 @@
       // roads) on top of the imagery for the "imagery hybrid" look. These stay
       // in Leaflet's tile pane, so they render above the imagery but below the
       // asset, route, and mission markers.
-      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 19
-      }).addTo(map);
-      L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
-        maxZoom: 19
-      }).addTo(map);
+      //
+      // Place-name and boundary labels are disabled for now: they cluttered the
+      // operating picture. Uncomment these three lines to bring them back.
+      // L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Boundaries_and_Places/MapServer/tile/{z}/{y}/{x}', {
+      //   maxZoom: 19
+      // }).addTo(map);
+      //
+      // Road lines, road names, highway shields, station labels and one-way
+      // arrows are disabled for now: they cluttered the operating picture.
+      // Uncomment these three lines to bring them back.
+      // L.tileLayer('https://services.arcgisonline.com/ArcGIS/rest/services/Reference/World_Transportation/MapServer/tile/{z}/{y}/{x}', {
+      //   maxZoom: 19
+      // }).addTo(map);
 
       const assetMarkerIcon = L.divIcon({
         className: '',

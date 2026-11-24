@@ -39,6 +39,10 @@ ThemeTokens themeTokens(ThemeId theme, const QPalette& nativePalette);
 // overlays), plus surface rules such as tooltips when `styleSurfaces` (Dark and Day; System
 // leaves surfaces native). Dark and Day also colour surfaces through buildPalette().
 QString buildStyleSheet(const ThemeTokens& tokens, bool styleSurfaces);
+// Cards, tabs, buttons, inputs, lists and scroll bars for Dark and Day: resources/theme/
+// structure.qss with every colour role filled from `tokens`. Part of buildStyleSheet() whenever
+// `styleSurfaces` is set.
+QString structureStyleSheet(const ThemeTokens& tokens);
 QPalette buildPalette(const ThemeTokens& tokens);
 
 ThemeId loadThemePreference(const QSettings& settings);

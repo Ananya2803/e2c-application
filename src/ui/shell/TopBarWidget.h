@@ -5,6 +5,7 @@
 #include <QString>
 #include <QWidget>
 
+class QAction;
 class QLabel;
 class QTabBar;
 class QToolButton;
@@ -28,6 +29,9 @@ public:
   void setLinkStatus(const QString& statusText);
   void setVoiceState(application::voice::VoiceSessionState state);
   void setVoiceHotkeyName(const QString& hotkeyName);
+  // Adds a checkable button beside the mic that triggers `action` (e.g. a dock's
+  // toggleViewAction), so a panel hidden at startup can be opened without speaking.
+  void setVoicePanelAction(QAction* action);
 
 signals:
   void currentViewChanged(const QString& workspaceId);
@@ -43,6 +47,7 @@ private:
   QLabel* clockLabel_ = nullptr;
   QTabBar* views_ = nullptr;
   QToolButton* micButton_ = nullptr;
+  QToolButton* voicePanelButton_ = nullptr;
   QString voiceHotkeyName_;
 };
 

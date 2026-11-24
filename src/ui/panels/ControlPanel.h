@@ -39,6 +39,7 @@ private:
   QLabel* selectedVehicleTypeLabel_ = nullptr;
   QLabel* commandLockLabel_ = nullptr;
   QLabel* missionQueuePlaceholderLabel_ = nullptr;
+  QLabel* tacticalEmptyHint_ = nullptr;
   QComboBox* modeSelector_ = nullptr;
   QListWidget* missionQueueList_ = nullptr;
   widgets::ActionButtonGroup* masterArmActions_ = nullptr;

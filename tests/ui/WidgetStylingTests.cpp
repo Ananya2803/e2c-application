@@ -1,4 +1,5 @@
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/panels/ControlPanel.h"
 #include "ui/theme/Theme.h"
 #include "ui/theme/ThemeTokens.h"
 
@@ -6,6 +7,7 @@
 #include <QDialog>
 #include <QFont>
 #include <QLabel>
+#include <QRegularExpression>
 #include <QSettings>
 #include <QTemporaryDir>
 #include <QtTest>
@@ -29,6 +31,10 @@ private slots:
   void systemThemeRestoresNativeLook();
   void toneDrivesTokenColour();
   void styleSheetKeepsFilledStatesReadable();
+  void darkAndDayCarryStructureFromTheirOwnTokens();
+  void systemThemeLeavesStructureNative();
+  void themedFontIsHeavierAndSystemRestoresIt();
+  void controlPanelHintsShowWithoutAnAsset();
 };
 
 namespace {
@@ -229,6 +235,50 @@ void WidgetStylingTests::styleSheetKeepsFilledStatesReadable() {
 
   // System leaves surfaces such as tooltips to the platform.
   QVERIFY(!e2c::ui::theme::buildStyleSheet(tokensFor(ThemeId::System), false).contains("QToolTip"));
+}
+
+void WidgetStylingTests::darkAndDayCarryStructureFromTheirOwnTokens() {
+  const QRegularExpression unresolvedRole("@[a-z]");
+  for (const ThemeId theme : {ThemeId::Dark, ThemeId::Day}) {
+    const ThemeTokens tokens = tokensFor(theme);
+    const QString sheet = e2c::ui::theme::buildStyleSheet(tokens, true);
+    QVERIFY(sheet.contains("QPushButton#addAssetButton"));
+    QVERIFY(sheet.contains("QTabBar#topBarViews::tab"));
+    QVERIFY(sheet.contains(tokens.accent.name()));
+    const auto match = unresolvedRole.match(sheet);
+    QVERIFY2(!match.hasMatch(), qPrintable(sheet.mid(match.capturedStart(), 32)));
+  }
+  // Each theme's structure is built from its own tokens only.
+  QVERIFY(!e2c::ui::theme::structureStyleSheet(tokensFor(ThemeId::Day))
+               .contains(e2c::ui::theme::darkThemeTokens().accent.name()));
+}
+
+void WidgetStylingTests::systemThemeLeavesStructureNative() {
+  const QString sheet = e2c::ui::theme::buildStyleSheet(tokensFor(ThemeId::System), false);
+  QVERIFY(!sheet.contains("QPushButton#addAssetButton"));
+  QVERIFY(!sheet.contains("QGroupBox"));
+}
+
+void WidgetStylingTests::themedFontIsHeavierAndSystemRestoresIt() {
+  e2c::ui::theme::applyTheme(ThemeId::System);
+  const QFont nativeFont = QApplication::font();
+
+  e2c::ui::theme::applyTheme(ThemeId::Dark);
+  QCOMPARE(QApplication::font().weight(), QFont::DemiBold);
+
+  e2c::ui::theme::applyTheme(ThemeId::System);
+  QCOMPARE(QApplication::font().weight(), nativeFont.weight());
+}
+
+void WidgetStylingTests::controlPanelHintsShowWithoutAnAsset() {
+  e2c::ui::panels::ControlPanel panel;
+  auto* hint = panel.findChild<QLabel*>("controlPanelEmptyHint");
+  QVERIFY(hint != nullptr);
+  QVERIFY(!hint->isHidden());
+  QCOMPARE(hint->text(), QString("Select an asset to see its commands."));
+  auto* homeSummary = panel.findChild<QLabel*>("homePointSummaryLabel");
+  QVERIFY(homeSummary != nullptr);
+  QVERIFY(!homeSummary->text().contains("placeholder", Qt::CaseInsensitive));
 }
 
 QTEST_MAIN(WidgetStylingTests)

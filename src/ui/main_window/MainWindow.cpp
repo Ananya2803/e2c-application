@@ -405,6 +405,11 @@ void MainWindow::setupViewMenu() {
       theme::saveThemePreference(settings, themeId);
     });
   }
+
+  if (voiceDock_ != nullptr) {
+    viewMenu->addSeparator();
+    viewMenu->addAction(voiceDock_->toggleViewAction());
+  }
 }
 
 void MainWindow::showEvent(QShowEvent* event) {
@@ -555,6 +560,12 @@ void MainWindow::setupVoiceAssistant() {
   voiceDock_->setAllowedAreas(Qt::LeftDockWidgetArea | Qt::RightDockWidgetArea);
   voiceDock_->setWidget(voicePanel_);
   addDockWidget(Qt::RightDockWidgetArea, voiceDock_);
+  // Closed at startup so the map gets the room; push-to-talk opens it, and the top-bar toggle and
+  // View menu open it for typed commands.
+  voiceDock_->hide();
+  if (topBar_ != nullptr) {
+    topBar_->setVoicePanelAction(voiceDock_->toggleViewAction());
+  }
 
   connect(voicePanel_, &panels::VoiceAssistantPanel::textCommandSubmitted, voiceController_.get(),
           &VoiceCommandController::submitTextCommand);

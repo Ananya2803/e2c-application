@@ -107,6 +107,10 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   tacticalLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                      theme::kPanelContentPadding, theme::kPanelContentPadding);
   tacticalLayout->setSpacing(theme::kPanelContentSpacing);
+  tacticalEmptyHint_ = new QLabel(tacticalBox);
+  tacticalEmptyHint_->setObjectName("controlPanelEmptyHint");
+  tacticalEmptyHint_->setWordWrap(true);
+  tacticalLayout->addWidget(tacticalEmptyHint_);
   tacticalActions_ = new widgets::ActionButtonGroup({}, 2, tacticalBox);
   tacticalActions_->setObjectName("tacticalActions");
   tacticalLayout->addWidget(tacticalActions_);
@@ -118,7 +122,11 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   homePointLayout->setContentsMargins(theme::kPanelContentPadding, theme::kPanelContentPadding,
                                       theme::kPanelContentPadding, theme::kPanelContentPadding);
   homePointLayout->setSpacing(theme::kPanelContentSpacing);
-  homePointLayout->addWidget(new QLabel("Home coordinates placeholder", homePointBox));
+  auto* homePointSummary =
+      new QLabel("Set the return point from the vehicle's position or the map.", homePointBox);
+  homePointSummary->setObjectName("homePointSummaryLabel");
+  homePointSummary->setWordWrap(true);
+  homePointLayout->addWidget(homePointSummary);
 
   homePointActions_ = new widgets::ActionButtonGroup({}, 3, homePointBox);
   homePointActions_->setObjectName("homePointActions");
@@ -195,6 +203,12 @@ void ControlPanel::applyControlProfile(const models::AssetLink* asset) {
     tacticalActions_->setActions(makeActionSpecs(profile.tactical.actions),
                                  profile.tactical.columnCount);
     tacticalActions_->setEnabled(commandsAvailable && !profile.tactical.actions.empty());
+  }
+
+  if (tacticalEmptyHint_ != nullptr) {
+    tacticalEmptyHint_->setText(asset == nullptr ? "Select an asset to see its commands."
+                                                 : "No tactical commands for this vehicle type.");
+    tacticalEmptyHint_->setVisible(profile.tactical.actions.empty());
   }
 
   if (homePointActions_ != nullptr) {

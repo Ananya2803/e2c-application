@@ -1,0 +1,377 @@
+/*
+ * Structural styling for the Dark and Day themes: cards, tabs, buttons, inputs, lists and scroll
+ * bars. Colours are never written here: each word starting with an at-sign is replaced with a
+ * colour derived from the active theme's tokens (see structureStyleSheet in ui/theme/Theme.cpp),
+ * so both themes share one structure. The System theme does not load this file.
+ *
+ * Presentation only: nothing here may hide, disable or reorder a control.
+ * Spacing follows a 4 px grid; corner radius is 6 px for controls and 8 px for cards.
+ */
+
+/* ---------- Cards --------------------------------------------------------------------- */
+
+QGroupBox {
+  background: @surface;
+  border: 1px solid @border-subtle;
+  border-radius: 8px;
+}
+
+/* Only these panels give their group boxes a title; elsewhere a box is a plain card with a
+   separate heading above it, so no room is reserved for a title. */
+e2c--ui--panels--MissionSidebar QGroupBox,
+e2c--ui--panels--SwarmPanel QGroupBox {
+  margin-top: 22px;
+  padding-top: 6px;
+}
+
+QGroupBox::title {
+  subcontrol-origin: margin;
+  subcontrol-position: top left;
+  left: 2px;
+  padding: 0 0 6px 0;
+  color: @text-secondary;
+  font-weight: 600;
+}
+
+QScrollArea,
+QScrollArea > QWidget > QWidget {
+  background: transparent;
+  border: none;
+}
+
+/* ---------- Buttons ------------------------------------------------------------------- */
+
+QPushButton {
+  background: @raised;
+  color: @text;
+  border: 1px solid @border;
+  border-radius: 6px;
+  padding: 6px 14px;
+  min-height: 20px;
+  font-weight: 600;
+}
+
+QPushButton:hover {
+  background: @raised-hover;
+  border-color: @border-hover;
+}
+
+QPushButton:pressed {
+  background: @background;
+}
+
+QPushButton:focus {
+  border-color: @accent;
+}
+
+QPushButton:disabled {
+  background: @surface;
+  color: @text-disabled;
+  border-color: @border-subtle;
+}
+
+/* Primary: the one action a view is for. */
+QPushButton#addAssetButton,
+QPushButton#createMissionButton {
+  background: @accent;
+  color: @on-accent;
+  border-color: @accent;
+}
+
+QPushButton#addAssetButton:hover,
+QPushButton#createMissionButton:hover {
+  background: @accent-hover;
+  border-color: @accent-hover;
+}
+
+QPushButton#addAssetButton:pressed,
+QPushButton#createMissionButton:pressed {
+  background: @accent-pressed;
+}
+
+/* Caution: arming hands the vehicle live power. */
+QPushButton#armSystemButton {
+  background: @caution-soft;
+  color: @caution;
+  border-color: @caution-border;
+}
+
+QPushButton#armSystemButton:hover {
+  background: @caution-hover;
+  border-color: @caution;
+}
+
+/* Destructive or abort actions. */
+QPushButton#removeAssetButton,
+QPushButton#abortDiveButton {
+  background: @critical-soft;
+  color: @critical;
+  border-color: @critical-border;
+}
+
+QPushButton#removeAssetButton:hover,
+QPushButton#abortDiveButton:hover {
+  background: @critical-hover;
+  border-color: @critical;
+}
+
+QPushButton#addAssetButton:disabled,
+QPushButton#createMissionButton:disabled,
+QPushButton#armSystemButton:disabled,
+QPushButton#removeAssetButton:disabled,
+QPushButton#abortDiveButton:disabled {
+  background: @surface;
+  color: @text-disabled;
+  border-color: @border-subtle;
+}
+
+QToolButton {
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 4px;
+}
+
+QToolButton:hover {
+  background: @raised-hover;
+}
+
+QToolButton:checked {
+  background: @accent-soft;
+  border-color: @accent;
+}
+
+QToolButton#voicePanelButton {
+  border-color: @border;
+  padding: 3px 10px;
+  font-weight: 600;
+}
+
+/* ---------- Inputs -------------------------------------------------------------------- */
+
+/* Spin boxes are left to Fusion and the palette: restyling their frame in a stylesheet makes Qt
+   drop the native step arrows. */
+QLineEdit,
+QComboBox,
+QPlainTextEdit,
+QTextEdit {
+  background: @background;
+  color: @text;
+  border: 1px solid @border;
+  border-radius: 6px;
+  padding: 5px 8px;
+  selection-background-color: @accent;
+  selection-color: @on-accent;
+}
+
+QLineEdit:focus,
+QComboBox:focus,
+QPlainTextEdit:focus,
+QTextEdit:focus {
+  border-color: @accent;
+}
+
+QLineEdit:disabled,
+QComboBox:disabled {
+  background: @surface;
+  color: @text-disabled;
+  border-color: @border-subtle;
+}
+
+QComboBox QAbstractItemView {
+  background: @raised;
+  color: @text;
+  border: 1px solid @border;
+  selection-background-color: @accent-soft;
+  selection-color: @text;
+  outline: 0;
+}
+
+QCheckBox {
+  spacing: 8px;
+}
+
+/* ---------- Lists --------------------------------------------------------------------- */
+
+QListWidget,
+QListView,
+QTreeView,
+QTableView {
+  background: @background;
+  color: @text;
+  border: 1px solid @border-subtle;
+  border-radius: 6px;
+  padding: 4px;
+  outline: 0;
+}
+
+QListWidget::item,
+QListView::item {
+  padding: 7px 8px;
+  border-radius: 4px;
+}
+
+QListWidget::item:hover,
+QListView::item:hover {
+  background: @surface;
+}
+
+QListWidget::item:selected,
+QListView::item:selected {
+  background: @accent-soft;
+  color: @text;
+}
+
+/* ---------- Tabs ---------------------------------------------------------------------- */
+
+QTabWidget::pane {
+  border: none;
+  border-top: 1px solid @border-subtle;
+}
+
+/* Same weight in every state, so a tab never changes width when it is selected. */
+QTabBar::tab {
+  background: transparent;
+  color: @text-secondary;
+  border: none;
+  border-bottom: 2px solid transparent;
+  padding: 7px 12px;
+  margin-right: 2px;
+  font-weight: 600;
+}
+
+QTabBar::tab:hover {
+  color: @text;
+}
+
+QTabBar::tab:selected {
+  color: @text;
+  border-bottom-color: @accent;
+}
+
+QTabBar::tab:disabled {
+  color: @text-disabled;
+}
+
+/* Top-level workspaces: a segmented control rather than underlined tabs. No margin here: QTabBar
+   leaves tab margins out of its size hint, which clips the last tab. */
+QTabBar#topBarViews::tab {
+  border: 1px solid transparent;
+  border-radius: 6px;
+  padding: 6px 14px;
+  margin-right: 0;
+}
+
+QTabBar#topBarViews::tab:selected {
+  background: @raised;
+  border-color: @border;
+}
+
+/* Roster filters: small chips. */
+QTabBar#assetFilterTabs::tab {
+  border: 1px solid @border-subtle;
+  border-radius: 12px;
+  padding: 3px 12px;
+  margin-right: 6px;
+}
+
+QTabBar#assetFilterTabs::tab:selected {
+  background: @accent-soft;
+  border-color: @accent;
+}
+
+/* ---------- Shell --------------------------------------------------------------------- */
+
+QLabel#topBarTitle {
+  color: @text;
+  font-size: 16px;
+  font-weight: 700;
+  letter-spacing: 2px;
+  padding-left: 4px;
+}
+
+QLabel#topBarSubtitle {
+  color: @text-secondary;
+  font-size: 11px;
+  letter-spacing: 1px;
+  padding-right: 8px;
+}
+
+QLabel#topBarLinkStatus {
+  background: @raised;
+  color: @text;
+  border: 1px solid @border;
+  border-radius: 11px;
+  padding: 2px 10px;
+  font-weight: 600;
+}
+
+QLabel#topBarClock {
+  color: @text-secondary;
+  font-family: "Cascadia Mono", "Consolas", "Menlo", monospace;
+  padding: 0 4px;
+}
+
+QLabel#assetRosterEmptyStateLabel,
+QLabel#missionQueuePlaceholderLabel,
+QLabel#controlPanelEmptyHint,
+QLabel#homePointSummaryLabel {
+  color: @text-secondary;
+}
+
+QDockWidget::title {
+  background: @surface;
+  border-bottom: 1px solid @border-subtle;
+  padding: 6px 10px;
+}
+
+/* ---------- Menus and scroll bars ----------------------------------------------------- */
+
+QMenuBar::item:selected,
+QMenu::item:selected {
+  background: @accent-soft;
+}
+
+QMenu {
+  background: @raised;
+  border: 1px solid @border;
+  padding: 4px;
+}
+
+QMenu::item {
+  padding: 6px 20px;
+  border-radius: 4px;
+}
+
+QScrollBar:vertical {
+  background: transparent;
+  width: 10px;
+  margin: 2px;
+}
+
+QScrollBar:horizontal {
+  background: transparent;
+  height: 10px;
+  margin: 2px;
+}
+
+QScrollBar::handle {
+  background: @border;
+  border-radius: 3px;
+  min-height: 24px;
+  min-width: 24px;
+}
+
+QScrollBar::handle:hover {
+  background: @border-hover;
+}
+
+QScrollBar::add-line,
+QScrollBar::sub-line,
+QScrollBar::add-page,
+QScrollBar::sub-page {
+  background: none;
+  border: none;
+  width: 0;
+  height: 0;
+}
