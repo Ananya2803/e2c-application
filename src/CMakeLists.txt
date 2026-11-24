@@ -394,6 +394,7 @@ qt_add_resources(e2c_ui e2c_app_resources
     PREFIX "/"
     FILES
         resources/icons/app_icon.jpg
+        resources/map/map.html
 )
 
 target_include_directories(e2c_ui
