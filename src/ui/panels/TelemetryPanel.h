@@ -36,8 +36,8 @@ private:
 
   QLabel* speedValueLabel_ = nullptr;
   QLabel* altitudeValueLabel_ = nullptr;
-  QLabel* pitchValueLabel_ = nullptr;
-  QLabel* rollValueLabel_ = nullptr;
+  QLabel* headingMetricLabel_ = nullptr;
+  QLabel* batteryMetricLabel_ = nullptr;
   QLabel* latitudeValueLabel_ = nullptr;
   QLabel* longitudeValueLabel_ = nullptr;
   QLabel* absoluteAltitudeValueLabel_ = nullptr;

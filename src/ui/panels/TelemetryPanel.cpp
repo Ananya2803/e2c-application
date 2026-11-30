@@ -1,6 +1,8 @@
 #include "ui/panels/TelemetryPanel.h"
 
+#include "ui/helpers/AssetDisplay.h"
 #include "ui/helpers/WidgetStyling.h"
+#include "ui/theme/Theme.h"
 #include "ui/theme/UiTokens.h"
 #include "ui/widgets/AttitudeIndicator.h"
 #include "ui/widgets/VideoFeedSurface.h"
@@ -129,6 +131,15 @@ QString formatDecimal(double value, int decimals, const QString& suffix = QStrin
   return QString("%1%2").arg(value, 0, 'f', decimals).arg(suffix);
 }
 
+// Compass heading as three digits (047), the way flight displays show it.
+QString formatHeading(double headingDeg) {
+  if (!std::isfinite(headingDeg)) {
+    return "--";
+  }
+  const int whole = (static_cast<int>(std::lround(headingDeg)) % 360 + 360) % 360;
+  return QString("%1").arg(whole, 3, 10, QChar('0'));
+}
+
 QString formatInteger(int value) {
   return QString::number(value);
 }
@@ -172,10 +183,13 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
   metricGrid->setColumnStretch(0, 1);
   metricGrid->setColumnStretch(1, 1);
 
-  metricGrid->addWidget(makeMetricCard("SPEED", "--", "", &speedValueLabel_, content), 0, 0);
-  metricGrid->addWidget(makeMetricCard("ALT", "--", "m", &altitudeValueLabel_, content), 0, 1);
-  metricGrid->addWidget(makeMetricCard("PITCH", "--", "deg", &pitchValueLabel_, content), 1, 0);
-  metricGrid->addWidget(makeMetricCard("ROLL", "--", "deg", &rollValueLabel_, content), 1, 1);
+  // The four numbers an operator checks first; pitch and roll live on the flight display below.
+  metricGrid->addWidget(makeMetricCard("ALT", "--", "m", &altitudeValueLabel_, content), 0, 0);
+  metricGrid->addWidget(makeMetricCard("SPEED", "--", "m/s", &speedValueLabel_, content), 0, 1);
+  metricGrid->addWidget(makeMetricCard("HDG", "--", "\u00B0", &headingMetricLabel_, content), 1, 0);
+  metricGrid->addWidget(makeMetricCard("BATTERY", "--", "%", &batteryMetricLabel_, content), 1, 1);
+  headingMetricLabel_->setObjectName("telemetryHeadingMetric");
+  batteryMetricLabel_->setObjectName("telemetryBatteryMetric");
 
   auto* telemetryDetailsFrame = new QFrame(content);
   telemetryDetailsFrame->setFrameShape(QFrame::StyledPanel);
@@ -376,8 +390,9 @@ void TelemetryPanel::clearTelemetryLabels() {
 
   resetLabel(speedValueLabel_);
   resetLabel(altitudeValueLabel_);
-  resetLabel(pitchValueLabel_);
-  resetLabel(rollValueLabel_);
+  resetLabel(headingMetricLabel_);
+  resetLabel(batteryMetricLabel_);
+  theme::setTone(batteryMetricLabel_, theme::Tone::None);
   resetLabel(latitudeValueLabel_);
   resetLabel(longitudeValueLabel_);
   resetLabel(absoluteAltitudeValueLabel_);
@@ -431,20 +446,23 @@ void TelemetryPanel::setTelemetry(const application::vehicle::TelemetrySnapshot&
   refreshAttitudeIndicator(telemetry);
 
   if (speedValueLabel_ != nullptr && telemetry.groundSpeedMetersPerSecond.has_value()) {
-    speedValueLabel_->setText(formatDecimal(*telemetry.groundSpeedMetersPerSecond, 2));
+    speedValueLabel_->setText(formatDecimal(*telemetry.groundSpeedMetersPerSecond, 1));
   }
   if (altitudeValueLabel_ != nullptr) {
     if (telemetry.relativeAltitudeMeters.has_value()) {
-      altitudeValueLabel_->setText(formatDecimal(*telemetry.relativeAltitudeMeters, 2));
+      altitudeValueLabel_->setText(formatDecimal(*telemetry.relativeAltitudeMeters, 1));
     } else if (telemetry.absoluteAltitudeMeters.has_value()) {
-      altitudeValueLabel_->setText(formatDecimal(*telemetry.absoluteAltitudeMeters, 2));
+      altitudeValueLabel_->setText(formatDecimal(*telemetry.absoluteAltitudeMeters, 1));
     }
   }
-  if (pitchValueLabel_ != nullptr && telemetry.pitchDeg.has_value()) {
-    pitchValueLabel_->setText(formatDecimal(*telemetry.pitchDeg, 2));
+  if (headingMetricLabel_ != nullptr && telemetry.headingDeg.has_value()) {
+    headingMetricLabel_->setText(formatHeading(*telemetry.headingDeg));
   }
-  if (rollValueLabel_ != nullptr && telemetry.rollDeg.has_value()) {
-    rollValueLabel_->setText(formatDecimal(*telemetry.rollDeg, 2));
+  if (batteryMetricLabel_ != nullptr && telemetry.remainingPercent.has_value()) {
+    const double percent = *telemetry.remainingPercent;
+    batteryMetricLabel_->setText(formatDecimal(percent, 0));
+    theme::setTone(batteryMetricLabel_,
+                   std::isfinite(percent) ? helpers::batteryTone(percent) : theme::Tone::None);
   }
 
   if (latitudeValueLabel_ != nullptr && telemetry.latitudeDeg.has_value()) {

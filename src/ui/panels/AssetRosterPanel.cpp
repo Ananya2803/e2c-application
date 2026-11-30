@@ -4,6 +4,7 @@
 #include "ui/helpers/WidgetStyling.h"
 #include "ui/models/FleetListModel.h"
 #include "ui/theme/UiTokens.h"
+#include "ui/widgets/AssetCardDelegate.h"
 
 #include <QtGlobal>
 #include <QEvent>
@@ -62,6 +63,7 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   assetList_->setSelectionMode(QAbstractItemView::SingleSelection);
   assetList_->setEditTriggers(QAbstractItemView::NoEditTriggers);
   assetList_->setUniformItemSizes(true);
+  assetList_->setItemDelegate(new widgets::AssetCardDelegate(assetList_));
   assetList_->viewport()->installEventFilter(this);
   rosterLayout->addWidget(assetList_, 1);
 

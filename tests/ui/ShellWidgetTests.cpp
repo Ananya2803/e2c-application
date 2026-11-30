@@ -1466,8 +1466,8 @@ void ShellWidgetTests::telemetryPanelShowsTelemetryPlaceholders() {
 
   QVERIFY(texts.contains("SPEED"));
   QVERIFY(texts.contains("ALT"));
-  QVERIFY(texts.contains("PITCH"));
-  QVERIFY(texts.contains("ROLL"));
+  QVERIFY(texts.contains("HDG"));
+  QVERIFY(texts.contains("BATTERY"));
   QVERIFY(texts.contains("CAMERA FEED"));
   QVERIFY(texts.contains("PRIMARY FLIGHT DISPLAY"));
   QVERIFY(widget.findChild<QWidget*>("telemetryCameraPlaceholder") != nullptr);

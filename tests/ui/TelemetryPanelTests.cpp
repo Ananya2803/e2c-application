@@ -1,4 +1,5 @@
 #include "ui/panels/TelemetryPanel.h"
+#include "ui/theme/Theme.h"
 
 #include <QLabel>
 #include <QtTest/QtTest>
@@ -31,7 +32,37 @@ private slots:
   void clearsValuesWhenSelectedAssetChanges();
   void keepsValuesWhenSameAssetIsReselected();
   void clearsValuesWhenSelectedAssetIsCleared();
+  void headlineCardsShowHeadingAndBatteryAtAGlance();
 };
+
+void TelemetryPanelTests::headlineCardsShowHeadingAndBatteryAtAGlance() {
+  TelemetryPanel panel;
+  auto* battery = panel.findChild<QLabel*>("telemetryBatteryMetric");
+  QVERIFY(battery != nullptr);
+  const char* tone = e2c::ui::theme::kTonePropertyName;
+
+  TelemetrySnapshot snapshot;
+  snapshot.headingDeg = 7.4;
+  snapshot.remainingPercent = 81.0;
+  panel.setTelemetry(snapshot);
+  QCOMPARE(labelText(panel, "telemetryHeadingMetric"), QString("007"));
+  QCOMPARE(battery->text(), QString("81"));
+  QCOMPARE(battery->property(tone).toString(), QString("nominal"));
+
+  snapshot.headingDeg = 359.7; // rounds onto north, never "360"
+  snapshot.remainingPercent = 30.0;
+  panel.setTelemetry(snapshot);
+  QCOMPARE(labelText(panel, "telemetryHeadingMetric"), QString("000"));
+  QCOMPARE(battery->property(tone).toString(), QString("caution"));
+
+  snapshot.remainingPercent = 12.0;
+  panel.setTelemetry(snapshot);
+  QCOMPARE(battery->property(tone).toString(), QString("critical"));
+
+  panel.clearSelectedAsset();
+  QCOMPARE(labelText(panel, "telemetryHeadingMetric"), QString("--"));
+  QVERIFY(!battery->property(tone).isValid());
+}
 
 void TelemetryPanelTests::keepsLastKnownValueWhenFieldIsMissingFromNextSnapshot() {
   TelemetryPanel panel;

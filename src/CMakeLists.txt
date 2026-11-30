@@ -54,6 +54,7 @@ set(E2C_LIBRARY_SOURCES
     ui/theme/ThemeTokens.cpp
     ui/voice/VoicePttFilter.cpp
     ui/widgets/ActionButtonGroup.cpp
+    ui/widgets/AssetCardDelegate.cpp
     ui/widgets/AttitudeIndicator.cpp
     ui/widgets/MapWidget.cpp
     ui/widgets/VideoFeedSurface.cpp
@@ -122,6 +123,7 @@ set(E2C_LIBRARY_HEADERS
     ui/voice/MainWindowAssetDirectory.h
     ui/voice/VoicePttFilter.h
     ui/widgets/ActionButtonGroup.h
+    ui/widgets/AssetCardDelegate.h
     ui/widgets/AttitudeIndicator.h
     ui/widgets/MapLoadRetryPolicy.h
     ui/widgets/MapWidget.h

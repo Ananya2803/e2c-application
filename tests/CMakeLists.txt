@@ -24,6 +24,7 @@ set(E2C_TEST_SOURCES
     unit/VoiceControllerTests.cpp
     unit/VoiceToolRegistryTests.cpp
     unit/WhisperTranscriberSmokeTests.cpp
+    ui/AssetCardDelegateTests.cpp
     ui/AttitudeIndicatorTests.cpp
     ui/MainWindowLayoutTests.cpp
     ui/ShellWidgetTests.cpp
