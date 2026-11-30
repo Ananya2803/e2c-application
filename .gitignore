@@ -4,3 +4,6 @@ dist/
 .DS_Store
 compile_commands.json
 __pycache__/
+
+# Ground sensor feed files (acoustic.*, radar.*, rf.*); kept out of git.
+sensor-feeds/

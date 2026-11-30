@@ -194,9 +194,14 @@ void ShellWidgetTests::topBarShowsViewsAndClock() {
 
   auto* tabBar = widget.findChild<QTabBar*>();
   QVERIFY(tabBar != nullptr);
+#ifdef E2C_ENABLE_SENSOR_VIEW
+  QCOMPARE(tabBar->count(), 5);
+  QCOMPARE(tabBar->tabText(2), QString("Sensor View"));
+#else
   QCOMPARE(tabBar->count(), 4);
+#endif
   QCOMPARE(tabBar->tabText(0), QString("Fly View"));
-  QCOMPARE(tabBar->tabText(3), QString("Replay View"));
+  QCOMPARE(tabBar->tabText(tabBar->count() - 1), QString("Replay View"));
 
   const QRegularExpression clockPattern("^\\d{2}:\\d{2}:\\d{2}$");
   bool foundClockLabel = false;
@@ -1209,7 +1214,13 @@ void ShellWidgetTests::mainWindowSwitchesToMissionWorkspace() {
   window.show();
   QCoreApplication::processEvents();
 
-  topBarViews->setCurrentIndex(2);
+  // Select by view id, not position: optional tabs (Sensor View) shift the indices.
+  for (int index = 0; index < topBarViews->count(); ++index) {
+    if (topBarViews->tabData(index).toString() ==
+        QString::fromLatin1(e2c::ui::shell::view_ids::kMissionPlanningView)) {
+      topBarViews->setCurrentIndex(index);
+    }
+  }
   QCoreApplication::processEvents();
 
   QVERIFY(dynamic_cast<e2c::ui::panels::MissionSidebar*>(sidebarStack->currentWidget()) != nullptr);

@@ -34,6 +34,10 @@ set(E2C_TEST_SOURCES
     ui/WidgetStylingTests.cpp
 )
 
+if(E2C_ENABLE_SENSOR_VIEW)
+    list(APPEND E2C_TEST_SOURCES ui/SensorWorkspacePanelTests.cpp)
+endif()
+
 foreach(test_source IN LISTS E2C_TEST_SOURCES)
   get_filename_component(test_name "${test_source}" NAME_WE)
 

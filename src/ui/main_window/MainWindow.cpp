@@ -33,6 +33,9 @@
 #include "ui/panels/MissionSidebar.h"
 #include "ui/panels/RightSidebar.h"
 #include "ui/panels/VideoWorkspacePanel.h"
+#ifdef E2C_ENABLE_SENSOR_VIEW
+#include "ui/panels/SensorWorkspacePanel.h"
+#endif
 #include "ui/shell/StatusStripWidget.h"
 #include "ui/shell/TopBarWidget.h"
 #include "ui/theme/Theme.h"
@@ -1177,6 +1180,11 @@ QWidget* MainWindow::buildWorkspace() {
   workspacesById_.insert(QString::fromLatin1(shell::view_ids::kMissionPlanningView),
                          mapWorkspaceShell);
   workspacesById_.insert(QString::fromLatin1(shell::view_ids::kReplayView), replayWorkspace);
+#ifdef E2C_ENABLE_SENSOR_VIEW
+  auto* sensorWorkspace = new panels::SensorWorkspacePanel(workspaceStack_);
+  workspaceStack_->addWidget(sensorWorkspace);
+  workspacesById_.insert(QString::fromLatin1(shell::view_ids::kSensorView), sensorWorkspace);
+#endif
 
   workspaceSplitter->setChildrenCollapsible(false);
   workspaceSplitter->setHandleWidth(theme::kSplitterHandleWidth);

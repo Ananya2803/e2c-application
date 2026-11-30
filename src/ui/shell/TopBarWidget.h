@@ -16,6 +16,7 @@ namespace view_ids {
 
 inline constexpr char kFlyView[] = "fly";
 inline constexpr char kVideoView[] = "video";
+inline constexpr char kSensorView[] = "sensors";
 inline constexpr char kMissionPlanningView[] = "mission-planning";
 inline constexpr char kReplayView[] = "replay";
 

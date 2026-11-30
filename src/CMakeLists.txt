@@ -133,6 +133,14 @@ if(E2C_WHISPER_FOUND)
     list(APPEND E2C_LIBRARY_HEADERS infrastructure/voice/WhisperTranscriber.h)
 endif()
 
+# Ground sensor workspace (top-bar "Sensor View" tab). Configure with -DE2C_ENABLE_SENSOR_VIEW=OFF
+# to drop the tab and its sources without touching any code.
+option(E2C_ENABLE_SENSOR_VIEW "Build the ground sensor workspace tab" ON)
+if(E2C_ENABLE_SENSOR_VIEW)
+    list(APPEND E2C_LIBRARY_SOURCES ui/panels/SensorWorkspacePanel.cpp)
+    list(APPEND E2C_LIBRARY_HEADERS ui/panels/SensorWorkspacePanel.h)
+endif()
+
 set_source_files_properties(${E2C_BUNDLE_RESOURCES} PROPERTIES
     MACOSX_PACKAGE_LOCATION "Resources"
 )
@@ -420,6 +428,13 @@ target_link_libraries(e2c_ui
         Qt6::WebChannel
         Qt6::WebEngineWidgets
 )
+
+if(E2C_ENABLE_SENSOR_VIEW)
+    target_compile_definitions(e2c_ui
+        PUBLIC E2C_ENABLE_SENSOR_VIEW
+        PRIVATE E2C_SENSOR_FEED_SOURCE_DIR="${PROJECT_SOURCE_DIR}/sensor-feeds"
+    )
+endif()
 
 if(E2C_WHISPER_FOUND)
     target_link_libraries(e2c_ui PUBLIC whisper)

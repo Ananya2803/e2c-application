@@ -37,11 +37,14 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   views_->setObjectName("topBarViews");
   addViewTab(views_, "Fly View", QString::fromLatin1(view_ids::kFlyView));
   addViewTab(views_, "Video View", QString::fromLatin1(view_ids::kVideoView));
+#ifdef E2C_ENABLE_SENSOR_VIEW
+  addViewTab(views_, "Sensor View", QString::fromLatin1(view_ids::kSensorView));
+#endif
   addViewTab(views_, "Mission Planning", QString::fromLatin1(view_ids::kMissionPlanningView));
   addViewTab(views_, "Replay View", QString::fromLatin1(view_ids::kReplayView));
   views_->setExpanding(false);
   views_->setDrawBase(false);
-  // Four short workspace names always fit; never hide one behind scroll arrows.
+  // The short workspace names always fit; never hide one behind scroll arrows.
   views_->setUsesScrollButtons(false);
   views_->setElideMode(Qt::ElideNone);
   views_->setCurrentIndex(0);
