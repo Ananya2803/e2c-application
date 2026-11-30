@@ -7,6 +7,7 @@
 
 class QAction;
 class QLabel;
+class QMenu;
 class QTabBar;
 class QToolButton;
 
@@ -27,12 +28,15 @@ class TopBarWidget : public QWidget {
 
 public:
   explicit TopBarWidget(QWidget* parent = nullptr);
-  void setLinkStatus(const QString& statusText);
+  // `connected` colours the link pill: nominal when any command link is up, offline otherwise.
+  void setLinkStatus(const QString& statusText, bool connected);
   void setVoiceState(application::voice::VoiceSessionState state);
   void setVoiceHotkeyName(const QString& hotkeyName);
   // Adds a checkable button beside the mic that triggers `action` (e.g. a dock's
   // toggleViewAction), so a panel hidden at startup can be opened without speaking.
   void setVoicePanelAction(QAction* action);
+  // Adds a settings button at the right edge that opens `menu` (theme, panels). Not owned.
+  void setSettingsMenu(QMenu* menu);
 
 signals:
   void currentViewChanged(const QString& workspaceId);
@@ -49,6 +53,7 @@ private:
   QTabBar* views_ = nullptr;
   QToolButton* micButton_ = nullptr;
   QToolButton* voicePanelButton_ = nullptr;
+  QToolButton* settingsButton_ = nullptr;
   QString voiceHotkeyName_;
 };
 

@@ -389,7 +389,8 @@ MainWindow::MainWindow(QWidget* parent)
 }
 
 void MainWindow::setupViewMenu() {
-  auto* viewMenu = menuBar()->addMenu("&View");
+  // Lives behind the top bar's settings button rather than a menu bar row of its own.
+  auto* viewMenu = new QMenu("&View", this);
   viewMenu->setObjectName("viewMenu");
   auto* themeMenu = viewMenu->addMenu("&Theme");
   themeMenu->setObjectName("themeMenu");
@@ -413,6 +414,7 @@ void MainWindow::setupViewMenu() {
     viewMenu->addSeparator();
     viewMenu->addAction(voiceDock_->toggleViewAction());
   }
+  topBar_->setSettingsMenu(viewMenu);
 }
 
 void MainWindow::showEvent(QShowEvent* event) {
@@ -2831,7 +2833,8 @@ void MainWindow::updateLinkStatus() {
   }
 
   if (topBar_ != nullptr) {
-    topBar_->setLinkStatus(linkStatusText(connectedCount, selectedAsset, connectedSelectedAsset));
+    topBar_->setLinkStatus(linkStatusText(connectedCount, selectedAsset, connectedSelectedAsset),
+                           connectedCount > 0);
   }
 
   if (statusStrip_ == nullptr) {

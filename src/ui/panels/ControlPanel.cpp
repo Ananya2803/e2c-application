@@ -132,16 +132,26 @@ ControlPanel::ControlPanel(QWidget* parent) : QWidget(parent) {
   homePointActions_->setObjectName("homePointActions");
   homePointLayout->addWidget(homePointActions_);
 
-  layout->addWidget(vehicleTitle);
-  layout->addWidget(vehicleBox);
-  layout->addWidget(masterArmTitle);
-  layout->addWidget(masterArmBox);
-  layout->addWidget(missionQueueTitle);
-  layout->addWidget(missionQueueBox);
-  layout->addWidget(tacticalTitle);
-  layout->addWidget(tacticalBox);
-  layout->addWidget(homePointTitle);
-  layout->addWidget(homePointBox);
+  // One clear prompt while nothing is selected, rather than every section's disabled buttons.
+  noSelectionState_ = new QLabel("<b>No vehicle selected</b><br>Select an asset in the roster to "
+                                 "arm it, change its mode and send commands.",
+                                 this);
+  noSelectionState_->setObjectName("controlPanelNoSelection");
+  noSelectionState_->setAlignment(Qt::AlignCenter);
+  noSelectionState_->setWordWrap(true);
+
+  vehicleSections_ = new QWidget(this);
+  auto* sectionsLayout = new QVBoxLayout(vehicleSections_);
+  sectionsLayout->setContentsMargins(0, 0, 0, 0);
+  sectionsLayout->setSpacing(theme::kPanelSpacing);
+  for (QWidget* section : std::initializer_list<QWidget*>{
+           vehicleTitle, vehicleBox, masterArmTitle, masterArmBox, missionQueueTitle,
+           missionQueueBox, tacticalTitle, tacticalBox, homePointTitle, homePointBox}) {
+    sectionsLayout->addWidget(section);
+  }
+
+  layout->addWidget(noSelectionState_);
+  layout->addWidget(vehicleSections_);
   layout->addStretch();
 
   auto bindActionGroup = [this](widgets::ActionButtonGroup* actionGroup) {
@@ -233,6 +243,8 @@ void ControlPanel::clearSelectedAsset() {
   }
   applyControlProfile(nullptr);
   setMissionQueueEntries({}, "Select an asset to view mission queue.");
+  vehicleSections_->setVisible(false);
+  noSelectionState_->setVisible(true);
 }
 
 void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
@@ -250,6 +262,8 @@ void ControlPanel::setSelectedAsset(const models::AssetLink& asset) {
                    : QString(" (not supported yet)")));
   applyControlProfile(&asset);
   setMissionQueueEntries({}, "No mission uploaded.");
+  noSelectionState_->setVisible(false);
+  vehicleSections_->setVisible(true);
 }
 
 void ControlPanel::setIndividualCommandsEnabled(bool enabled, const QString& reason) {

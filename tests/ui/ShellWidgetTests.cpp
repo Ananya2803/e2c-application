@@ -29,6 +29,7 @@
 #include <QLineEdit>
 #include <QListView>
 #include <QListWidget>
+#include <QMenu>
 #include <QMessageBox>
 #include <QPushButton>
 #include <QRegularExpression>
@@ -144,6 +145,8 @@ private slots:
   void statusStripShowsShellStatus();
   void statusStripTonesHealthIndicator();
   void topBarMarksVoiceStateForTheme();
+  void topBarTonesLinkPillAndHostsSettingsMenu();
+  void controlPanelShowsOnePromptWithoutSelection();
   void commandButtonsMeetTouchTarget();
   void mainWindowThemeMenuAppliesAndSavesTheme();
   void mainWindowInitializesStatusStripFromLinkState();
@@ -253,6 +256,47 @@ void ShellWidgetTests::topBarMarksVoiceStateForTheme() {
   topBar.setVoiceState(VoiceSessionState::Idle);
   QVERIFY(!mic->property("voiceState").isValid());
   QVERIFY(mic->styleSheet().isEmpty());
+}
+
+void ShellWidgetTests::topBarTonesLinkPillAndHostsSettingsMenu() {
+  e2c::ui::shell::TopBarWidget topBar;
+  auto* link = topBar.findChild<QLabel*>("topBarLinkStatus");
+  QVERIFY(link != nullptr);
+  const char* tone = e2c::ui::theme::kTonePropertyName;
+  QCOMPARE(link->property(tone).toString(), QString("offline"));
+
+  topBar.setLinkStatus("1 link connected", true);
+  QCOMPARE(link->text(), QString("Link: 1 link connected"));
+  QCOMPARE(link->property(tone).toString(), QString("nominal"));
+  topBar.setLinkStatus("disconnected", false);
+  QCOMPARE(link->property(tone).toString(), QString("offline"));
+
+  QVERIFY(topBar.findChild<QToolButton*>("topBarSettingsButton") == nullptr);
+  QMenu menu;
+  topBar.setSettingsMenu(&menu);
+  auto* settings = topBar.findChild<QToolButton*>("topBarSettingsButton");
+  QVERIFY(settings != nullptr);
+  QCOMPARE(settings->menu(), &menu);
+}
+
+void ShellWidgetTests::controlPanelShowsOnePromptWithoutSelection() {
+  e2c::ui::panels::ControlPanel widget;
+  auto* prompt = widget.findChild<QLabel*>("controlPanelNoSelection");
+  auto* masterArm = widget.findChild<e2c::ui::widgets::ActionButtonGroup*>("masterArmActions");
+  QVERIFY(prompt != nullptr);
+  QVERIFY(masterArm != nullptr);
+  widget.show();
+
+  QVERIFY(prompt->isVisible());
+  QVERIFY(!masterArm->isVisible());
+
+  widget.setSelectedAsset({"UAV-VARUNA", "uav", 4, "UDP", "127.0.0.1", 14550});
+  QVERIFY(!prompt->isVisible());
+  QVERIFY(masterArm->isVisible());
+
+  widget.clearSelectedAsset();
+  QVERIFY(prompt->isVisible());
+  QVERIFY(!masterArm->isVisible());
 }
 
 void ShellWidgetTests::commandButtonsMeetTouchTarget() {

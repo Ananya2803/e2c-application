@@ -136,11 +136,13 @@ VideoWorkspacePanel::VideoWorkspacePanel(QWidget* parent) : QWidget(parent) {
   headerRow->addWidget(addExternalCameraButton_);
   headerRow->addWidget(statusLabel_);
 
-  emptyStateLabel_ = new QLabel("No video feeds configured yet. Add one in the asset modal, update "
-                                "one from the telemetry panel, or add an external camera here.",
+  emptyStateLabel_ = new QLabel("<b>No video feeds yet</b><br>Use <b>Add External Camera</b>, or "
+                                "give an asset a video stream when you add it or from its "
+                                "Telemetry tab.",
                                 this);
   emptyStateLabel_->setObjectName("videoWorkspaceEmptyStateLabel");
   emptyStateLabel_->setWordWrap(true);
+  emptyStateLabel_->setAlignment(Qt::AlignCenter);
 
   feedScrollArea_ = new QScrollArea(this);
   feedScrollArea_->setWidgetResizable(true);
@@ -161,7 +163,7 @@ VideoWorkspacePanel::VideoWorkspacePanel(QWidget* parent) : QWidget(parent) {
   feedScrollArea_->setWidget(feedContent);
 
   layout->addLayout(headerRow);
-  layout->addWidget(emptyStateLabel_);
+  layout->addWidget(emptyStateLabel_, 1);
   layout->addWidget(feedScrollArea_, 1);
 }
 
@@ -275,6 +277,8 @@ void VideoWorkspacePanel::rebuildFeedGrid() {
 
   if (emptyStateLabel_ != nullptr) {
     emptyStateLabel_->setVisible(feeds.isEmpty());
+    // The message takes the empty grid's place, centred, instead of sitting above blank space.
+    feedScrollArea_->setVisible(!feeds.isEmpty());
   }
 }
 

@@ -40,6 +40,9 @@ private:
   QLabel* commandLockLabel_ = nullptr;
   QLabel* missionQueuePlaceholderLabel_ = nullptr;
   QLabel* tacticalEmptyHint_ = nullptr;
+  // Shown instead of the vehicle and command sections while no asset is selected.
+  QLabel* noSelectionState_ = nullptr;
+  QWidget* vehicleSections_ = nullptr;
   QComboBox* modeSelector_ = nullptr;
   QListWidget* missionQueueList_ = nullptr;
   widgets::ActionButtonGroup* masterArmActions_ = nullptr;

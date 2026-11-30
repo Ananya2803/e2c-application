@@ -306,6 +306,36 @@ QLabel#topBarLinkStatus {
   font-weight: 600;
 }
 
+/* Link pill: green while any command link is up, quiet grey while none is. */
+QLabel#topBarLinkStatus[tone="nominal"] {
+  background: @nominal-soft;
+  color: @nominal;
+  border-color: @nominal-border;
+}
+
+QLabel#topBarLinkStatus[tone="offline"] {
+  color: @text-secondary;
+}
+
+/* Push-to-talk and settings sit beside the outlined Voice Assistant button, so match it. The
+   mic's state fills (theme code) carry an attribute selector and still win over this rule. */
+QToolButton#voiceMicButton,
+QToolButton#topBarSettingsButton {
+  border-color: @border;
+  padding: 3px 10px;
+  font-weight: 600;
+}
+
+QToolButton#topBarSettingsButton {
+  font-size: 15px;
+  padding: 1px 8px;
+}
+
+QToolButton#topBarSettingsButton::menu-indicator {
+  image: none;
+  width: 0;
+}
+
 QLabel#topBarClock {
   color: @text-secondary;
   font-family: "Cascadia Mono", "Consolas", "Menlo", monospace;
@@ -316,6 +346,31 @@ QLabel#assetRosterEmptyStateLabel,
 QLabel#missionQueuePlaceholderLabel,
 QLabel#controlPanelEmptyHint,
 QLabel#homePointSummaryLabel {
+  color: @text-secondary;
+}
+
+/* Empty states: a dashed placeholder where the content will appear, message centred in it. */
+QLabel#assetRosterEmptyStateLabel,
+QLabel#videoWorkspaceEmptyStateLabel,
+QLabel#controlPanelNoSelection {
+  color: @text-secondary;
+  font-size: 13px;
+  padding: 24px 20px;
+  border: 1px dashed @border;
+  border-radius: 8px;
+}
+
+/* ---------- Status strip -------------------------------------------------------------- */
+
+QLabel#statusStripHealthIndicator {
+  font-size: 26px;
+}
+
+QFrame#statusStripSeparator {
+  color: @border-subtle;
+}
+
+QLabel#statusStripBuildLabel {
   color: @text-secondary;
 }
 

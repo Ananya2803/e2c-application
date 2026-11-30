@@ -47,8 +47,9 @@ QString systemStatusText(StatusStripWidget::HealthState healthState) {
 
 QFrame* makeSeparator(QWidget* parent) {
   auto* separator = new QFrame(parent);
+  separator->setObjectName("statusStripSeparator");
   separator->setFrameShape(QFrame::VLine);
-  separator->setFrameShadow(QFrame::Sunken);
+  separator->setFrameShadow(QFrame::Plain);
   return separator;
 }
 
@@ -65,10 +66,12 @@ StatusStripWidget::StatusStripWidget(QWidget* parent) : QWidget(parent) {
   layout->setSpacing(theme::kStatusStripSpacing);
 
   healthIndicator_ = makeSegmentLabel("•", this);
+  healthIndicator_->setObjectName("statusStripHealthIndicator");
   systemLabel_ = makeSegmentLabel("System nominal", this);
   assetsLabel_ = makeSegmentLabel("Assets: 0", this);
   statusLabel_ = makeSegmentLabel("System initialization complete", this);
   auto* buildLabel = makeSegmentLabel("E2C shell", this);
+  buildLabel->setObjectName("statusStripBuildLabel");
   setHealthState(HealthState::Offline);
 
   layout->addWidget(healthIndicator_);

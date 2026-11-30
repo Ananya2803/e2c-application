@@ -6,6 +6,7 @@
 #include <QAction>
 #include <QHBoxLayout>
 #include <QLabel>
+#include <QMenu>
 #include <QTabBar>
 #include <QTime>
 #include <QTimer>
@@ -53,12 +54,13 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
 
   linkStatusLabel_ = new QLabel("Link: disconnected", this);
   linkStatusLabel_->setObjectName("topBarLinkStatus");
+  theme::setTone(linkStatusLabel_, theme::Tone::Offline);
   clockLabel_ = new QLabel(this);
   clockLabel_->setObjectName("topBarClock");
 
   micButton_ = new QToolButton(this);
   micButton_->setObjectName("voiceMicButton");
-  micButton_->setText(QString::fromUtf8("🎤"));
+  micButton_->setText("Hold to talk");
   micButton_->setAutoRaise(true);
   setVoiceState(application::voice::VoiceSessionState::Idle);
   connect(micButton_, &QToolButton::pressed, this, &TopBarWidget::micPressed);
@@ -81,12 +83,13 @@ TopBarWidget::TopBarWidget(QWidget* parent) : QWidget(parent) {
   timer->start();
 }
 
-void TopBarWidget::setLinkStatus(const QString& statusText) {
+void TopBarWidget::setLinkStatus(const QString& statusText, bool connected) {
   if (linkStatusLabel_ == nullptr) {
     return;
   }
 
   linkStatusLabel_->setText(QString("Link: %1").arg(statusText));
+  theme::setTone(linkStatusLabel_, connected ? theme::Tone::Nominal : theme::Tone::Offline);
 }
 
 void TopBarWidget::setVoiceState(application::voice::VoiceSessionState state) {
@@ -142,6 +145,21 @@ void TopBarWidget::setVoicePanelAction(QAction* action) {
   if (auto* row = qobject_cast<QHBoxLayout*>(layout()); row != nullptr) {
     row->insertWidget(row->indexOf(micButton_), voicePanelButton_);
   }
+}
+
+void TopBarWidget::setSettingsMenu(QMenu* menu) {
+  if (menu == nullptr || settingsButton_ != nullptr) {
+    return;
+  }
+
+  settingsButton_ = new QToolButton(this);
+  settingsButton_->setObjectName("topBarSettingsButton");
+  settingsButton_->setText(QString::fromUtf8("⚙"));
+  settingsButton_->setToolTip("Settings");
+  settingsButton_->setAccessibleName("Settings");
+  settingsButton_->setMenu(menu);
+  settingsButton_->setPopupMode(QToolButton::InstantPopup);
+  layout()->addWidget(settingsButton_);
 }
 
 void TopBarWidget::updateMicTooltip() {

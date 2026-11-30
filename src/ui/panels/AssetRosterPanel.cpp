@@ -68,7 +68,9 @@ AssetRosterPanel::AssetRosterPanel(QWidget* parent) : QWidget(parent) {
   emptyStateLabel_ = new QLabel("No assets connected yet. Add one to get started.", rosterBox);
   emptyStateLabel_->setObjectName("assetRosterEmptyStateLabel");
   emptyStateLabel_->setWordWrap(true);
-  rosterLayout->addWidget(emptyStateLabel_);
+  emptyStateLabel_->setAlignment(Qt::AlignCenter);
+  // Takes the list's place while there is nothing to list.
+  rosterLayout->addWidget(emptyStateLabel_, 1);
 
   auto* actionLayout = new QVBoxLayout;
   actionLayout->setContentsMargins(0, 0, 0, 0);
@@ -362,6 +364,7 @@ void AssetRosterPanel::updateEmptyState() {
     }
   }
   emptyStateLabel_->setVisible(visibleRowCount == 0);
+  assetList_->setVisible(visibleRowCount > 0);
 }
 
 } // namespace e2c::ui::panels
