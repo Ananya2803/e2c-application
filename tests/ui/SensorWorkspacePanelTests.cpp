@@ -29,6 +29,9 @@ void SensorWorkspacePanelTests::sensorsWithoutFeedShowNoSignal() {
     QVERIFY(status != nullptr);
     QCOMPARE(status->text(), QString("NO SIGNAL"));
   }
+  auto* summary = panel.findChild<QLabel*>("sensorNetworkSummary");
+  QVERIFY(summary != nullptr);
+  QCOMPARE(summary->text(), QString("0 of 3 sensors online"));
 }
 
 void SensorWorkspacePanelTests::findFeedFileMatchesSensorIdOnly() {
