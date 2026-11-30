@@ -7,3 +7,5 @@ __pycache__/
 
 # Ground sensor feed files (acoustic.*, radar.*, rf.*); kept out of git.
 sensor-feeds/
+# Cesium ion access token for the 3D map; kept out of git.
+cesium-ion.token

@@ -141,6 +141,20 @@ if(E2C_ENABLE_SENSOR_VIEW)
     list(APPEND E2C_LIBRARY_HEADERS ui/panels/SensorWorkspacePanel.h)
 endif()
 
+# 3D map (CesiumJS) behind a 2D | 3D switch on the Fly View map. Configure with
+# -DE2C_ENABLE_MAP_3D=OFF to drop it without touching any code.
+option(E2C_ENABLE_MAP_3D "Build the 3D map view" ON)
+set(E2C_APP_RESOURCE_FILES
+    resources/icons/app_icon.jpg
+    resources/map/map.html
+    resources/theme/structure.qss
+)
+if(E2C_ENABLE_MAP_3D)
+    list(APPEND E2C_LIBRARY_SOURCES ui/widgets/Map3DWidget.cpp)
+    list(APPEND E2C_LIBRARY_HEADERS ui/widgets/Map3DWidget.h)
+    list(APPEND E2C_APP_RESOURCE_FILES resources/map/map3d.html)
+endif()
+
 set_source_files_properties(${E2C_BUNDLE_RESOURCES} PROPERTIES
     MACOSX_PACKAGE_LOCATION "Resources"
 )
@@ -400,10 +414,7 @@ add_library(e2c_ui STATIC
 
 qt_add_resources(e2c_ui e2c_app_resources
     PREFIX "/"
-    FILES
-        resources/icons/app_icon.jpg
-        resources/map/map.html
-        resources/theme/structure.qss
+    FILES ${E2C_APP_RESOURCE_FILES}
 )
 
 target_include_directories(e2c_ui
@@ -428,6 +439,14 @@ target_link_libraries(e2c_ui
         Qt6::WebChannel
         Qt6::WebEngineWidgets
 )
+
+if(E2C_ENABLE_MAP_3D)
+    target_compile_definitions(e2c_ui
+        PUBLIC E2C_ENABLE_MAP_3D
+        PRIVATE E2C_CESIUM_TOKEN_SOURCE_FILE="${PROJECT_SOURCE_DIR}/cesium-ion.token"
+            E2C_CESIUM_BASE_URL="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/"
+    )
+endif()
 
 if(E2C_ENABLE_SENSOR_VIEW)
     target_compile_definitions(e2c_ui

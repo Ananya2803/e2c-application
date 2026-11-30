@@ -3,6 +3,9 @@
 #include "domain/navigation/GeoPoint.h"
 #include "ui/models/AssetLink.h"
 #include "ui/widgets/MapWidget.h"
+#ifdef E2C_ENABLE_MAP_3D
+#include "ui/widgets/Map3DWidget.h"
+#endif
 
 #include <QWidget>
 #include <QHash>
@@ -11,6 +14,8 @@
 #include <optional>
 
 class QItemSelectionModel;
+class QFrame;
+class QStackedWidget;
 
 namespace e2c::ui::models {
 class FleetListModel;
@@ -32,8 +37,10 @@ public:
   // last active asset, as the map always has. Neither object is owned.
   void setFleetModel(const models::FleetListModel* model, QItemSelectionModel* selectionModel);
 
+  // `altitudeMeters` (home-relative) only places the asset in the 3D view.
   void setAssetLocation(const models::AssetLink& asset, double latitude, double longitude,
-                        std::optional<double> headingDeg = std::nullopt);
+                        std::optional<double> headingDeg = std::nullopt,
+                        std::optional<double> altitudeMeters = std::nullopt);
   void removeAsset(const models::AssetLink& asset);
   void setAssetHomeLocation(const models::AssetLink& asset, double latitude, double longitude);
   void clearAssetHomeLocation(const models::AssetLink& asset);
@@ -62,6 +69,14 @@ private:
 
 private:
   void followSelectedAsset();
+#ifdef E2C_ENABLE_MAP_3D
+  void show3D(bool enabled);
+  void resizeEvent(QResizeEvent* event) override;
+
+  QStackedWidget* mapStack_ = nullptr;
+  widgets::Map3DWidget* map3d_ = nullptr;
+  QFrame* viewToggle_ = nullptr;
+#endif
 
   widgets::MapWidget* mapWidget_ = nullptr;
   QPointer<const models::FleetListModel> fleetModel_;

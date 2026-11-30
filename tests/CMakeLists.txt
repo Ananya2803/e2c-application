@@ -34,6 +34,10 @@ set(E2C_TEST_SOURCES
     ui/WidgetStylingTests.cpp
 )
 
+if(E2C_ENABLE_MAP_3D)
+    list(APPEND E2C_TEST_SOURCES ui/Map3DWidgetTests.cpp)
+endif()
+
 if(E2C_ENABLE_SENSOR_VIEW)
     list(APPEND E2C_TEST_SOURCES ui/SensorWorkspacePanelTests.cpp)
 endif()

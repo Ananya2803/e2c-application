@@ -1,0 +1,404 @@
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <!-- Map3DWidget fills in the Cesium CDN build URL and serves the page from the CDN origin. -->
+    <link rel="stylesheet" href="%E2C_CESIUM_BASE_URL%Widgets/widgets.css">
+    <script src="%E2C_CESIUM_BASE_URL%Cesium.js"></script>
+    <style>
+      html, body, #globe {
+        width: 100%;
+        height: 100%;
+        margin: 0;
+        overflow: hidden;
+        background: #0b1720;
+        font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+      }
+
+      .map-controls {
+        position: absolute;
+        top: 8px;
+        left: 8px;
+        z-index: 10;
+        display: flex;
+        flex-direction: column;
+        gap: 5px;
+      }
+
+      .map-controls button {
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border-radius: 6px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font-family: inherit;
+        font-size: 13px;
+        font-weight: 600;
+        line-height: 1;
+        color: #e6edf3;
+        background: rgba(22, 27, 34, 0.9);
+        border: 1px solid #3d444d;
+        box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
+        cursor: pointer;
+      }
+
+      .map-controls button:hover:not(:disabled) {
+        background: rgba(33, 38, 45, 0.95);
+        border-color: #6e7681;
+      }
+
+      .map-controls button.is-active {
+        outline: 2px solid rgba(14, 165, 233, 0.8);
+        outline-offset: 1px;
+      }
+
+      .map-controls button:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+      }
+
+      #compass svg {
+        width: 22px;
+        height: 22px;
+        transition: transform 0.08s linear;
+      }
+
+      .notice {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        color: #8b949e;
+        font-size: 14px;
+      }
+
+      .cesium-widget-credits {
+        font-size: 10px;
+        opacity: 0.7;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="globe"></div>
+    <div class="map-controls">
+      <button id="compass" type="button" title="Face north">
+        <svg viewBox="0 0 24 24">
+          <path d="M12 2 L16 12 L12 10.5 L8 12 Z" fill="#ef4444"></path>
+          <path d="M12 22 L8 12 L12 13.5 L16 12 Z" fill="#8b949e"></path>
+        </svg>
+      </button>
+      <button id="reset" type="button" title="Show all assets">&#8962;</button>
+      <button id="follow" type="button" title="Follow the selected asset" disabled>&#9678;</button>
+    </div>
+    <div id="notice" class="notice" hidden></div>
+    <script>
+      (() => {
+        const notice = document.getElementById('notice');
+        if (typeof Cesium === 'undefined') {
+          notice.textContent = '3D map unavailable: the map service could not be reached.';
+          notice.hidden = false;
+          return;
+        }
+
+        const C = Cesium;
+        const token = '%E2C_ION_TOKEN%';
+        if (token) {
+          C.Ion.defaultAccessToken = token;
+        }
+
+        // Opens over Delhi until assets report in.
+        const kDefaultView = { lat: 28.614, lon: 77.144, range: 15000 };
+        const kActiveColor = C.Color.fromCssColorString('#38bdf8');
+        const kAssetColor = C.Color.fromCssColorString('#f8fafc');
+        const kHomeColor = C.Color.fromCssColorString('#22c55e');
+        const kMissionColor = C.Color.fromCssColorString('#22c55e');
+        const kLabelBackground = C.Color.fromCssColorString('rgba(22, 27, 34, 0.85)');
+        const kTrailLength = 150;
+        const kPitch = C.Math.toRadians(-35);
+
+        const viewer = new C.Viewer('globe', {
+          baseLayer: new C.ImageryLayer(new C.UrlTemplateImageryProvider({
+            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
+            maximumLevel: 19,
+            credit: new C.Credit('Imagery &copy; Esri, Maxar, Earthstar Geographics'),
+          })),
+          terrain: token ? C.Terrain.fromWorldTerrain() : undefined,
+          animation: false,
+          timeline: false,
+          baseLayerPicker: false,
+          geocoder: false,
+          homeButton: false,
+          sceneModePicker: false,
+          navigationHelpButton: false,
+          fullscreenButton: false,
+          infoBox: false,
+          selectionIndicator: false,
+          requestRenderMode: true,
+          maximumRenderTimeChange: Infinity,
+        });
+
+        const scene = viewer.scene;
+        scene.backgroundColor = C.Color.fromCssColorString('#0b1720');
+        scene.globe.depthTestAgainstTerrain = true;
+        // Stay at city scale: no zooming out to a whole-country view.
+        scene.screenSpaceCameraController.minimumZoomDistance = 30;
+        scene.screenSpaceCameraController.maximumZoomDistance = 60000;
+
+        if (token) {
+          C.createOsmBuildingsAsync({
+            style: new C.Cesium3DTileStyle({ color: "color('#cbd5e1', 0.95)" }),
+          }).then((tileset) => {
+            scene.primitives.add(tileset);
+            scene.requestRender();
+          }).catch((error) => console.warn('3D buildings unavailable', error));
+        }
+
+        const groundHeight = (lat, lon) =>
+          scene.globe.getHeight(C.Cartographic.fromDegrees(lon, lat)) ?? 0;
+        const aglOf = (value) => (Number.isFinite(value) ? Math.max(value, 0) : 0);
+
+        const arrowIcon = (color) => 'data:image/svg+xml;utf8,' + encodeURIComponent(
+          `<svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 40 40">
+             <circle cx="20" cy="20" r="15" fill="#0f172a" fill-opacity="0.92"
+                     stroke="${color}" stroke-width="2.5"/>
+             <path d="M20 8 L27 27 L20 23 L13 27 Z" fill="${color}"/>
+           </svg>`);
+        const kActiveIcon = arrowIcon('#38bdf8');
+        const kAssetIcon = arrowIcon('#f8fafc');
+
+        const labelStyle = {
+          font: '600 12px "Segoe UI", sans-serif',
+          fillColor: C.Color.fromCssColorString('#e6edf3'),
+          showBackground: true,
+          backgroundColor: kLabelBackground,
+          backgroundPadding: new C.Cartesian2(7, 4),
+          verticalOrigin: C.VerticalOrigin.BOTTOM,
+          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        };
+
+        const assets = new Map();
+        const homes = new Map();
+        let missionEntities = [];
+        let activeId = '';
+        let lastState = null;
+        let framedFirstAsset = false;
+
+        const removeEntities = (record) => {
+          Object.values(record.entities).forEach((entity) => viewer.entities.remove(entity));
+        };
+
+        const upsertAsset = (a) => {
+          const ground = groundHeight(a.lat, a.lon);
+          const agl = aglOf(a.alt);
+          const position = C.Cartesian3.fromDegrees(a.lon, a.lat, ground + agl);
+          const base = C.Cartesian3.fromDegrees(a.lon, a.lat, ground);
+          const active = a.id === activeId;
+          const color = active ? kActiveColor : kAssetColor;
+
+          let record = assets.get(a.id);
+          if (!record) {
+            record = { trail: [], entities: {} };
+            record.entities.body = viewer.entities.add({
+              billboard: {
+                width: 34,
+                height: 34,
+                alignedAxis: C.Cartesian3.UNIT_Z,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY,
+              },
+              label: { ...labelStyle, pixelOffset: new C.Cartesian2(0, -24) },
+            });
+            record.entities.stalk = viewer.entities.add({ polyline: { width: 1.5 } });
+            record.entities.shadow = viewer.entities.add({
+              point: { pixelSize: 7, color: C.Color.BLACK.withAlpha(0.55) },
+            });
+            record.entities.trail = viewer.entities.add({ polyline: { width: 2 } });
+            assets.set(a.id, record);
+          }
+
+          const last = record.trail[record.trail.length - 1];
+          if (!last || last.lat !== a.lat || last.lon !== a.lon || last.agl !== agl) {
+            record.trail.push({ lat: a.lat, lon: a.lon, agl });
+            if (record.trail.length > kTrailLength) {
+              record.trail.shift();
+            }
+          }
+
+          const { body, stalk, shadow, trail } = record.entities;
+          body.position = position;
+          body.billboard.image = active ? kActiveIcon : kAssetIcon;
+          // Clockwise compass heading; the north-aligned axis keeps 0 pointing north.
+          body.billboard.rotation = Number.isFinite(a.heading) ? -C.Math.toRadians(a.heading) : 0;
+          body.label.text = `${a.callsign || a.id}  ${agl.toFixed(0)} m`;
+          const dash = new C.PolylineDashMaterialProperty({ color: color.withAlpha(0.85), dashLength: 10 });
+          stalk.polyline.positions = [base, position];
+          stalk.polyline.material = dash;
+          stalk.polyline.depthFailMaterial = dash;
+          shadow.position = base;
+          trail.polyline.positions = record.trail.map((p) =>
+            C.Cartesian3.fromDegrees(p.lon, p.lat, groundHeight(p.lat, p.lon) + p.agl));
+          trail.polyline.material = color.withAlpha(0.55);
+          trail.polyline.depthFailMaterial = color.withAlpha(0.25);
+        };
+
+        const upsertHome = (h) => {
+          let entity = homes.get(h.id);
+          if (!entity) {
+            entity = viewer.entities.add({
+              point: {
+                pixelSize: 11,
+                color: kHomeColor,
+                outlineColor: C.Color.fromCssColorString('#0f172a'),
+                outlineWidth: 2,
+                disableDepthTestDistance: Number.POSITIVE_INFINITY,
+              },
+              label: { ...labelStyle, font: '600 11px "Segoe UI", sans-serif',
+                       pixelOffset: new C.Cartesian2(0, -12) },
+            });
+            homes.set(h.id, entity);
+          }
+          entity.position = C.Cartesian3.fromDegrees(h.lon, h.lat, groundHeight(h.lat, h.lon));
+          entity.label.text = `HOME  ${h.label}`;
+        };
+
+        const drawMission = (waypoints) => {
+          missionEntities.forEach((entity) => viewer.entities.remove(entity));
+          missionEntities = [];
+          if (!waypoints.length) {
+            return;
+          }
+          const positions = waypoints.map((w) =>
+            C.Cartesian3.fromDegrees(w.lon, w.lat, groundHeight(w.lat, w.lon) + aglOf(w.alt)));
+          const dash = new C.PolylineDashMaterialProperty({ color: kMissionColor, dashLength: 14 });
+          missionEntities.push(viewer.entities.add({
+            polyline: { positions, width: 3, material: dash, depthFailMaterial: dash },
+          }));
+          positions.forEach((position, index) => {
+            missionEntities.push(viewer.entities.add({
+              position,
+              point: { pixelSize: 9, color: kMissionColor,
+                       disableDepthTestDistance: Number.POSITIVE_INFINITY },
+              label: { ...labelStyle, text: `${index + 1}`, pixelOffset: new C.Cartesian2(0, -10) },
+            }));
+          });
+        };
+
+        const followButton = document.getElementById('follow');
+        const activeBody = () => assets.get(activeId)?.entities.body;
+        const syncFollowButton = () => {
+          followButton.disabled = !activeBody();
+          if (followButton.disabled && viewer.trackedEntity) {
+            viewer.trackedEntity = undefined;
+          }
+          followButton.classList.toggle('is-active', Boolean(viewer.trackedEntity));
+        };
+
+        // A camera move computed on a zero-size canvas (window minimised or not yet laid out) leaves
+        // the camera invalid, so moves wait until the canvas has a size.
+        const whenSized = (move) => {
+          if (viewer.canvas.clientWidth > 0 && viewer.canvas.clientHeight > 0) {
+            move();
+            return;
+          }
+          const observer = new ResizeObserver(() => {
+            if (viewer.canvas.clientWidth > 0 && viewer.canvas.clientHeight > 0) {
+              observer.disconnect();
+              move();
+            }
+          });
+          observer.observe(viewer.canvas);
+        };
+
+        const frameAssets = (duration) => whenSized(() => {
+          const points = [...assets.values()].map((record) => record.entities.body.position.getValue());
+          if (!points.length) {
+            const center = C.Cartesian3.fromDegrees(kDefaultView.lon, kDefaultView.lat,
+                                                    groundHeight(kDefaultView.lat, kDefaultView.lon));
+            viewer.camera.flyToBoundingSphere(new C.BoundingSphere(center, 1), {
+              offset: new C.HeadingPitchRange(0, kPitch, kDefaultView.range), duration,
+            });
+            return;
+          }
+          const sphere = C.BoundingSphere.fromPoints(points);
+          viewer.camera.flyToBoundingSphere(sphere, {
+            offset: new C.HeadingPitchRange(0, kPitch, Math.max(sphere.radius * 4, 2500)), duration,
+          });
+        });
+
+        const apply = (state) => {
+          activeId = state.activeId || '';
+
+          const assetIds = new Set(state.assets.map((a) => a.id));
+          for (const [id, record] of assets) {
+            if (!assetIds.has(id)) {
+              removeEntities(record);
+              assets.delete(id);
+            }
+          }
+          state.assets.forEach(upsertAsset);
+
+          const homeIds = new Set(state.homes.map((h) => h.id));
+          for (const [id, entity] of homes) {
+            if (!homeIds.has(id)) {
+              viewer.entities.remove(entity);
+              homes.delete(id);
+            }
+          }
+          state.homes.forEach(upsertHome);
+          drawMission(state.mission);
+
+          if (!framedFirstAsset && assets.size) {
+            framedFirstAsset = true;
+            frameAssets(1.5);
+          }
+          syncFollowButton();
+          scene.requestRender();
+        };
+
+        window.e2c3d = {
+          sync: (state) => {
+            lastState = state;
+            apply(state);
+          },
+          viewer, // for inspection over the WebEngine remote-debugging port
+        };
+
+        // Heights are sampled from loaded terrain; redraw once more detail has arrived.
+        scene.globe.tileLoadProgressEvent.addEventListener((pending) => {
+          if (pending === 0 && lastState) {
+            apply(lastState);
+          }
+        });
+
+        const compassNeedle = document.querySelector('#compass svg');
+        scene.postRender.addEventListener(() => {
+          compassNeedle.style.transform = `rotate(${-C.Math.toDegrees(viewer.camera.heading)}deg)`;
+        });
+        document.getElementById('compass').addEventListener('click', () => {
+          viewer.trackedEntity = undefined;
+          syncFollowButton();
+          whenSized(() => viewer.camera.flyTo({
+            destination: viewer.camera.positionWC.clone(),
+            orientation: { heading: 0, pitch: viewer.camera.pitch, roll: 0 },
+            duration: 0.6,
+          }));
+        });
+        document.getElementById('reset').addEventListener('click', () => {
+          viewer.trackedEntity = undefined;
+          syncFollowButton();
+          frameAssets(1.2);
+        });
+        followButton.addEventListener('click', () => {
+          viewer.trackedEntity = viewer.trackedEntity ? undefined : activeBody();
+          syncFollowButton();
+          scene.requestRender();
+        });
+
+        frameAssets(0);
+      })();
+    </script>
+  </body>
+</html>

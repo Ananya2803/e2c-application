@@ -2761,7 +2761,8 @@ void MainWindow::refreshTelemetryPanel() {
       }
 
       mapWorkspacePanel_->setAssetLocation(assetConnection->asset, *telemetry->latitudeDeg,
-                                           *telemetry->longitudeDeg, telemetry->headingDeg);
+                                           *telemetry->longitudeDeg, telemetry->headingDeg,
+                                           telemetry->relativeAltitudeMeters);
 
       if (application::vehicle::vehicleAssertsValidHome(*telemetry) &&
           telemetry->homeLatitudeDeg.has_value() && telemetry->homeLongitudeDeg.has_value()) {
