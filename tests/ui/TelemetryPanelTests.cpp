@@ -45,14 +45,14 @@ void TelemetryPanelTests::headlineCardsShowHeadingAndBatteryAtAGlance() {
   snapshot.headingDeg = 7.4;
   snapshot.remainingPercent = 81.0;
   panel.setTelemetry(snapshot);
-  QCOMPARE(labelText(panel, "telemetryHeadingMetric"), QString("007"));
+  QCOMPARE(labelText(panel, "telemetryHeadingMetric"), QString("007\u00B0"));
   QCOMPARE(battery->text(), QString("81"));
   QCOMPARE(battery->property(tone).toString(), QString("nominal"));
 
   snapshot.headingDeg = 359.7; // rounds onto north, never "360"
   snapshot.remainingPercent = 30.0;
   panel.setTelemetry(snapshot);
-  QCOMPARE(labelText(panel, "telemetryHeadingMetric"), QString("000"));
+  QCOMPARE(labelText(panel, "telemetryHeadingMetric"), QString("000\u00B0"));
   QCOMPARE(battery->property(tone).toString(), QString("caution"));
 
   snapshot.remainingPercent = 12.0;

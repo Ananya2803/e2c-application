@@ -264,7 +264,8 @@ void WidgetStylingTests::themedFontIsHeavierAndSystemRestoresIt() {
   const QFont nativeFont = QApplication::font();
 
   e2c::ui::theme::applyTheme(ThemeId::Dark);
-  QCOMPARE(QApplication::font().weight(), QFont::DemiBold);
+  QCOMPARE(QApplication::font().family(), QString("Inter"));
+  QCOMPARE(QApplication::font().weight(), QFont::Medium);
 
   e2c::ui::theme::applyTheme(ThemeId::System);
   QCOMPARE(QApplication::font().weight(), nativeFont.weight());

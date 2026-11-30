@@ -137,7 +137,7 @@ QString formatHeading(double headingDeg) {
     return "--";
   }
   const int whole = (static_cast<int>(std::lround(headingDeg)) % 360 + 360) % 360;
-  return QString("%1").arg(whole, 3, 10, QChar('0'));
+  return QString("%1\u00B0").arg(whole, 3, 10, QChar('0'));
 }
 
 QString formatInteger(int value) {
@@ -186,7 +186,7 @@ TelemetryPanel::TelemetryPanel(QWidget* parent) : QWidget(parent) {
   // The four numbers an operator checks first; pitch and roll live on the flight display below.
   metricGrid->addWidget(makeMetricCard("ALT", "--", "m", &altitudeValueLabel_, content), 0, 0);
   metricGrid->addWidget(makeMetricCard("SPEED", "--", "m/s", &speedValueLabel_, content), 0, 1);
-  metricGrid->addWidget(makeMetricCard("HDG", "--", "\u00B0", &headingMetricLabel_, content), 1, 0);
+  metricGrid->addWidget(makeMetricCard("HDG", "--", "", &headingMetricLabel_, content), 1, 0);
   metricGrid->addWidget(makeMetricCard("BATTERY", "--", "%", &batteryMetricLabel_, content), 1, 1);
   headingMetricLabel_->setObjectName("telemetryHeadingMetric");
   batteryMetricLabel_->setObjectName("telemetryBatteryMetric");

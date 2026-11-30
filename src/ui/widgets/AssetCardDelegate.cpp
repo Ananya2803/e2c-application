@@ -129,23 +129,8 @@ void AssetCardDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
   painter->drawEllipse(QPointF(x + 4, midY), 3.5, 3.5);
   x += 13;
 
-  const auto drawSegment = [&](const QString& text, const QColor& color) {
-    painter->setPen(color);
-    const qreal width = painter->fontMetrics().horizontalAdvance(text);
-    painter->drawText(QRectF(x, bottomLine.top(), width + 1, lineHeight),
-                      Qt::AlignLeft | Qt::AlignVCenter, text);
-    x += width + 8;
-  };
-
-  drawSegment(application::fleet::linkStateName(linkState), tokens.textSecondary);
-  const QString mode = index.data(FleetListModel::FlightModeRole).toString();
-  if (!mode.isEmpty()) {
-    drawSegment(mode, tokens.textPrimary);
-  }
-  if (index.data(FleetListModel::ArmedRole).toBool()) {
-    drawSegment("ARMED", tokens.statusCaution);
-  }
-
+  // Battery first, pinned right: it is the one figure that must always show.
+  qreal rightEdge = bottomLine.right();
   const QVariant battery = index.data(FleetListModel::BatteryPercentRole);
   if (battery.isValid() && std::isfinite(battery.toDouble())) {
     const double percent = std::clamp(battery.toDouble(), 0.0, 100.0);
@@ -155,16 +140,38 @@ void AssetCardDelegate::paint(QPainter* painter, const QStyleOptionViewItem& opt
                            lineHeight);
     const QRectF bar(labelRect.left() - 6 - kBatteryBarWidth, midY - kBatteryBarHeight / 2.0,
                      kBatteryBarWidth, kBatteryBarHeight);
-    if (bar.left() > x) {
-      painter->setPen(Qt::NoPen);
-      painter->setBrush(tokens.border);
-      painter->drawRoundedRect(bar, 2, 2);
-      painter->setBrush(toneColor(helpers::batteryTone(percent), tokens));
-      painter->drawRoundedRect(
-          QRectF(bar.topLeft(), QSizeF(bar.width() * percent / 100.0, bar.height())), 2, 2);
-      painter->setPen(tokens.textSecondary);
-      painter->drawText(labelRect, Qt::AlignRight | Qt::AlignVCenter, label);
+    painter->setPen(Qt::NoPen);
+    painter->setBrush(tokens.border);
+    painter->drawRoundedRect(bar, 2, 2);
+    painter->setBrush(toneColor(helpers::batteryTone(percent), tokens));
+    painter->drawRoundedRect(
+        QRectF(bar.topLeft(), QSizeF(bar.width() * percent / 100.0, bar.height())), 2, 2);
+    painter->setPen(tokens.textSecondary);
+    painter->drawText(labelRect, Qt::AlignRight | Qt::AlignVCenter, label);
+    rightEdge = bar.left() - 8;
+  }
+
+  // Then link state and ARMED; the flight mode takes what room is left, elided if need be.
+  const auto drawSegment = [&](const QString& text, const QColor& color) {
+    const QString shown = painter->fontMetrics().elidedText(text, Qt::ElideRight,
+                                                            int(std::max<qreal>(0, rightEdge - x)));
+    if (shown.isEmpty()) {
+      return;
     }
+    painter->setPen(color);
+    const qreal width = painter->fontMetrics().horizontalAdvance(shown);
+    painter->drawText(QRectF(x, bottomLine.top(), width + 1, lineHeight),
+                      Qt::AlignLeft | Qt::AlignVCenter, shown);
+    x += width + 8;
+  };
+
+  drawSegment(application::fleet::linkStateName(linkState), tokens.textSecondary);
+  if (index.data(FleetListModel::ArmedRole).toBool()) {
+    drawSegment("ARMED", tokens.statusCaution);
+  }
+  const QString mode = index.data(FleetListModel::FlightModeRole).toString();
+  if (!mode.isEmpty()) {
+    drawSegment(mode, tokens.textPrimary);
   }
 
   painter->restore();

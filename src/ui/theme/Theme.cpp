@@ -104,10 +104,27 @@ QColor mix(const QColor& from, const QColor& to, double amount) {
                           static_cast<float>(channel(from.blueF(), to.blueF())));
 }
 
-// The base UI font for Dark and Day: one step heavier than the platform default so text reads
-// clearly on the themed surfaces. Windows' static "Segoe UI" has no Medium weight (a Medium request
-// renders as Regular), so step to Semibold, and prefer the variable Segoe UI of Windows 11.
+// The base UI font for Dark and Day: the bundled Inter at Medium, one step heavier than regular so
+// text reads clearly on the themed surfaces, with tabular figures so changing telemetry digits do
+// not shift sideways.
 QFont themedFont(QFont font) {
+  static const bool interLoaded = [] {
+    bool loaded = true;
+    for (const char* weight : {"Regular", "Medium", "SemiBold", "Bold"}) {
+      loaded &= QFontDatabase::addApplicationFont(
+                    QString(":/resources/fonts/Inter-%1.ttf").arg(weight)) >= 0;
+    }
+    return loaded;
+  }();
+  font.setFeature(QFont::Tag("tnum"), 1);
+  if (interLoaded) {
+    font.setFamilies({QStringLiteral("Inter")});
+    font.setWeight(QFont::Medium);
+    return font;
+  }
+
+  // Fallback: Windows' static "Segoe UI" has no Medium weight (a Medium request renders as
+  // Regular), so step to Semibold, and prefer the variable Segoe UI of Windows 11.
   const QStringList families = QFontDatabase::families();
   for (const auto* candidate : {"Segoe UI Variable Text", "Segoe UI Variable"}) {
     if (families.contains(QString::fromLatin1(candidate))) {

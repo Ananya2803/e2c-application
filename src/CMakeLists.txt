@@ -147,6 +147,11 @@ endif()
 # -DE2C_ENABLE_MAP_3D=OFF to drop it without touching any code.
 option(E2C_ENABLE_MAP_3D "Build the 3D map view" ON)
 set(E2C_APP_RESOURCE_FILES
+    # Inter (SIL Open Font License, see resources/fonts/Inter-LICENSE.txt): the Dark/Day UI font.
+    resources/fonts/Inter-Regular.ttf
+    resources/fonts/Inter-Medium.ttf
+    resources/fonts/Inter-SemiBold.ttf
+    resources/fonts/Inter-Bold.ttf
     resources/icons/app_icon.jpg
     resources/map/map.html
     resources/theme/structure.qss

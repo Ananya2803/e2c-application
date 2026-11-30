@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <cmath>
 #include <QFont>
+#include <QFontMetricsF>
 #include <QLinearGradient>
 #include <QPainter>
 #include <QPainterPath>
@@ -327,8 +328,8 @@ void drawReadouts(QPainter& painter, const QFont& baseFont, const QPalette& pale
   const QColor dividerColor(labelColor.red(), labelColor.green(), labelColor.blue(), 110);
 
   const double cellWidth = stripRect.width() / 3.0;
-  const QFont labelFont = makeDialFont(baseFont, stripRect.height() * 0.36, true);
-  const QFont valueFont = makeDialFont(baseFont, stripRect.height() * 0.46, true);
+  const double labelPixels = stripRect.height() * 0.36;
+  const double valuePixels = stripRect.height() * 0.46;
 
   for (int cell = 0; cell < 3; ++cell) {
     const QRectF cellRect(stripRect.left() + cell * cellWidth, stripRect.top(), cellWidth,
@@ -340,6 +341,18 @@ void drawReadouts(QPainter& painter, const QFont& baseFont, const QPalette& pale
       painter.setPen(QPen(dividerColor, 1.0));
       painter.drawLine(QPointF(cellRect.left(), cellRect.top() + stripRect.height() * 0.25),
                        QPointF(cellRect.left(), cellRect.bottom() - stripRect.height() * 0.25));
+    }
+
+    // Shrink the pair together when label and value would otherwise run into each other.
+    QFont labelFont = makeDialFont(baseFont, labelPixels, true);
+    QFont valueFont = makeDialFont(baseFont, valuePixels, true);
+    const double needed = QFontMetricsF(labelFont).horizontalAdvance(readouts[cell].label) +
+                          QFontMetricsF(valueFont).horizontalAdvance(readouts[cell].value) +
+                          stripRect.height() * 0.2;
+    if (needed > paddedRect.width()) {
+      const double scale = paddedRect.width() / needed;
+      labelFont = makeDialFont(baseFont, labelPixels * scale, true);
+      valueFont = makeDialFont(baseFont, valuePixels * scale, true);
     }
 
     painter.setFont(labelFont);
