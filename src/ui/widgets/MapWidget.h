@@ -22,8 +22,10 @@ class MapWidget : public QWebEngineView {
 public:
   explicit MapWidget(QWidget* parent = nullptr);
 
+  // `assetType` (uav, usv, uuv) picks the vehicle silhouette drawn for the asset.
   void setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
-                        double longitude, std::optional<double> headingDeg = std::nullopt);
+                        double longitude, std::optional<double> headingDeg = std::nullopt,
+                        const QString& assetType = {});
   void removeAsset(const QString& assetId);
   void setAssetHomeLocation(const QString& assetId, const QString& callsign, double latitude,
                             double longitude);
@@ -79,6 +81,7 @@ private:
     double latitude = 0.0;
     double longitude = 0.0;
     std::optional<double> headingDeg;
+    QString assetType;
   };
 
   struct ReferenceMarkerState {

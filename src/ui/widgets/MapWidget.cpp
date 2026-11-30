@@ -86,12 +86,14 @@ MapWidget::MapWidget(QWidget* parent)
 }
 
 void MapWidget::setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
-                                 double longitude, std::optional<double> headingDeg) {
+                                 double longitude, std::optional<double> headingDeg,
+                                 const QString& assetType) {
   if (assetId.isEmpty()) {
     return;
   }
 
-  assetMarkerStates_[assetId] = AssetMarkerState{callsign, latitude, longitude, headingDeg};
+  assetMarkerStates_[assetId] =
+      AssetMarkerState{callsign, latitude, longitude, headingDeg, assetType};
 
   bool claimedActiveAsset = false;
   if (!hasActiveAsset_ && !suppressAutoSelectOnce_) {
@@ -312,7 +314,8 @@ void MapWidget::syncAssetLocation(const QString& assetId) {
   QJsonObject assetPayload{{"id", assetId},
                            {"callsign", markerState.callsign},
                            {"latitude", markerState.latitude},
-                           {"longitude", markerState.longitude}};
+                           {"longitude", markerState.longitude},
+                           {"assetType", markerState.assetType}};
   assetPayload.insert("heading", markerState.headingDeg.has_value()
                                      ? QJsonValue(*markerState.headingDeg)
                                      : QJsonValue(QJsonValue::Null));

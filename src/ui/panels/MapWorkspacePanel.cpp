@@ -201,9 +201,10 @@ void MapWorkspacePanel::setAssetLocation(const models::AssetLink& asset, double 
     return;
   }
 
-  mapWidget_->setAssetLocation(asset.id, asset.callsign, latitude, longitude, headingDeg);
-  E2C_MAP3D(
-      setAssetLocation(asset.id, asset.callsign, latitude, longitude, altitudeMeters, headingDeg));
+  mapWidget_->setAssetLocation(asset.id, asset.callsign, latitude, longitude, headingDeg,
+                               asset.assetTypeId);
+  E2C_MAP3D(setAssetLocation(asset.id, asset.callsign, latitude, longitude, altitudeMeters,
+                             headingDeg, asset.assetTypeId));
 }
 
 void MapWorkspacePanel::removeAsset(const models::AssetLink& asset) {

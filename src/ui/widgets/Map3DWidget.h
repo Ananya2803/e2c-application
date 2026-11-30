@@ -27,7 +27,7 @@ public:
   // `altitudeMeters` is height above the ground under the asset (home-relative altitude).
   void setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
                         double longitude, std::optional<double> altitudeMeters,
-                        std::optional<double> headingDeg);
+                        std::optional<double> headingDeg, const QString& assetType);
   void removeAsset(const QString& assetId);
   void setAssetHomeLocation(const QString& assetId, const QString& label, double latitude,
                             double longitude);

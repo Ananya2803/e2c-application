@@ -61,13 +61,14 @@ void Map3DWidget::showEvent(QShowEvent* event) {
 
 void Map3DWidget::setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
                                    double longitude, std::optional<double> altitudeMeters,
-                                   std::optional<double> headingDeg) {
+                                   std::optional<double> headingDeg, const QString& assetType) {
   assets_.insert(assetId, QJsonObject{{"id", assetId},
                                       {"callsign", callsign},
                                       {"lat", latitude},
                                       {"lon", longitude},
                                       {"alt", optionalNumber(altitudeMeters)},
-                                      {"heading", optionalNumber(headingDeg)}});
+                                      {"heading", optionalNumber(headingDeg)},
+                                      {"type", assetType}});
   schedulePush();
 }
 
