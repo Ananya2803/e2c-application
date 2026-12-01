@@ -11,7 +11,7 @@ Plan for about an hour the first time: most of it is the one-off gRPC build.
 |---|---|
 | Windows 10/11, 64-bit | 16 GB RAM and 30 GB free disk recommended |
 | Internet access | For the install, and at run time for the map tiles |
-| GitHub access to `ProjectRohini` | The repository and both submodules are private |
+| GitHub access to `ProjectRohini` | The `proto` and `orchestrator` submodules are private ProjectRohini repositories |
 | [Docker Desktop](https://www.docker.com/products/docker-desktop/) | Only to start vehicle servers from the app |
 | WSL 2 with Ubuntu | Only for the ArduPilot simulator |
 
@@ -24,7 +24,7 @@ Open **PowerShell** and run:
 
 ```powershell
 cd D:\projects        # any folder; avoid paths with spaces
-git clone --recurse-submodules https://github.com/ProjectRohini/E2C-app.git
+git clone --recurse-submodules https://github.com/Ananya2803/e2c-application.git E2C-app
 cd E2C-app
 git checkout feat/ui-enhance-latest
 git submodule update --init --recursive
@@ -65,19 +65,16 @@ installers.
 
 ## 4. Files that are not in Git
 
-Copy these by hand from the existing machine. Both are git-ignored on purpose.
+Copy these by hand from the existing machine. They are git-ignored on purpose.
 
 | File | Put it in | What it does | Without it |
 |---|---|---|---|
-| `cesium-ion.token` | Repository root | Cesium ion access token for the 3D map | 3D map is flat: no terrain or 3D buildings |
 | `sensor-feeds\acoustic.mp4` | Repository root | Acoustic sensor feed for Sensor View | That tile shows **NO SIGNAL** |
 | `sensor-feeds\radar.mp4`, `sensor-feeds\rf.mp4` | Repository root | Radar and RF feeds, when available | Those tiles show **NO SIGNAL** |
 
-The app also looks for both next to `e2c.exe`, which is how a packaged copy finds them.
+The app also looks for `sensor-feeds\` next to `e2c.exe`, which is how a packaged copy finds it.
 
-To make a new Cesium token, sign in at [ion.cesium.com](https://ion.cesium.com), open
-**Access Tokens**, copy the default token, and save it as the only line of `cesium-ion.token`.
-Never commit it.
+The 3D map needs no account or token: it uses free online imagery and terrain.
 
 The video workspace also needs `ffmpeg` on `PATH` for camera streams:
 
@@ -188,8 +185,8 @@ simulator console shows a heartbeat.
 | Configure fails about `proto/` | `git submodule update --init --recursive` |
 | Submodule clone asks for a password or fails | Your GitHub account needs access to the ProjectRohini repositories |
 | Add Asset can't start the vehicle server | Start Docker Desktop and wait until it is running |
-| 3D map is flat, with no buildings | `cesium-ion.token` is missing or invalid (section 4) |
-| 3D map says the map service could not be reached | No internet access; the 3D library and tiles load online |
+| 3D map says the map service could not be reached | No internet access; the 3D map library and tiles load online |
+| 3D map says this system cannot draw 3D graphics | Update the graphics driver; the 3D map needs WebGL 2 |
 | Sensor View tile shows NO SIGNAL | Its video is missing from `sensor-feeds\` (section 4) |
 | Scripts are blocked | `Set-ExecutionPolicy -Scope CurrentUser RemoteSigned` |
 | A rebuild behaves oddly after updating | Delete `build\ui-debug` and build again |
