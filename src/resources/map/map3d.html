@@ -74,6 +74,11 @@
         font-size: 14px;
       }
 
+      /* `display: flex` above would otherwise keep the hidden notice over the map, eating input. */
+      .notice[hidden] {
+        display: none;
+      }
+
       /* Asset: a zero-size anchor on the ground; the icon floats above it at the asset's height. */
       .asset, .pin {
         width: 0;
