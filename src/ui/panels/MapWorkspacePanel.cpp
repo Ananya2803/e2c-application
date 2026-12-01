@@ -105,7 +105,7 @@ MapWorkspacePanel::MapWorkspacePanel(QWidget* parent) : QWidget(parent) {
     auto* button = new QToolButton(viewToggle_);
     button->setObjectName(is3D ? "mapView3DButton" : "mapView2DButton");
     button->setText(is3D ? "3D" : "2D");
-    button->setToolTip(is3D ? "3D view: terrain, buildings and asset altitude"
+    button->setToolTip(is3D ? "3D view: tilted terrain and asset altitude"
                             : "2D map: planning and plotting");
     button->setCheckable(true);
     button->setChecked(!is3D);

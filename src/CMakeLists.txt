@@ -143,7 +143,7 @@ if(E2C_ENABLE_SENSOR_VIEW)
     list(APPEND E2C_LIBRARY_HEADERS ui/panels/SensorWorkspacePanel.h)
 endif()
 
-# 3D map (CesiumJS) behind a 2D | 3D switch on the Fly View map. Configure with
+# Tilted 3D map (MapLibre GL) behind a 2D | 3D switch on the Fly View map. Configure with
 # -DE2C_ENABLE_MAP_3D=OFF to drop it without touching any code.
 option(E2C_ENABLE_MAP_3D "Build the 3D map view" ON)
 set(E2C_APP_RESOURCE_FILES
@@ -450,8 +450,6 @@ target_link_libraries(e2c_ui
 if(E2C_ENABLE_MAP_3D)
     target_compile_definitions(e2c_ui
         PUBLIC E2C_ENABLE_MAP_3D
-        PRIVATE E2C_CESIUM_TOKEN_SOURCE_FILE="${PROJECT_SOURCE_DIR}/cesium-ion.token"
-            E2C_CESIUM_BASE_URL="https://cdn.jsdelivr.net/npm/cesium@1.147.0/Build/Cesium/"
     )
 endif()
 

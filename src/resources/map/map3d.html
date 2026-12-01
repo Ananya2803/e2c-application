@@ -3,9 +3,8 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <!-- Map3DWidget fills in the Cesium CDN build URL and serves the page from the CDN origin. -->
-    <link rel="stylesheet" href="%E2C_CESIUM_BASE_URL%Widgets/widgets.css">
-    <script src="%E2C_CESIUM_BASE_URL%Cesium.js"></script>
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.css">
+    <script src="https://cdn.jsdelivr.net/npm/maplibre-gl@5.24.1/dist/maplibre-gl.js"></script>
     <style>
       html, body, #globe {
         width: 100%;
@@ -63,7 +62,6 @@
       #compass svg {
         width: 22px;
         height: 22px;
-        transition: transform 0.08s linear;
       }
 
       .notice {
@@ -76,9 +74,97 @@
         font-size: 14px;
       }
 
-      .cesium-widget-credits {
-        font-size: 10px;
-        opacity: 0.7;
+      /* Asset: a zero-size anchor on the ground; the icon floats above it at the asset's height. */
+      .asset, .pin {
+        width: 0;
+        height: 0;
+        pointer-events: none;
+      }
+
+      .asset .shadow {
+        position: absolute;
+        left: -7px;
+        top: -3.5px;
+        width: 14px;
+        height: 7px;
+        border-radius: 50%;
+        background: rgba(0, 0, 0, 0.55);
+      }
+
+      .asset .stalk {
+        position: absolute;
+        left: -1px;
+        bottom: 0;
+        height: 0;
+        border-left: 2px dashed rgba(226, 232, 240, 0.85);
+      }
+
+      .asset.is-active .stalk {
+        border-left-color: rgba(56, 189, 248, 0.9);
+      }
+
+      .asset .body {
+        position: absolute;
+        left: -23px;
+        top: -23px;
+        width: 46px;
+        height: 46px;
+      }
+
+      .asset .body img {
+        width: 46px;
+        height: 46px;
+        display: block;
+      }
+
+      .label {
+        position: absolute;
+        left: 0;
+        transform: translate(-50%, -100%);
+        white-space: nowrap;
+        font: 600 12px "Segoe UI", sans-serif;
+        color: #e6edf3;
+        background: rgba(22, 27, 34, 0.85);
+        padding: 3px 7px;
+        border-radius: 4px;
+      }
+
+      .pin .dot {
+        position: absolute;
+        width: 11px;
+        height: 11px;
+        left: -7.5px;
+        top: -7.5px;
+        border-radius: 50%;
+        background: #22c55e;
+        border: 2px solid #0f172a;
+      }
+
+      .pin .label {
+        top: -10px;
+        font-size: 11px;
+      }
+
+      .pin.waypoint .dot {
+        width: 18px;
+        height: 18px;
+        left: -11px;
+        top: -11px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        font: 700 11px "Segoe UI", sans-serif;
+        color: #052e16;
+      }
+
+      /* Imagery credit stays a small (i) button until clicked. */
+      .maplibregl-ctrl-attrib.maplibregl-compact {
+        background: rgba(22, 27, 34, 0.8);
+        color: #c9d1d9;
+      }
+
+      .maplibregl-ctrl-attrib a {
+        color: #c9d1d9;
       }
     </style>
   </head>
@@ -98,71 +184,89 @@
     <script>
       (() => {
         const notice = document.getElementById('notice');
-        if (typeof Cesium === 'undefined') {
-          notice.textContent = '3D map unavailable: the map service could not be reached.';
+        const showNotice = (text) => {
+          notice.textContent = text;
           notice.hidden = false;
+        };
+        if (typeof maplibregl === 'undefined') {
+          showNotice('3D map unavailable: the map service could not be reached.');
           return;
         }
 
-        const C = Cesium;
-        const token = '%E2C_ION_TOKEN%';
-        if (token) {
-          C.Ion.defaultAccessToken = token;
-        }
-
-        // Opens over Delhi until assets report in.
-        const kDefaultView = { lat: 28.614, lon: 77.144, range: 15000 };
-        const kActiveColor = C.Color.fromCssColorString('#38bdf8');
-        const kAssetColor = C.Color.fromCssColorString('#f8fafc');
-        const kHomeColor = C.Color.fromCssColorString('#22c55e');
-        const kMissionColor = C.Color.fromCssColorString('#22c55e');
-        const kLabelBackground = C.Color.fromCssColorString('rgba(22, 27, 34, 0.85)');
+        // Opens over Delhi, tilted, until assets report in.
+        const kDefaultView = { center: [77.144, 28.614], zoom: 12.5, pitch: 60, bearing: -20 };
         const kTrailLength = 150;
-        const kPitch = C.Math.toRadians(-35);
+        const kActiveColor = '#38bdf8';
 
-        const viewer = new C.Viewer('globe', {
-          baseLayer: new C.ImageryLayer(new C.UrlTemplateImageryProvider({
-            url: 'https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',
-            maximumLevel: 19,
-            credit: new C.Credit('Imagery &copy; Esri, Maxar, Earthstar Geographics'),
-          })),
-          terrain: token ? C.Terrain.fromWorldTerrain() : undefined,
-          animation: false,
-          timeline: false,
-          baseLayerPicker: false,
-          geocoder: false,
-          homeButton: false,
-          sceneModePicker: false,
-          navigationHelpButton: false,
-          fullscreenButton: false,
-          infoBox: false,
-          selectionIndicator: false,
-          requestRenderMode: true,
-          maximumRenderTimeChange: Infinity,
+        const demSource = {
+          type: 'raster-dem',
+          tiles: ['https://s3.amazonaws.com/elevation-tiles-prod/terrarium/{z}/{x}/{y}.png'],
+          encoding: 'terrarium',
+          tileSize: 256,
+          maxzoom: 15,
+          attribution: '<a href="https://github.com/tilezen/joerd/blob/master/docs/attribution.md">Terrain: Mapzen, USGS and others</a>',
+        };
+
+        let map;
+        try {
+          map = new maplibregl.Map({
+            container: 'globe',
+            style: {
+              version: 8,
+              sources: {
+                imagery: {
+                  type: 'raster',
+                  tiles: ['https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}'],
+                  tileSize: 256,
+                  maxzoom: 19,
+                  attribution: 'Imagery &copy; Esri, Maxar, Earthstar Geographics',
+                },
+                terrain: demSource,
+                relief: demSource,
+                trails: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+                mission: { type: 'geojson', data: { type: 'FeatureCollection', features: [] } },
+              },
+              layers: [
+                { id: 'imagery', type: 'raster', source: 'imagery',
+                  paint: { 'raster-saturation': -0.15, 'raster-brightness-max': 0.92 } },
+                { id: 'relief', type: 'hillshade', source: 'relief',
+                  paint: { 'hillshade-exaggeration': 0.35, 'hillshade-shadow-color': '#0b1720',
+                           'hillshade-highlight-color': 'rgba(255, 255, 255, 0.08)' } },
+                { id: 'mission', type: 'line', source: 'mission',
+                  layout: { 'line-cap': 'round', 'line-join': 'round' },
+                  paint: { 'line-color': '#22c55e', 'line-width': 3, 'line-dasharray': [2, 1.5] } },
+                { id: 'trails', type: 'line', source: 'trails',
+                  layout: { 'line-cap': 'round', 'line-join': 'round' },
+                  paint: { 'line-color': ['case', ['get', 'active'], kActiveColor, '#e2e8f0'],
+                           'line-width': 2.5, 'line-opacity': 0.75 } },
+              ],
+              terrain: { source: 'terrain', exaggeration: 1.5 },
+              sky: {
+                'sky-color': '#0b1a2b',
+                'horizon-color': '#1e3a5f',
+                'fog-color': '#0b1720',
+                'sky-horizon-blend': 0.6,
+                'horizon-fog-blend': 0.5,
+                'fog-ground-blend': 0.7,
+              },
+            },
+            ...kDefaultView,
+            minZoom: 9,
+            maxZoom: 19,
+            maxPitch: 80,
+            attributionControl: { compact: true },
+          });
+        } catch (error) {
+          showNotice('3D map unavailable: this system cannot draw 3D graphics.');
+          return;
+        }
+        // The credit opens itself once the sources report in; fold it back to its (i) button.
+        map.once('idle', () => {
+          document.querySelector('.maplibregl-ctrl-attrib')?.classList.remove('maplibregl-compact-show');
         });
 
-        const scene = viewer.scene;
-        scene.backgroundColor = C.Color.fromCssColorString('#0b1720');
-        scene.globe.depthTestAgainstTerrain = true;
-        // Stay at city scale: no zooming out to a whole-country view.
-        scene.screenSpaceCameraController.minimumZoomDistance = 30;
-        scene.screenSpaceCameraController.maximumZoomDistance = 60000;
-
-        if (token) {
-          C.createOsmBuildingsAsync({
-            style: new C.Cesium3DTileStyle({ color: "color('#cbd5e1', 0.95)" }),
-          }).then((tileset) => {
-            scene.primitives.add(tileset);
-            scene.requestRender();
-          }).catch((error) => console.warn('3D buildings unavailable', error));
-        }
-
-        const groundHeight = (lat, lon) =>
-          scene.globe.getHeight(C.Cartographic.fromDegrees(lon, lat)) ?? 0;
-        const aglOf = (value) => (Number.isFinite(value) ? Math.max(value, 0) : 0);
-
-        // Top-down vehicle silhouettes in a 64x64 box, nose up. `accent` marks the front (and the
-        // selected asset); heading rotation is applied by the caller.
+        // Top-down vehicle silhouettes in a 64x64 box, nose up. `accent` marks the front;
+        // heading rotation is applied by the caller.
         const vehicleShape = (type, accent) => {
           if (type === 'uav') {
             const rotor = (x, y, front) => {
@@ -213,8 +317,8 @@
                   stroke="${accent}" stroke-width="2" stroke-linejoin="round"></path>
             <circle cx="32" cy="32" r="4.5" fill="${accent}"></circle>`;
         };
-        // Billboard images per (type, ring colour), built once. The front stays blue on every
-        // asset so heading always reads; the ring colour marks the selected one.
+        // Icon images per (type, ring colour), built once. The front stays blue on every asset so
+        // heading always reads; the ring colour marks the selected one.
         const vehicleIcons = new Map();
         const vehicleIcon = (type, color) => {
           const key = `${type}|${color}`;
@@ -223,240 +327,233 @@
               `<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64">
                  <circle cx="32" cy="32" r="27" fill="#0f172a" fill-opacity="0.55"
                          stroke="${color}" stroke-opacity="0.9" stroke-width="2"/>
-                 ${vehicleShape(type, '#38bdf8')}
+                 ${vehicleShape(type, kActiveColor)}
                </svg>`));
           }
           return vehicleIcons.get(key);
         };
 
-        const labelStyle = {
-          font: '600 12px "Segoe UI", sans-serif',
-          fillColor: C.Color.fromCssColorString('#e6edf3'),
-          showBackground: true,
-          backgroundColor: kLabelBackground,
-          backgroundPadding: new C.Cartesian2(7, 4),
-          verticalOrigin: C.VerticalOrigin.BOTTOM,
-          disableDepthTestDistance: Number.POSITIVE_INFINITY,
+        const aglOf = (value) => (Number.isFinite(value) ? Math.max(value, 0) : 0);
+        const element = (className, html = '') => {
+          const node = document.createElement('div');
+          node.className = className;
+          node.innerHTML = html;
+          return node;
         };
 
         const assets = new Map();
         const homes = new Map();
-        let missionEntities = [];
+        let waypointPins = [];
         let activeId = '';
-        let lastState = null;
+        let following = false;
         let framedFirstAsset = false;
 
-        const removeEntities = (record) => {
-          Object.values(record.entities).forEach((entity) => viewer.entities.remove(entity));
+        // Screen pixels per metre at a point, measured across the line of sight so the tilt does
+        // not foreshorten it. A height of h metres then rises h * scale * sin(pitch) pixels.
+        const pixelsPerMetre = (lon, lat) => {
+          const across = (map.getBearing() + 90) * Math.PI / 180;
+          const metres = 25;
+          const dLat = metres * Math.cos(across) / 111320;
+          const dLon = metres * Math.sin(across) / (111320 * Math.cos(lat * Math.PI / 180));
+          const a = map.project([lon, lat]);
+          const b = map.project([lon + dLon, lat + dLat]);
+          return Math.hypot(b.x - a.x, b.y - a.y) / metres;
         };
 
-        const upsertAsset = (a) => {
-          const ground = groundHeight(a.lat, a.lon);
-          const agl = aglOf(a.alt);
-          const position = C.Cartesian3.fromDegrees(a.lon, a.lat, ground + agl);
-          const base = C.Cartesian3.fromDegrees(a.lon, a.lat, ground);
-          const active = a.id === activeId;
-          const color = active ? kActiveColor : kAssetColor;
+        // Lifts each icon to its asset's height and turns it to its heading; runs every frame.
+        const layoutAssets = () => {
+          const rise = Math.sin(map.getPitch() * Math.PI / 180);
+          const bearing = map.getBearing();
+          for (const record of assets.values()) {
+            const lift = record.agl * pixelsPerMetre(record.lon, record.lat) * rise;
+            record.stalk.style.height = `${lift}px`;
+            record.body.style.top = `${-23 - lift}px`;
+            record.label.style.top = `${-27 - lift}px`;
+            const heading = Number.isFinite(record.heading) ? record.heading : 0;
+            record.body.style.transform = `rotate(${heading - bearing}deg)`;
+          }
+        };
+        map.on('render', layoutAssets);
 
+        const upsertAsset = (a) => {
           let record = assets.get(a.id);
           if (!record) {
-            record = { trail: [], entities: {} };
-            record.entities.body = viewer.entities.add({
-              billboard: {
-                width: 46,
-                height: 46,
-                alignedAxis: C.Cartesian3.UNIT_Z,
-                disableDepthTestDistance: Number.POSITIVE_INFINITY,
-              },
-              label: { ...labelStyle, pixelOffset: new C.Cartesian2(0, -30) },
-            });
-            record.entities.stalk = viewer.entities.add({ polyline: { width: 1.5 } });
-            record.entities.shadow = viewer.entities.add({
-              point: { pixelSize: 7, color: C.Color.BLACK.withAlpha(0.55) },
-            });
-            record.entities.trail = viewer.entities.add({ polyline: { width: 2 } });
+            const root = element('asset', `
+              <div class="shadow"></div><div class="stalk"></div>
+              <div class="body"><img alt=""></div><div class="label"></div>`);
+            record = {
+              trail: [],
+              root,
+              stalk: root.querySelector('.stalk'),
+              body: root.querySelector('.body'),
+              image: root.querySelector('img'),
+              label: root.querySelector('.label'),
+              marker: new maplibregl.Marker({ element: root, anchor: 'center' }),
+            };
+            record.marker.setLngLat([a.lon, a.lat]).addTo(map);
             assets.set(a.id, record);
           }
+          const active = a.id === activeId;
+          record.lon = a.lon;
+          record.lat = a.lat;
+          record.agl = aglOf(a.alt);
+          record.heading = a.heading;
+          record.marker.setLngLat([a.lon, a.lat]);
+          record.root.classList.toggle('is-active', active);
+          record.root.style.zIndex = active ? '2' : '1';
+          record.image.src = vehicleIcon(a.type || '', active ? kActiveColor : '#64748b');
+          record.label.textContent = `${a.callsign || a.id}  ${record.agl.toFixed(0)} m`;
+          record.active = active;
 
           const last = record.trail[record.trail.length - 1];
-          if (!last || last.lat !== a.lat || last.lon !== a.lon || last.agl !== agl) {
-            record.trail.push({ lat: a.lat, lon: a.lon, agl });
+          if (!last || last[0] !== a.lon || last[1] !== a.lat) {
+            record.trail.push([a.lon, a.lat]);
             if (record.trail.length > kTrailLength) {
               record.trail.shift();
             }
           }
-
-          const { body, stalk, shadow, trail } = record.entities;
-          body.position = position;
-          body.billboard.image = vehicleIcon(a.type || '', active ? '#38bdf8' : '#64748b');
-          // Clockwise compass heading; the north-aligned axis keeps 0 pointing north.
-          body.billboard.rotation = Number.isFinite(a.heading) ? -C.Math.toRadians(a.heading) : 0;
-          body.label.text = `${a.callsign || a.id}  ${agl.toFixed(0)} m`;
-          const dash = new C.PolylineDashMaterialProperty({ color: color.withAlpha(0.85), dashLength: 10 });
-          stalk.polyline.positions = [base, position];
-          stalk.polyline.material = dash;
-          stalk.polyline.depthFailMaterial = dash;
-          shadow.position = base;
-          trail.polyline.positions = record.trail.map((p) =>
-            C.Cartesian3.fromDegrees(p.lon, p.lat, groundHeight(p.lat, p.lon) + p.agl));
-          trail.polyline.material = color.withAlpha(0.55);
-          trail.polyline.depthFailMaterial = color.withAlpha(0.25);
         };
 
         const upsertHome = (h) => {
-          let entity = homes.get(h.id);
-          if (!entity) {
-            entity = viewer.entities.add({
-              point: {
-                pixelSize: 11,
-                color: kHomeColor,
-                outlineColor: C.Color.fromCssColorString('#0f172a'),
-                outlineWidth: 2,
-                disableDepthTestDistance: Number.POSITIVE_INFINITY,
-              },
-              label: { ...labelStyle, font: '600 11px "Segoe UI", sans-serif',
-                       pixelOffset: new C.Cartesian2(0, -12) },
-            });
-            homes.set(h.id, entity);
+          let entry = homes.get(h.id);
+          if (!entry) {
+            const root = element('pin', '<div class="dot"></div><div class="label"></div>');
+            entry = { root, marker: new maplibregl.Marker({ element: root, anchor: 'center' }) };
+            entry.marker.setLngLat([h.lon, h.lat]).addTo(map);
+            homes.set(h.id, entry);
           }
-          entity.position = C.Cartesian3.fromDegrees(h.lon, h.lat, groundHeight(h.lat, h.lon));
-          entity.label.text = `HOME  ${h.label}`;
+          entry.marker.setLngLat([h.lon, h.lat]);
+          entry.root.querySelector('.label').textContent = `HOME  ${h.label}`;
         };
 
         const drawMission = (waypoints) => {
-          missionEntities.forEach((entity) => viewer.entities.remove(entity));
-          missionEntities = [];
-          if (!waypoints.length) {
-            return;
-          }
-          const positions = waypoints.map((w) =>
-            C.Cartesian3.fromDegrees(w.lon, w.lat, groundHeight(w.lat, w.lon) + aglOf(w.alt)));
-          const dash = new C.PolylineDashMaterialProperty({ color: kMissionColor, dashLength: 14 });
-          missionEntities.push(viewer.entities.add({
-            polyline: { positions, width: 3, material: dash, depthFailMaterial: dash },
-          }));
-          positions.forEach((position, index) => {
-            missionEntities.push(viewer.entities.add({
-              position,
-              point: { pixelSize: 9, color: kMissionColor,
-                       disableDepthTestDistance: Number.POSITIVE_INFINITY },
-              label: { ...labelStyle, text: `${index + 1}`, pixelOffset: new C.Cartesian2(0, -10) },
-            }));
+          waypointPins.forEach((pin) => pin.remove());
+          waypointPins = waypoints.map((w, index) => {
+            const root = element('pin waypoint', `<div class="dot">${index + 1}</div>`);
+            return new maplibregl.Marker({ element: root, anchor: 'center' })
+              .setLngLat([w.lon, w.lat]).addTo(map);
+          });
+          map.getSource('mission')?.setData({
+            type: 'FeatureCollection',
+            features: waypoints.length < 2 ? [] : [{
+              type: 'Feature', properties: {},
+              geometry: { type: 'LineString', coordinates: waypoints.map((w) => [w.lon, w.lat]) },
+            }],
+          });
+        };
+
+        const drawTrails = () => {
+          map.getSource('trails')?.setData({
+            type: 'FeatureCollection',
+            features: [...assets.values()].filter((r) => r.trail.length > 1).map((r) => ({
+              type: 'Feature', properties: { active: r.active },
+              geometry: { type: 'LineString', coordinates: r.trail },
+            })),
           });
         };
 
         const followButton = document.getElementById('follow');
-        const activeBody = () => assets.get(activeId)?.entities.body;
         const syncFollowButton = () => {
-          followButton.disabled = !activeBody();
-          if (followButton.disabled && viewer.trackedEntity) {
-            viewer.trackedEntity = undefined;
+          followButton.disabled = !assets.has(activeId);
+          if (followButton.disabled) {
+            following = false;
           }
-          followButton.classList.toggle('is-active', Boolean(viewer.trackedEntity));
+          followButton.classList.toggle('is-active', following);
+        };
+        const followActive = (duration) => {
+          const record = assets.get(activeId);
+          if (following && record) {
+            map.easeTo({ center: [record.lon, record.lat], duration });
+          }
         };
 
-        // A camera move computed on a zero-size canvas (window minimised or not yet laid out) leaves
-        // the camera invalid, so moves wait until the canvas has a size.
-        const whenSized = (move) => {
-          if (viewer.canvas.clientWidth > 0 && viewer.canvas.clientHeight > 0) {
-            move();
-            return;
-          }
-          const observer = new ResizeObserver(() => {
-            if (viewer.canvas.clientWidth > 0 && viewer.canvas.clientHeight > 0) {
-              observer.disconnect();
-              move();
-            }
-          });
-          observer.observe(viewer.canvas);
-        };
-
-        const frameAssets = (duration) => whenSized(() => {
-          const points = [...assets.values()].map((record) => record.entities.body.position.getValue());
+        const frameAssets = (duration) => {
+          const points = [...assets.values()].map((r) => [r.lon, r.lat]);
           if (!points.length) {
-            const center = C.Cartesian3.fromDegrees(kDefaultView.lon, kDefaultView.lat,
-                                                    groundHeight(kDefaultView.lat, kDefaultView.lon));
-            viewer.camera.flyToBoundingSphere(new C.BoundingSphere(center, 1), {
-              offset: new C.HeadingPitchRange(0, kPitch, kDefaultView.range), duration,
-            });
+            map.easeTo({ ...kDefaultView, duration });
             return;
           }
-          const sphere = C.BoundingSphere.fromPoints(points);
-          viewer.camera.flyToBoundingSphere(sphere, {
-            offset: new C.HeadingPitchRange(0, kPitch, Math.max(sphere.radius * 4, 2500)), duration,
-          });
-        });
+          if (points.length === 1) {
+            map.easeTo({ center: points[0], zoom: 16, pitch: kDefaultView.pitch, duration });
+            return;
+          }
+          const bounds = points.reduce((b, p) => b.extend(p), new maplibregl.LngLatBounds(points[0], points[0]));
+          map.fitBounds(bounds, { padding: 90, maxZoom: 16, duration });
+        };
 
+        let lastState = null;
+        let styleReady = false;
         const apply = (state) => {
           activeId = state.activeId || '';
 
           const assetIds = new Set(state.assets.map((a) => a.id));
           for (const [id, record] of assets) {
             if (!assetIds.has(id)) {
-              removeEntities(record);
+              record.marker.remove();
               assets.delete(id);
             }
           }
           state.assets.forEach(upsertAsset);
 
           const homeIds = new Set(state.homes.map((h) => h.id));
-          for (const [id, entity] of homes) {
+          for (const [id, entry] of homes) {
             if (!homeIds.has(id)) {
-              viewer.entities.remove(entity);
+              entry.marker.remove();
               homes.delete(id);
             }
           }
           state.homes.forEach(upsertHome);
           drawMission(state.mission);
+          drawTrails();
 
           if (!framedFirstAsset && assets.size) {
             framedFirstAsset = true;
-            frameAssets(1.5);
+            frameAssets(1500);
           }
           syncFollowButton();
-          scene.requestRender();
+          followActive(400);
+          map.triggerRepaint();
         };
 
         window.e2c3d = {
           sync: (state) => {
             lastState = state;
-            apply(state);
+            if (styleReady) {
+              apply(state);
+            }
           },
-          viewer, // for inspection over the WebEngine remote-debugging port
+          map, // for inspection over the WebEngine remote-debugging port
         };
-
-        // Heights are sampled from loaded terrain; redraw once more detail has arrived.
-        scene.globe.tileLoadProgressEvent.addEventListener((pending) => {
-          if (pending === 0 && lastState) {
+        // GeoJSON sources only exist once the style has loaded; catch up on what arrived before.
+        map.on('load', () => {
+          styleReady = true;
+          if (lastState) {
             apply(lastState);
           }
         });
 
         const compassNeedle = document.querySelector('#compass svg');
-        scene.postRender.addEventListener(() => {
-          compassNeedle.style.transform = `rotate(${-C.Math.toDegrees(viewer.camera.heading)}deg)`;
+        map.on('rotate', () => {
+          compassNeedle.style.transform = `rotate(${-map.getBearing()}deg)`;
         });
         document.getElementById('compass').addEventListener('click', () => {
-          viewer.trackedEntity = undefined;
-          syncFollowButton();
-          whenSized(() => viewer.camera.flyTo({
-            destination: viewer.camera.positionWC.clone(),
-            orientation: { heading: 0, pitch: viewer.camera.pitch, roll: 0 },
-            duration: 0.6,
-          }));
+          map.easeTo({ bearing: 0, duration: 600 });
         });
         document.getElementById('reset').addEventListener('click', () => {
-          viewer.trackedEntity = undefined;
+          following = false;
           syncFollowButton();
-          frameAssets(1.2);
+          frameAssets(1200);
         });
         followButton.addEventListener('click', () => {
-          viewer.trackedEntity = viewer.trackedEntity ? undefined : activeBody();
+          following = !following;
           syncFollowButton();
-          scene.requestRender();
+          followActive(600);
         });
-
-        frameAssets(0);
+        // Dragging the map hands the camera back to the operator.
+        map.on('dragstart', () => {
+          following = false;
+          syncFollowButton();
+        });
       })();
     </script>
   </body>

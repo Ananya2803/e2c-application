@@ -5,7 +5,6 @@
 #include <QJsonObject>
 #include <QMap>
 #include <QString>
-#include <QStringList>
 #include <QVector>
 #include <QWebEngineView>
 
@@ -15,9 +14,10 @@ class QTimer;
 
 namespace e2c::ui::widgets {
 
-// Read-only 3D situational view (CesiumJS): terrain, 3D buildings, and each asset drawn at its
-// altitude with a drop line to the ground. The page loads the first time the widget is shown,
-// and the widget keeps the latest state so the page can be (re)filled at any time.
+// Read-only tilted 3D situational view (MapLibre GL): satellite imagery over terrain relief, and
+// each asset drawn at its altitude with a drop line to the ground. The page loads the first time
+// the widget is shown, and the widget keeps the latest state so the page can be (re)filled at any
+// time.
 class Map3DWidget : public QWebEngineView {
   Q_OBJECT
 
@@ -34,9 +34,6 @@ public:
   void clearAssetHomeLocation(const QString& assetId);
   void setActiveMissionWaypoints(const QVector<domain::navigation::GeoPoint>& waypoints);
   void setActiveAsset(const QString& assetId);
-
-  // The Cesium ion access token from the first readable, non-empty file in `candidatePaths`.
-  static QString readIonToken(const QStringList& candidatePaths);
 
 protected:
   void showEvent(QShowEvent* event) override;

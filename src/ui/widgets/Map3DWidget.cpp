@@ -1,10 +1,8 @@
 #include "ui/widgets/Map3DWidget.h"
 
-#include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
-#include <QRegularExpression>
 #include <QTimer>
 #include <QUrl>
 
@@ -14,6 +12,8 @@ namespace {
 
 // Telemetry arrives per asset; coalesce bursts into one page update.
 constexpr int kPushIntervalMs = 100;
+// The page loads MapLibre from this CDN; an https origin lets it start its tile workers.
+constexpr auto kPageBaseUrl = "https://cdn.jsdelivr.net/";
 
 QJsonValue optionalNumber(std::optional<double> value) {
   return value.has_value() ? QJsonValue(*value) : QJsonValue();
@@ -41,22 +41,12 @@ void Map3DWidget::showEvent(QShowEvent* event) {
   }
   pageRequested_ = true;
 
-  const QString token = readIonToken({
-      QCoreApplication::applicationDirPath() + "/cesium-ion.token",
-      QStringLiteral(E2C_CESIUM_TOKEN_SOURCE_FILE),
-  });
   QFile pageFile(QStringLiteral(":/resources/map/map3d.html"));
   if (!pageFile.open(QIODevice::ReadOnly)) {
     qWarning("Map3DWidget: cannot open %s", qPrintable(pageFile.fileName()));
     return;
   }
-  const QString html =
-      QString::fromUtf8(pageFile.readAll())
-          .replace(QStringLiteral("%E2C_ION_TOKEN%"), token)
-          .replace(QStringLiteral("%E2C_CESIUM_BASE_URL%"), QStringLiteral(E2C_CESIUM_BASE_URL));
-  // Cesium decodes terrain and geometry in web workers, which a qrc: page cannot start from a
-  // CDN. Giving the page the CDN's origin makes those workers same-origin.
-  setHtml(html, QUrl(QStringLiteral(E2C_CESIUM_BASE_URL)));
+  setHtml(QString::fromUtf8(pageFile.readAll()), QUrl(QString::fromLatin1(kPageBaseUrl)));
 }
 
 void Map3DWidget::setAssetLocation(const QString& assetId, const QString& callsign, double latitude,
@@ -100,22 +90,6 @@ void Map3DWidget::setActiveMissionWaypoints(
 void Map3DWidget::setActiveAsset(const QString& assetId) {
   activeAssetId_ = assetId;
   schedulePush();
-}
-
-QString Map3DWidget::readIonToken(const QStringList& candidatePaths) {
-  for (const QString& path : candidatePaths) {
-    QFile file(path);
-    if (!file.open(QIODevice::ReadOnly | QIODevice::Text)) {
-      continue;
-    }
-    const QString token = QString::fromUtf8(file.readAll()).trimmed();
-    // The token is pasted into page script, so accept only the JWT alphabet.
-    static const QRegularExpression kTokenPattern(QStringLiteral("^[A-Za-z0-9._-]+$"));
-    if (kTokenPattern.match(token).hasMatch()) {
-      return token;
-    }
-  }
-  return {};
 }
 
 void Map3DWidget::schedulePush() {
